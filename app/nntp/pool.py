@@ -24,9 +24,15 @@ class NNTPPool:
 
     async def _connect(self) -> _Conn | None:
         try:
+            from ..netguard import guarded, resolve_public
             ctx = _ssl.create_default_context() if self.ssl else None
+            addr = self.host
+            if guarded(self.host):
+                addr = await resolve_public(self.host, self.port)
             r, w = await asyncio.wait_for(
-                asyncio.open_connection(self.host, self.port, ssl=ctx), 20)
+                asyncio.open_connection(
+                    addr, self.port, ssl=ctx,
+                    server_hostname=self.host if ctx else None), 20)
             conn = _Conn(r, w)
             greet = await self._line(conn)
             if not greet or not greet.startswith(b"20"):

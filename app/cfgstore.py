@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import json
 import re
 import secrets
@@ -46,8 +48,25 @@ def load(cid: str) -> dict | None:
     except (OSError, ValueError):
         return None
 
+_EDIT = "_edit"
+
+def new_edit_token() -> tuple[str, str]:
+    token = secrets.token_urlsafe(24)
+    return token, hashlib.sha256(token.encode()).hexdigest()
+
+def edit_hash(cfg: dict | None) -> str | None:
+    return (cfg or {}).get(_EDIT)
+
+def edit_ok(cfg: dict | None, token: str | None) -> bool:
+    stored = edit_hash(cfg)
+    if not stored:
+        return False
+    given = hashlib.sha256((token or "").encode()).hexdigest()
+    return hmac.compare_digest(stored, given)
+
 def masked(cfg: dict) -> dict:
     cfg = json.loads(json.dumps(cfg))
+    cfg.pop(_EDIT, None)
     for key, field in _SECRET_PATHS:
         for item in cfg.get(key) or []:
             if isinstance(item, dict) and item.get(field):

@@ -534,7 +534,7 @@ function sortList() {
 sortList();
 function apiFetch(url, opts = {}) {
   const quiet = opts.quiet; delete opts.quiet;
-  opts.headers = Object.assign({}, opts.headers, {
+  opts.headers = Object.assign({}, opts.headers, editHeaders(), {
     Authorization: localStorage.itAdmin ? `Bearer ${localStorage.itAdmin}` : ""});
   return fetch(url, opts).then(r => {
     if (r.status === 401 && !quiet) {
@@ -550,6 +550,8 @@ window.addEventListener("error", e => {
     res.innerHTML = `<p class="err">Page script error: ${e.message} @${(e.lineno||"")}</p>`; }
 });
 const CID = (location.pathname.match(/^\/([A-Za-z0-9_-]{8,32})\/configure\/?$/) || [])[1] || null;
+let EDIT = (location.hash.match(/edit=([A-Za-z0-9_-]{16,64})/) || [])[1] || null;
+function editHeaders() { return EDIT ? {"X-Edit-Token": EDIT} : {}; }
 async function applyConfig(cfg) {
   const setv = (id, v) => { const e = document.getElementById(id); if (e && v != null) e.value = v; };
   const setc = (id, v) => { const e = document.getElementById(id); if (e) e.checked = !!v; };
@@ -896,7 +898,7 @@ async function ensureRealKeys() {
   if (!CID) return false;
   if (!REVEALED) {
     try {
-      const r = await fetch(`/api/config/${CID}/reveal`);
+      const r = await fetch(`/api/config/${CID}/reveal`, {headers: editHeaders()});
       if (!r.ok) return false;
       REVEALED = await r.json();
     } catch { return false; }
@@ -1252,8 +1254,15 @@ async function loadUptime() {
 loadUptime();
 ["en-pass","im-key","torrentclaw-key"].forEach(id => addEye(document.getElementById(id)));
 if (CID) document.getElementById("genbtn").textContent = "Save configuration";
-if (CID) fetch(`/api/config/${CID}`).then(r => r.ok ? r.json() : null)
-  .then(cfg => cfg && applyConfig(cfg)).catch(() => {});
+if (CID) fetch(`/api/config/${CID}`, {headers: editHeaders()}).then(r => {
+    if (r.status === 403) {
+      const res = document.getElementById("result");
+      res.style.display = "block";
+      res.innerHTML = `<p class="err"><strong>This link can't edit this configuration.</strong>
+        Open the private editor link you got when it was saved (it ends in <code>#edit=…</code>).</p>`;
+    }
+    return r.ok ? r.json() : null;
+  }).then(cfg => cfg && applyConfig(cfg)).catch(() => {});
 async function testIndexers() {
   const btn = document.getElementById("idx-test");
   const note = document.getElementById("idx-test-note");
@@ -1322,6 +1331,16 @@ async function generate(cfg) {
       {method:"POST",
       headers:{"Content-Type":"application/json"}, body: JSON.stringify(cfg)});
     const d = await r.json();
+    if (!r.ok) {
+      res.innerHTML = r.status === 403
+        ? `<p class="err"><strong>Not saved:</strong> open this configuration from its private editor link (ending in <code>#edit=…</code>).</p>`
+        : `<p class="err"><strong>Not saved</strong> (error ${r.status}). Try again in a minute.</p>`;
+      return;
+    }
+    if (d.edit_token) {
+      EDIT = d.edit_token;
+      if (CID) history.replaceState(null, "", `${location.pathname}#edit=${EDIT}`);
+    }
     const warn = (document.getElementById("dbrid-enable").checked &&
                   cfg.debridServices.length === 0) ? `
       <p class="err"><strong>⚠ Debrid enabled but no valid service</strong> — add a service +
@@ -1332,11 +1351,12 @@ async function generate(cfg) {
       <p class="hint">Paste into Stremio addon settings, or:</p>
       <p><a id="iurl"><button>Open in Stremio</button></a>
       <button class="ghost" id="copybtn">Copy URL</button></p>
-      <p class="hint">To edit this configuration later, bookmark the editor link —
-      saving there updates in place, no reinstall needed:<br>
+      <p class="hint">To edit this configuration later, bookmark this private editor link —
+      saving there updates in place, no reinstall needed. Keep it to yourself:
+      anyone holding it can see and change your keys.<br>
       <a id="curl"></a></p>`;
     const curl = document.getElementById("curl");
-    curl.href = curl.textContent = d.configure_url;
+    curl.href = curl.textContent = EDIT ? `${d.configure_url}#edit=${EDIT}` : d.configure_url;
     const murl = document.getElementById("murl");
     murl.href = murl.textContent = d.manifest_url;
     document.getElementById("iurl").href = d.install_url;

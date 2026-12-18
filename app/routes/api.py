@@ -1,5 +1,5 @@
 import httpx
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel
 
 from ..auth import require_admin
@@ -253,12 +253,7 @@ async def format_preview(body: FormatPreview):
         "user": {"languages": ["en"], "subtitles": []}}
     return {"name": render(body.name, ctx), "title": render(body.title, ctx)}
 
-@pub.post("/config")
-async def create_config(config: UserConfig):
-    from .. import cfgstore
-    cid = cfgstore.new_id()
-    if not cfgstore.save(cid, config.model_dump()):
-        raise HTTPException(507, "config store full")
+def _links(cid: str) -> dict:
     base = get_settings().base_url.rstrip("/")
     return {
         "secret": cid,
@@ -267,36 +262,60 @@ async def create_config(config: UserConfig):
         "configure_url": f"{base}/{cid}/configure",
     }
 
-@pub.get("/config/{cid}")
-async def get_config(cid: str):
+def _client(request: Request) -> str:
+    return request.client.host if request.client else "?"
+
+@pub.post("/config")
+async def create_config(config: UserConfig, request: Request):
+    from .. import cfgstore
+    from .stremio import _throttle
+    _throttle(f"cfg-new:{_client(request)}", rpm=10)
+    cid = cfgstore.new_id()
+    token, digest = cfgstore.new_edit_token()
+    data = config.model_dump()
+    data[cfgstore._EDIT] = digest
+    if not cfgstore.save(cid, data):
+        raise HTTPException(507, "config store full")
+    return {**_links(cid), "edit_token": token}
+
+def _owned(cid: str, token: str | None, *, legacy_ok: bool) -> dict:
     from .. import cfgstore
     cfg = cfgstore.load(cid)
     if cfg is None:
         raise HTTPException(404, "unknown config id")
-    return cfgstore.masked(cfg)
+    if cfgstore.edit_ok(cfg, token):
+        return cfg
+    if legacy_ok and not cfgstore.edit_hash(cfg):
+        return cfg
+    raise HTTPException(403, "edit link required")
+
+@pub.get("/config/{cid}")
+async def get_config(cid: str, x_edit_token: str | None = Header(None)):
+    from .. import cfgstore
+    return cfgstore.masked(_owned(cid, x_edit_token, legacy_ok=True))
 
 @pub.get("/config/{cid}/reveal")
-async def reveal_config(cid: str):
+async def reveal_config(cid: str, x_edit_token: str | None = Header(None)):
     from .. import cfgstore
-    cfg = cfgstore.load(cid)
-    if cfg is None:
-        raise HTTPException(404, "unknown config id")
+    cfg = dict(_owned(cid, x_edit_token, legacy_ok=False))
+    cfg.pop(cfgstore._EDIT, None)
     return cfg
 
 @pub.post("/config/{cid}")
-async def update_config(cid: str, config: UserConfig):
+async def update_config(cid: str, config: UserConfig, request: Request,
+                        x_edit_token: str | None = Header(None)):
     from .. import cfgstore
-    old = cfgstore.load(cid)
-    if old is None:
-        raise HTTPException(404, "unknown config id")
+    from .stremio import _throttle
+    _throttle(f"cfg-edit:{_client(request)}", rpm=30)
+    old = _owned(cid, x_edit_token, legacy_ok=True)
     merged = cfgstore.unmask(config.model_dump(), old)
+    out = _links(cid)
+    if cfgstore.edit_hash(old):
+        merged[cfgstore._EDIT] = cfgstore.edit_hash(old)
+    else:
+        token, merged[cfgstore._EDIT] = cfgstore.new_edit_token()
+        out["edit_token"] = token
     load_config.cache_clear()
     if not cfgstore.save(cid, merged):
         raise HTTPException(507, "config store full")
-    base = get_settings().base_url.rstrip("/")
-    return {
-        "secret": cid,
-        "manifest_url": f"{base}/{cid}/manifest.json",
-        "install_url": f"stremio://{base.split('://', 1)[-1]}/{cid}/manifest.json",
-        "configure_url": f"{base}/{cid}/configure",
-    }
+    return out

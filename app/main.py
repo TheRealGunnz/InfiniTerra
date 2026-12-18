@@ -42,8 +42,49 @@ async def lifespan(app: FastAPI):
     await _a.gather(*(p.close() for p in _POOLS.values()),
                     return_exceptions=True)
 
+MAX_BODY = 256 * 1024
+
+class BodyLimit:
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        for name, value in scope.get("headers", []):
+            if name == b"content-length" and value.isdigit() \
+                    and int(value) > MAX_BODY:
+                return await _too_large(send)
+        seen = 0
+
+        async def limited():
+            nonlocal seen
+            message = await receive()
+            if message["type"] == "http.request":
+                seen += len(message.get("body", b""))
+                if seen > MAX_BODY:
+                    raise _TooLarge()
+            return message
+
+        try:
+            await self.app(scope, limited, send)
+        except _TooLarge:
+            await _too_large(send)
+
+class _TooLarge(Exception):
+    pass
+
+async def _too_large(send):
+    await send({"type": "http.response.start", "status": 413,
+                "headers": [(b"content-type", b"text/plain")]})
+    await send({"type": "http.response.body", "body": b"request too large"})
+
 def create_app() -> FastAPI:
-    app = FastAPI(title="InfiniTerra", version=__version__, lifespan=lifespan)
+    from .netguard import install as install_netguard
+    install_netguard()
+    app = FastAPI(title="InfiniTerra", version=__version__, lifespan=lifespan,
+                  docs_url=None, redoc_url=None, openapi_url=None)
     @app.middleware("http")
     async def _sec_headers(request, call_next):
         r = await call_next(request)
@@ -62,6 +103,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.add_middleware(BodyLimit)
     app.include_router(configure_router)
     app.include_router(stremio_router)
     app.include_router(playback_router)
