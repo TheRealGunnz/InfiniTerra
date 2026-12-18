@@ -1,0 +1,147 @@
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, WebSocket
+from fastapi.middleware.cors import CORSMiddleware
+
+from . import __version__
+from .auth import auth_warn, require_admin
+from .routes import (api_pub_router, api_router, configure_router, nzbp_router,
+                     playback_router, stremio_router)
+from .settings import get_settings
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    node = None
+    s = get_settings()
+    if s.cometnet_enabled:
+        from .cometnet import start_node
+        node = await start_node(s)
+    auth_warn()
+    dmm_task = None
+    if s.dmm_enabled:
+        import asyncio
+
+        from . import dmm
+
+        async def _dmm_loop():
+            while True:
+                try:
+                    await dmm.ensure_fresh()
+                except Exception:
+                    pass
+                await asyncio.sleep(6 * 3600)
+
+        dmm_task = asyncio.create_task(_dmm_loop())
+    yield
+    if dmm_task:
+        dmm_task.cancel()
+    if node:
+        await node.stop()
+    from .nntp.pool import _POOLS
+    import asyncio as _a
+    await _a.gather(*(p.close() for p in _POOLS.values()),
+                    return_exceptions=True)
+
+def create_app() -> FastAPI:
+    app = FastAPI(title="InfiniTerra", version=__version__, lifespan=lifespan)
+    @app.middleware("http")
+    async def _sec_headers(request, call_next):
+        r = await call_next(request)
+        r.headers.setdefault("X-Content-Type-Options", "nosniff")
+        r.headers.setdefault("X-Frame-Options", "DENY")
+        r.headers.setdefault("Referrer-Policy", "no-referrer")
+        r.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; img-src 'self' data: https:; "
+            "style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'")
+        return r
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    app.include_router(configure_router)
+    app.include_router(stremio_router)
+    app.include_router(playback_router)
+    app.include_router(nzbp_router)
+    app.include_router(api_pub_router)
+    app.include_router(api_router)
+
+    @app.websocket("/cometnet/ws")
+    async def cometnet_ws(ws: WebSocket):
+        from .cometnet import get_node
+        node = get_node()
+        if node is None:
+            await ws.close(code=1013)
+            return
+        await ws.accept()
+
+        class WSAdapter:
+            remote_address = ws.client
+
+            async def recv(self):
+                return await ws.receive_bytes()
+
+            async def send(self, data: bytes):
+                await ws.send_bytes(data)
+
+            async def close(self):
+                await ws.close()
+
+        await node.handle_ws(WSAdapter())
+
+    @app.get("/")
+    async def root():
+        return {"name": "InfiniTerra", "version": __version__, "configure": "/configure"}
+
+    @app.get("/healthz")
+    async def healthz():
+        return {"ok": True}
+
+    @app.get("/cometnet/stats", dependencies=[Depends(require_admin)])
+    async def cometnet_stats():
+        from .cometnet import get_node
+        node = get_node()
+        return node.stats() if node else {"enabled": False}
+
+    @app.get("/cometnet/search", dependencies=[Depends(require_admin)])
+    async def cometnet_search(q: str, limit: int = 50):
+        from .cometnet import get_node
+        node = get_node()
+        if not node:
+            return {"enabled": False}
+        needle = q.lower().strip()
+        if not needle:
+            return {"total": len(node.store), "results": []}
+        hits = []
+        for t in node.store.by_hash.values():
+            if needle in (t.title or "").lower():
+                hits.append({"hash": t.info_hash, "title": t.title,
+                             "size": t.size, "seeders": t.seeders,
+                             "imdb": t.imdb_id, "pool": t.pool_id,
+                             "season": t.season, "episode": t.episode,
+                             "updated_at": t.updated_at})
+                if len(hits) >= min(limit, 200):
+                    break
+        return {"total": len(node.store), "results": hits}
+
+    @app.get("/cometnet/store-sample", dependencies=[Depends(require_admin)])
+    async def cometnet_store_sample(n: int = 30):
+        from .cometnet import get_node
+        import random
+        node = get_node()
+        if not node:
+            return {"enabled": False}
+        items = [t for t in node.store.by_hash.values()
+                 if t.imdb_id and (t.seeders or 0) > 0]
+        random.shuffle(items)
+        return {"total": len(node.store),
+                "sample": [{"imdb": t.imdb_id, "title": t.title[:70],
+                            "seeders": t.seeders}
+                           for t in items[: min(n, 30)]]}
+
+    return app
+
+app = create_app()

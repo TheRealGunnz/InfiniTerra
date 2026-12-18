@@ -1,0 +1,38 @@
+services:
+  infiniterra:
+    build: .
+    container_name: infiniterra
+    ports:
+      - "8000:8000"
+    env_file: .env
+    environment:
+      INFINITERRA_BASE_URL: http://localhost:8000
+      INFINITERRA_ZILEAN_URL: http://zilean:8181
+    restart: unless-stopped
+
+  # Optional: DMM-hashlist indexer (huge debrid cache-hit rate).
+  # Enable with: docker compose --profile indexers up -d
+  zilean:
+    image: ghcr.io/ipromknight/zilean:latest
+    container_name: zilean
+    profiles: ["indexers"]
+    ports:
+      - "8181:8181"
+    volumes:
+      - zilean-data:/app/data
+    restart: unless-stopped
+
+  # Optional: Jackett (Torznab feeds for 500+ indexers / private trackers).
+  jackett:
+    image: lscr.io/linuxserver/jackett:latest
+    container_name: jackett
+    profiles: ["indexers"]
+    ports:
+      - "9117:9117"
+    volumes:
+      - jackett-data:/config
+    restart: unless-stopped
+
+volumes:
+  zilean-data:
+  jackett-data:

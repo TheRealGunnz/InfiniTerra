@@ -1,0 +1,11 @@
+
+from .. import dmm
+from .base import Scraper, Torrent
+
+class DmmScraper(Scraper):
+    name = "dmm"
+
+    async def search(self, client, query, media_type, imdb_id=None, season=None, episode=None):
+        rows = dmm.search(query, 60)
+        return [Torrent(info_hash=h, title=t, size=s or None,
+                        seeders=None, tracker="dmm") for h, t, s in rows]

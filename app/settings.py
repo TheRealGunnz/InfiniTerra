@@ -1,0 +1,112 @@
+import os
+from functools import lru_cache
+from pathlib import Path
+
+from cryptography.fernet import Fernet
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+def _persisted_secret() -> str:
+    path = Path(".infiniterra-secret")
+    env = os.environ.get("INFINITERRA_SECRET_KEY", "").strip()
+    if path.is_dir():
+        raise RuntimeError(".infiniterra-secret is a DIRECTORY — mount the "
+                           "real file or a new key is generated every restart "
+                           "and all config URLs break")
+    try:
+        k = path.read_text().strip()
+        if k:
+            return k
+    except OSError:
+        pass
+    k = env or Fernet.generate_key().decode()
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(k)
+    except OSError:
+        pass
+    return k
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_prefix="INFINITERRA_", extra="ignore")
+
+    secret_key: str = _persisted_secret()
+
+    base_url: str = "http://localhost:8000"
+
+    knaben_url: str = "https://api.knaben.org"
+    kimcartoon_url: str = "https://kimcartoon.com.co"
+    wcotv_url: str = "https://www.wco.tv"
+    anipm_url: str = "https://anipm.pk"
+    tpb_url: str = "https://tpb.party"
+    yts_url: str = "https://yts.bz"
+    eztv_url: str = "https://eztvx.to"
+    nyaa_url: str = "https://nyaa.si"
+    animetosho_url: str = "https://feed.animetosho.net"
+    tokyotosho_url: str = "https://www.tokyotosho.info"
+    subsplease_url: str = "https://subsplease.org"
+    nekobt_url: str = "https://nekobt.to"
+    torrentclaw_url: str = "https://torrentclaw.to"
+    torrentclaw_api_key: str | None = None
+    cometnet_enabled: bool = False
+    cometnet_bootstrap_nodes: list[str] = []
+    cometnet_peers: list[str] = []
+    cometnet_listen_port: int = 8765
+    cometnet_advertise_url: str | None = None
+    cometnet_node_alias: str | None = None
+    cometnet_max_peers: int = 50
+    cometnet_mode: str = "full"
+    cometnet_keys_dir: str = "data/cometnet"
+    cometnet_key_password: str | None = None
+    cometnet_join: list[str] = []
+    cometnet_trusted_pools: list[str] = []
+    stremthru_url: str = "http://localhost:8080"
+    torrentio_url: str = "https://torrentio.strem.fun"
+    torrentsdb_url: str = "https://torrentsdb.com"
+    peerflix_url: str = "https://peerflix.mov"
+    tgx_url: str = "https://torrentgalaxy.net"
+    bitsearch_url: str = "https://bitsearch.eu"
+    torrentdownloads_url: str = "https://www.torrentdownloads.pro"
+    torlock_url: str = "https://torlock.com"
+    extto_url: str = "https://extto.org"
+    torrentz_url: str = "https://torrentz.cc"
+    kickass_url: str = "https://kickasstorrents.to"
+    limetorrents_url: str = "https://www.limetorrents.fun"
+    uindex_url: str = "https://uindex.org"
+    bt4g_url: str = "https://bt4gprx.com"
+    rutor_url: str = "https://rutor.is"
+    mediafusion_url: str = "https://mediafusionfortheweebs.midnightignite.me"
+    torrentio_np_url: str = "https://torrentio.notprod.fyi"
+    torrentio_ru_url: str = "https://torrentio.stremio.ru"
+    meteor_url: str = "https://meteorfortheweebs.midnightignite.me"
+    comet_url: str = "https://comet.feels.legal"
+    stremthru_torz_url: str = "https://stremthru.13377001.xyz/stremio/torz"
+    cauldron_url: str = "https://cauldron.forthewizards.uk"
+    orion_url: str = "https://5a0d1888fa64-orion.baby-beamup.club"
+    hdhub_url: str = "https://hdhub.thevolecitor.qzz.io"
+    tsukihime_url: str = "https://api.tsukihime.org"
+    uptime_api_url: str = "https://uptime.ibbylabs.dev/v1/status"
+    dmm_enabled: bool = False
+    dmm_max_age_hours: int = 24
+    dmm_zip: str | None = None
+    flaresolverr_url: str | None = None
+    cf_cookies: str | None = None
+    cf_browser: str | None = None
+    therarbg_url: str = "https://therarbg.com"
+    zilean_url: str = "http://localhost:8181"
+    allow_private_upstreams: bool = False
+    admin_token: str | None = None
+    access_team_url: str | None = None
+    access_aud_tag: str | None = None
+    config_ttl: int = 0
+    cinemeta_url: str = "https://v3-cinemeta.strem.io"
+
+    staging_dir: str = ""
+    http_timeout: float = 15.0
+    scrape_deadline: float = 6.0
+    http_user_agent: str = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:132.0) "
+                            "Gecko/20100101 Firefox/132.0")
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

@@ -1,0 +1,1394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InfiniTerra — Configure</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --fg:#e6edf3; --dim:#8b949e; --acc:#58a6ff; --ok:#3fb950; --err:#f85149; }
+  * { box-sizing:border-box; }
+  body { background:var(--bg); color:var(--fg); font:14px/1.5 system-ui,sans-serif; margin:0; padding:24px; }
+  .wrap { max-width:780px; margin:0 auto; }
+  h1 { font-size:22px; } h1 span { color:var(--acc); }
+  .sub { color:var(--dim); margin-bottom:16px; }
+  fieldset { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:16px; padding:16px; }
+  legend { padding:0 6px; color:var(--acc); font-weight:600; }
+  label { display:block; margin:8px 0; }
+  .row label { display:inline-block; margin:4px 14px 4px 0; }
+  .pgroup h4 { margin:10px 0 4px; font-size:11px; color:var(--dim);
+    text-transform:uppercase; letter-spacing:.07em; border-bottom:1px solid var(--border); padding-bottom:3px; }
+  .pgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(148px,1fr)); gap:1px 8px; }
+  .pgrid label { display:flex; align-items:center; gap:6px; margin:0; padding:3px 2px; font-size:13px; white-space:nowrap; }
+  .pgrid .req { color:var(--err); font-size:10px; margin-left:auto; }
+  .idx-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--border); margin-right:5px; vertical-align:1px; flex:none; }
+  .idx-dot.ok { background:var(--ok); box-shadow:0 0 4px var(--ok); }
+  .idx-dot.fail { background:var(--err); box-shadow:0 0 4px var(--err); }
+  .idx-dot.stream { outline:2px solid var(--ok); outline-offset:2px; }
+  .idx-dot.busy { background:var(--acc); animation:idxpulse 1s infinite alternate; }
+  .idx-dot.up-UP { box-shadow:0 0 0 2px var(--ok); }
+  .idx-dot.up-DEGRADED { box-shadow:0 0 0 2px #d29922; }
+  .idx-dot.up-DOWN { box-shadow:0 0 0 2px var(--err); }
+  @keyframes idxpulse { from { opacity:.35; } to { opacity:1; } }
+  #idx-test-note { font-size:12px; color:var(--dim); margin-left:8px; }
+  #uptime-note { font-size:12px; color:var(--dim); margin-left:8px; }
+  label:has(input:disabled) { opacity:.38; }
+  input:disabled { cursor:not-allowed; }
+  .pref-item { display:flex; align-items:center; justify-content:space-between; gap:6px;
+    background:#0d1117; border:1px solid var(--border); border-radius:5px;
+    padding:4px 7px; margin:3px 0; font-size:12px; cursor:grab; user-select:none; }
+  .pref-item .pref-x { color:var(--dim); cursor:pointer; padding:0 2px; }
+  .pref-item .pref-x:hover { color:var(--err); }
+  .pref-item .sk-handle { color:var(--dim); cursor:grab; padding-right:4px; }
+  .pref-item .sk-desc { color:var(--dim); font-size:11px; }
+  .sk-row.off { opacity:.45; }
+  .pref-empty { color:var(--dim); font-size:12px; padding:4px 0; }
+  input[type=text],input[type=password],input[type=number],select,textarea {
+    background:#0d1117; border:1px solid var(--border); border-radius:6px; color:var(--fg);
+    padding:7px 10px; width:100%; }
+  textarea { font-family:ui-monospace,monospace; font-size:12px; }
+  input[type=checkbox] { accent-color:var(--acc); }
+  .dbrid-row { display:flex; gap:8px; margin-bottom:8px; }
+  .dbrid-row select { width:160px; }
+  .dbrid-row input { flex:1; }
+  .dbrid-row .vbtn { width:90px; }
+  .vstat { font-size:12px; width:70px; align-self:center; }
+  button { background:var(--acc); border:0; border-radius:6px; color:#06101f; cursor:pointer;
+    font-weight:600; padding:8px 14px; }
+  button.ghost { background:transparent; border:1px solid var(--border); color:var(--fg); }
+  .links { display:flex; flex-wrap:wrap; gap:8px; margin:-4px 0 18px; }
+  .links a { display:inline-flex; align-items:center; gap:7px; padding:7px 14px; border:1px solid var(--border);
+    border-radius:6px; color:var(--fg); text-decoration:none; font-size:13px; font-weight:600; background:var(--card); }
+  .links a:hover { border-color:var(--acc); color:var(--acc); }
+  .links svg { width:16px; height:16px; fill:currentColor; flex:none; }
+  .links a.donate:hover { border-color:#ff5e5b; color:#ff5e5b; }
+  .actions { display:flex; gap:10px; margin:18px 0; position:sticky; bottom:0;
+    background:var(--bg); padding:10px 0; }
+  #result { display:none; background:var(--card); border:1px solid var(--ok); border-radius:8px; padding:16px; }
+  #result a { word-break:break-all; }   
+  #result a { color:var(--acc); }
+  .ok { color:var(--ok); } .err { color:var(--err); }
+  .hint { color:var(--dim); font-size:12px; }
+  .tabs { display:flex; gap:6px; margin-bottom:16px; border-bottom:1px solid var(--border); }
+  .tabs button { background:transparent; color:var(--dim); border:0; border-bottom:2px solid transparent;
+    border-radius:0; padding:8px 14px; font-weight:600; }
+  .tabs button.on { color:var(--acc); border-bottom-color:var(--acc); }
+  .tab { display:none; }
+  .tab.on { display:block; }
+  details.cat { background:var(--card); border:1px solid var(--border); border-radius:8px; margin-bottom:10px; }
+  details.cat summary { padding:10px 14px; cursor:pointer; font-weight:600; list-style:none; }
+  details.cat summary::before { content:"▸ "; color:var(--acc); }
+  details.cat[open] summary::before { content:"▾ "; }
+  details.cat .cat-body { padding:0 14px 12px; }
+  .fl-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; }
+  .fl-box { border:1px solid var(--border); border-radius:6px; padding:6px 8px; }
+  .fl-box .fl-name { font-size:11px; font-weight:700; color:var(--dim); text-transform:uppercase; margin-bottom:4px; }
+  .fl-box label { margin:2px 0; font-size:12px; }
+  .fl-box textarea { height:52px; }
+  .fl-excluded .fl-name { color:var(--err); }
+  .fl-required .fl-name { color:var(--acc); }
+  .fl-included .fl-name { color:var(--ok); }
+  .fl-preferred .fl-name { color:#d29922; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Infini<span>Terra</span></h1>
+  <p class="sub">Self-hosted debrid scraper — the streams they don't want you to find.</p>
+  <nav class="links">
+    <a href="https://github.com/TheRealGunnz?tab=repositories" target="_blank" rel="noopener">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+      GitHub</a>
+    <a href="https://discord.gg/QuJUH68FUY" target="_blank" rel="noopener">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.55 3.02A13.2 13.2 0 0 0 10.3 2a9 9 0 0 0-.42.85 12.3 12.3 0 0 0-3.68 0A9 9 0 0 0 5.78 2a13.2 13.2 0 0 0-3.26 1.02C.46 6.1-.1 9.1.18 12.06A13.3 13.3 0 0 0 4.17 14.1a9.8 9.8 0 0 0 .86-1.4 8.6 8.6 0 0 1-1.35-.65l.33-.26a9.5 9.5 0 0 0 8.1 0l.33.26c-.43.26-.88.47-1.35.65.25.49.54.96.86 1.4a13.2 13.2 0 0 0 4-2.04c.33-3.44-.56-6.41-2.37-9.04zM5.35 10.24c-.79 0-1.43-.72-1.43-1.6s.63-1.61 1.43-1.61 1.44.73 1.43 1.61c0 .88-.63 1.6-1.43 1.6zm5.3 0c-.79 0-1.43-.72-1.43-1.6s.63-1.61 1.43-1.61 1.44.73 1.43 1.61c0 .88-.63 1.6-1.43 1.6z"/></svg>
+      Discord</a>
+    <a class="donate" href="https://ko-fi.com/gunnz" target="_blank" rel="noopener">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.25 6.94 13.3C3.2 9.92.75 7.7.75 4.98.75 2.76 2.49 1 4.7 1c1.25 0 2.45.58 3.3 1.5C8.85 1.58 10.05 1 11.3 1c2.21 0 3.95 1.76 3.95 3.98 0 2.72-2.45 4.94-6.19 8.33z"/></svg>
+      Donate</a>
+  </nav>
+  <div class="tabs">
+    <button type="button" class="on" data-tab="t-src" onclick="tab(this)">Sources</button>
+    <button type="button" data-tab="t-fil" onclick="tab(this)">Filters</button>
+    <button type="button" data-tab="t-res" onclick="tab(this)">Results</button>
+    <button type="button" data-tab="t-fmt" onclick="tab(this)">Formatter</button>
+    <button type="button" data-tab="t-mod" onclick="tab(this)">Mode</button>
+  </div>
+  <div class="tab on" id="t-src">
+    <fieldset>
+      <legend>Debrid services</legend>
+      <label><input type="checkbox" id="dbrid-enable" onchange="dbridToggle()"> Enable debrid services</label>
+      <div id="dbrid-box" style="display:none;margin-top:8px">
+        <div id="debrid-rows"></div>
+        <button type="button" class="ghost" onclick="addDebrid()">+ Add service</button>
+        <p class="hint">Row order = provider preference order (top fills slots first).</p>
+        <p class="hint" id="ad-2fa" style="display:none">All-Debrid often requires 2FA via email for new location accesses. If you are unable to use All-Debrid initially, check your email to authenticate access.</p>
+      </div>
+      <p class="hint" id="p2p-note">Debrid off = pure P2P setup (raw torrent streams). Enable to switch to debrid-primary with optional P2P fallback.</p>
+    </fieldset>
+    <fieldset>
+      <legend>Usenet</legend>
+      <label><input type="checkbox" id="unet-enable" onchange="unetToggle()"> Enable usenet</label>
+      <div id="unet-box" style="display:none;opacity:.85;margin-top:8px">
+        <div class="row">
+          <label>Easynews username <input type="text" id="en-user"></label>
+          <label>Easynews password <input type="password" id="en-pass"></label>
+          <button type="button" class="ghost" onclick="validateEN(this)">Validate</button>
+          <span class="vstat" id="en-stat"></span>
+        </div>
+        <p class="hint">Easynews streams play instantly like cached debrid (⚡EN).<br>
+          They respect the same resolution/total caps.<br>
+          The web API makes playable links directly from your login.</p>
+        <label>NNTP providers (native engine) — one per line, <code>name|host|port|username|password</code>
+          <textarea id="nntp-src" rows="2" placeholder="usenetserver|news.usenetserver.com|563|user|pass"></textarea></label>
+        <p class="hint">Feeds the built-in NNTP engine — NZB links stream directly (⚡NZB).<br>
+          SSL is assumed for port 563/443.<br>
+          Optional 6th field sets connection count — default 16
+          (e.g. <code>xsnews|reader.xsnews.nl|563|user|pass|40</code>).</p>
+        <label>Newznab indexers (usenet) — one per line, <code>name|url|apikey</code>
+          <textarea id="newznab-src" rows="2" placeholder="nzbgeek|https://api.nzbgeek.info|YOUR_KEY"></textarea></label>
+        <p class="hint">Source of NZB links.<br>
+          With NNTP providers above they play natively (⚡NZB).<br>
+          Without them they're emitted raw for AIOStreams/engine-equipped clients.</p>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Indexers</legend>
+      <div class="row">
+        <button type="button" class="ghost" onclick="setAll('providers', true)">Select all</button>
+        <button type="button" class="ghost" onclick="setAll('providers', false)">Deselect all</button>
+        <button type="button" class="ghost" id="idx-test" onclick="testIndexers()">Test indexers</button>
+        <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;margin-left:6px">
+          <input type="checkbox" id="idx-solve"> solve CF (slow)</label>
+        <span id="idx-test-note"></span>
+        <span id="uptime-note"></span>
+      </div>
+      <p class="hint">Test probes each selected indexer for a known release and verifies a hash resolves
+        to a playable source using your credentials (if provided).<br>
+        <span style="color:var(--ok)">●</span> healthy&ensp;
+        <span style="color:var(--err)">●</span> down/empty&ensp;
+        ringed dot = debrid-confirmed streamable.<br>
+        A colored <em>ring</em> = official uptime tracker state (green up · amber degraded · red down).</p>
+      <div class="row" id="providers"></div>
+      <div id="zilean-box" style="display:none">
+        <label>Zilean URL <span class="hint">(optional)</span>
+          <input type="text" id="zilean-url" placeholder="http://localhost:8181"></label>
+        <p class="hint">Leave blank to use the server's configured Zilean. Fill only
+          to point this manifest at a different instance.</p>
+      </div>
+      <div id="torrentclaw-box" style="display:none">
+        <label>TorrentClaw API key <span style="color:var(--err)">*</span>
+          <input type="text" id="torrentclaw-key" placeholder="tc_..." required></label>
+        <p class="hint">Required when enabled — results carry no magnets/hashes without
+          a key.<br>Free key: torrentclaw.com → profile → API key.</p>
+      </div>
+      <div id="orion-box" style="display:none">
+        <label>Orion API key <span style="color:var(--err)">*</span>
+          <input type="text" id="orion-key" placeholder="Orion app key"></label>
+        <p class="hint">Required when enabled. Orion counts each search against your
+          key's daily link allowance.</p>
+      </div>
+      <label>Extra addon sources — one per line, <code>name|url</code>
+        <textarea id="addon-src" rows="2" placeholder="mediafusion|https://mediafusion.elfhosted.com"></textarea></label>
+      <p class="hint">Any Stremio addon exposing /stream/{type}/{id}.json works as a source.<br>
+        Config-gated addons also go here — paste your personalized install URL for
+        Sootio, Jackettio, or your own MediaFusion or Comet instance…</p>
+    </fieldset>
+    <fieldset>
+      <legend>Indexer manager</legend>
+      <label><input type="checkbox" id="im-enable" onchange="imToggle()"> Enable indexer manager</label>
+      <div id="im-box" style="display:none;opacity:.85;margin-top:8px">
+        <label>Type
+          <select id="im-type"><option value="jackett">Jackett</option><option value="prowlarr">Prowlarr</option></select>
+        </label>
+        <label>URL <input type="text" id="im-url" placeholder="http://localhost:9117 or http://localhost:9696"></label>
+        <label>API key <input type="password" id="im-key" placeholder=""></label>
+        <p class="hint">Jackett queries the combined "all" indexers feed.<br>
+          Prowlarr uses its search API.<br>
+          Not required — direct scrapers work without it.</p>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Fan Favorite</legend>
+      <label><input type="checkbox" id="cows247"> 🐄?</label>
+    </fieldset>
+  </div>
+  <div class="tab" id="t-fil">
+    <fieldset>
+      <legend>TV preset</legend>
+      <div class="row">
+        <select id="tv-preset" style="max-width:340px" onchange="tvPresetHint()">
+          <option value="">— no preset —</option>
+          <optgroup label="LG webOS">
+            <option value="webos5">webOS 5–26</option>
+            <option value="webos1">webOS 1–4.x</option>
+          </optgroup>
+          <optgroup label="Samsung Tizen">
+            <option value="tizen6">Tizen 6.0–10 (2021–2026)</option>
+            <option value="tizen4">Tizen 4.0–5.5 (2018–2020)</option>
+            <option value="tizen3">Tizen ≤3.0 (2015–2017)</option>
+          </optgroup>
+          <optgroup label="Other brands">
+            <option value="sony">Sony Bravia (Google TV)</option>
+            <option value="tcl">TCL Google TV</option>
+          </optgroup>
+        </select>
+        <button type="button" class="ghost" onclick="applyTvPreset()">Apply</button>
+      </div>
+      <p class="hint" id="tv-hint">Loads the platform's codec support into the filter lists below.<br>
+        Excluded = can't play on that TV.&ensp;Preferred = best on that TV.<br>
+        Tune afterward — presets only touch the encode/visual/audio lists and quality tags.</p>
+    </fieldset>
+    <fieldset>
+      <legend>How the lists work</legend>
+      <p class="hint"><strong style="color:var(--err)">Excluded</strong> removes a result with any of these values.<br>
+        <strong style="color:var(--acc)">Required</strong> keeps only results matching <em>at least one</em> checked value — untagged results need <em>unknown</em> checked.<br>
+        Required boxes are OR, not AND — but still drop everything outside the list, so use them sparingly.<br>
+        <strong style="color:var(--ok)">Included</strong> protects a result from every other filter (and marks it Preferred).<br>
+        <strong style="color:#d29922">Preferred</strong> removes nothing — it feeds the <em>preferred</em> sort key and mirrors your Included picks.</p>
+    </fieldset>
+    <div id="filter-cats"></div>
+    <details class="cat"><summary>Keyword</summary><div class="cat-body">
+      <div class="fl-grid" id="fl-keyword"></div>
+      <p class="hint">Whole words, case-insensitive — one per line, matched against the release name.</p>
+    </div></details>
+    <details class="cat"><summary>Regex</summary><div class="cat-body">
+      <div class="fl-grid" id="fl-regex"></div>
+      <p class="hint">Python regex, case sensitive — one per line, matched against the release name.</p>
+    </div></details>
+    <fieldset>
+      <legend>Ranges</legend>
+      <div class="row">
+        <label>Min seeders <input type="number" id="r-seed-min" min="0" placeholder=""></label>
+        <label>Max seeders <input type="number" id="r-seed-max" min="0" placeholder=""></label>
+        <label>Min size (GB) <input type="number" id="r-size-min" min="0" step="0.5" placeholder=""></label>
+        <label>Max size (GB) <input type="number" id="r-size-max" min="0" step="0.5" placeholder=""></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Matching</legend>
+      <div class="row">
+        <label>Year tolerance (±) <input type="number" id="m-yeartol" value="1" min="0" max="5" style="width:80px"></label>
+        <label><input type="checkbox" id="m-dropnoyr"> Movies require a year tag</label>
+        <label><input type="checkbox" id="m-strict"> Series require an S/E tag (strict)</label>
+      </div>
+      <p class="hint">Year tolerance: how far a parsed year may differ from the title's.<br>
+        "Movies require a year tag" removes untagged movie results — helps on same-name collisions (two films, one title).</p>
+    </fieldset>
+  </div>
+  <div class="tab" id="t-res">
+    <fieldset>
+      <legend>Sort order</legend>
+      <p class="hint">Inside each resolution bucket — first key wins; order with ↑↓.</p>
+      <div id="sort-keys"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Duplicates</legend>
+      <div class="row">
+        <label><input type="checkbox" id="dd-enable" checked> Remove duplicate releases</label>
+        <label><input type="checkbox" id="dd-smart"> Smart detect (collapse same-size ±5% variants)</label>
+      </div>
+      <label>Mode
+        <select id="dd-mode"><option value="single">Single — collapse across providers</option>
+          <option value="per-provider">Per provider — keep one copy per indexer</option></select></label>
+    </fieldset>
+    <fieldset>
+      <legend>Caps</legend>
+      <div class="row">
+        <label>Total results (0 = ∞) <input type="number" id="totalRes" value="0" min="0" max="100" style="width:90px"></label>
+        <label>Per debrid svc / resolution <input type="number" id="perProv" value="0" min="0" max="20" style="width:90px"></label>
+        <label>Per resolution <input type="number" id="maxRet" value="5" min="0" max="20" style="width:90px"></label>
+      </div>
+      <div class="row">
+        <label>Per indexer (0 = ∞) <input type="number" id="cap-idx" value="0" min="0" max="20" style="width:90px"></label>
+        <label>Per release group (0 = ∞) <input type="number" id="cap-grp" value="0" min="0" max="20" style="width:90px"></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Resolutions</legend>
+      <p class="hint">Which resolutions emit + their order is set on the Filters tab —
+        Included = allowed, Preferred chips = bucket order.</p>
+      <label>Max size (GB, blank = no limit) <input type="number" id="maxSize" min="0" step="1" placeholder="" style="width:120px"></label>
+    </fieldset>
+  </div>
+  <div class="tab" id="t-fmt">
+    <fieldset>
+      <legend>Formatter</legend>
+      <p class="hint">AIOStreams-style templates for how each stream's <strong>name</strong>
+        (header line) and <strong>description</strong> appear in Stremio.<br>
+        Leave blank for the built-in format.</p>
+      <label>Preset
+        <select id="fmt-preset" onchange="fmtPreset()">
+          <option value="">— pick a preset —</option>
+          <option value="infiniterra">Default</option>
+          <option value="google">Google</option>
+          <option value="prism">Prism</option>
+          <option value="tamtaro">Tamtaro</option>
+          <option value="torrentio">Torrentio</option>
+          <option value="torbox">Torbox</option>
+          <option value="custom">Custom (blank)</option>
+        </select></label>
+      <label>Name template
+        <textarea id="fmt-name" rows="3" spellcheck="false"></textarea></label>
+      <label>Description template
+        <textarea id="fmt-title" rows="8" spellcheck="false"></textarea></label>
+      <div class="actions" style="position:static">
+        <button type="button" class="ghost" onclick="fmtPreview()">Preview</button>
+      </div>
+      <div id="fmt-out" class="hint" style="white-space:pre-wrap"></div>
+      <p class="hint"><strong>Fields:</strong>
+        <code>stream.type</code> (p2p/debrid/usenet), <code>stream.title</code>, <code>stream.resolution</code>,
+        <code>stream.quality</code>, <code>stream.encode</code>, <code>stream.year</code>,
+        <code>stream.releaseGroup</code>, <code>stream.visualTags</code>, <code>stream.audioTags</code>,
+        <code>stream.audioChannels</code>, <code>stream.language</code>, <code>stream.seeders</code>,
+        <code>stream.size</code>, <code>stream.indexer</code>, <code>stream.seasonEpisode</code>,
+        <code>service.shortName</code>, <code>service.cached</code>, <code>addon.name</code>.</p>
+      <p class="hint"><strong>Syntax:</strong>
+        <code>{stream.prop}</code> value &bull;
+        <code>{stream.prop["true"||"false"]}</code> conditional &bull;
+        <code>{stream.prop::op}</code> ops — <code>join(' · ')</code>, <code>sbytes</code>, <code>time</code>,
+        <code>title</code>, <code>first</code>, <code>exists</code>, <code>isfalse</code>,
+        <code>&gt;0</code>, <code>=x</code>, <code>~regex</code>, <code>::and</code>/<code>::or</code> chains &bull;
+        <code>{? … ?}</code> optional section (rendered only if its values exist).
+        Display strings can contain nested <code>{…}</code> expressions.</p>
+    </fieldset>
+  </div>
+  <div class="tab" id="t-mod">
+    <fieldset>
+      <legend>Mode</legend>
+      <div class="row">
+        <label><input type="checkbox" id="uncached"> Hide uncached torrents</label>
+        <label><input type="checkbox" id="p2p"> Also return P2P streams</label>
+        <label><input type="checkbox" id="raw"> AIOStreams preset (scraper-only)</label>
+      </div>
+      <div class="row">
+        <label>Stream families&nbsp;
+          <select id="fam-preset" onchange="applyFamPreset(this.value); this.value=''">
+            <option value="">— quick set —</option>
+            <option value="debrid">Only debrid results</option>
+            <option value="p2p">Only P2P results</option>
+            <option value="debrid+usenet">Debrid + usenet results</option>
+            <option value="usenet">Only usenet results</option>
+            <option value="all">All results</option>
+          </select></label>
+        <label>Priority&nbsp;
+          <select id="mode-pri"><option value="debrid">Debrid</option><option value="usenet">Usenet</option><option value="p2p">P2P</option></select>
+          <select id="mode-sec"><option value="usenet">Usenet</option><option value="debrid">Debrid</option><option value="p2p">P2P</option></select>
+          <select id="mode-ter"><option value="p2p">P2P</option><option value="debrid">Debrid</option><option value="usenet">Usenet</option></select>
+        </label>
+      </div>
+      <p class="hint">Quick set applies stream-family exclusions on the Filters tab (Stream Types).<br>
+        Priority orders the families inside each resolution bucket — primary first.<br>
+        Multiple debrid services keep their Sources order within it.</p>
+      <div class="row">
+        <label><input type="checkbox" id="prepNext"> Prepare next episode (warm cache)</label>
+        <label><input type="checkbox" id="forceNext"> + Force next episode into debrid cache</label>
+      </div>
+      <p class="hint">Binge-prep (Jackettio-style): background-scrapes the next episode's streams after a series request.<br>
+        "Force" adds its best torrent to your debrid so it's cached before you reach it.<br>
+        Force implies prepare.</p>
+    </fieldset>
+  </div>
+  <div class="actions">
+    <button onclick="generate()" id="genbtn">Generate manifest URL</button>
+    <button class="ghost" onclick="presetAIO()">AIOStreams preset</button>
+  </div>
+  <div id="result"></div>
+</div>
+<script>
+const SERVICES = ["torbox","realdebrid","alldebrid","premiumize","debridlink","offcloud","debrider","deepbrid","torrin","putio","stremthru"];
+const STORES = ["torbox","realdebrid","alldebrid","premiumize","debridlink","offcloud","pikpak"];
+const ST_INSTANCES = [
+  ["official (default)", ""],
+  ["ATBP Hosting", "https://stremthru.atbphosting.com"],
+  ["ElfHosted", "https://stremthru.elfhosted.com"],
+  ["Kuu", "https://stremthru.stremio.ru"],
+  ["Midnight", "https://stremthrufortheweebs.midnightignite.me"],
+  ["Munif", "https://stremthru.13377001.xyz"],
+  ["custom…", "custom"],
+];
+const PROVIDER_GROUPS = [
+  ["General", ["knaben","tpb","x1337x","yts","eztv","tgx","bitsearch","limetorrents",
+    "uindex","bt4g","rutor","torrentdownloads","torlock","extto","torrentz","kickass"]],
+  ["Anime", ["nyaa","animetosho","tokyotosho","subsplease","nekobt","seadex","tsukihime"]],
+  ["Direct streams", ["kimcartoon","wcotv","anipm","hdhub"]],
+  ["Aggregators & self-hosted", ["therarbg","zilean","torrentclaw","dmm","cometnet"]],
+  ["Other Stremio addons", ["comet","torrentio","torrentio_np","torrentio_ru","torrentsdb","peerflix",
+    "meteor","mediafusion","stremthru_torz","cauldron","orion"]],
+];
+const PROVIDERS = PROVIDER_GROUPS.flatMap(g => g[1]);
+const NEEDS_KEY = new Set(["torrentclaw", "orion"]);
+const UPTIME_MAP = {
+  torrentio:"Torrentio", torrentio_np:"Torrentio (notprod.fyi)",
+  torrentio_ru:"Torrentio (stremio.ru)",
+  meteor:"Meteor (Midnight)",
+};
+const RES = ["2160p","1440p","1080p","720p","480p","360p","unknown"];
+const QUALS = ["cam","ts","scr","r5"];
+const SORT_KEYS = ["cached","service","quality","group","seeders","preferred","encode","size","provider"];
+const SORT_DESC = {
+  cached: "debrid cache hit count",
+  service: "your Sources-tab order",
+  quality: "source quality rank (remux → cam)",
+  group: "release-group quality score",
+  seeders: "peer count",
+  preferred: "matches in your Preferred lists",
+  encode: "encode preference (hevc/av1 → avc)",
+  size: "file size",
+  provider: "your Sources-tab order",
+};
+const FILTER_CATS = {
+  resolution:    ["2160p","1440p","1080p","720p","576p","480p","360p","unknown"],
+  quality:       ["remux","bluray","uhdrip","bdrip","brrip","webdl","web","webrip","hdtv","hdrip","dvdrip","dvd","cam","ts","scr","r5"],
+  encode:        ["hevc","avc","av1"],
+  visualTags:    ["hdr10+","hdr10","hdr","dv","sdr","imax","10bit"],
+  audioTags:     ["atmos","dd+","dd","truehd","dts-hd","dts","flac","aac","opus","lpcm","mp3"],
+  audioChannels: ["7.1","5.1","2.0","1.0"],
+  language:      ["multi","dual","en","fr","de","es","it","pt","ja","ko","hi","pl","ru","unknown"],
+  subtitles:     ["multi","en","fr","de","es","it","pt","ja","ko","hi","pl","ru","unknown"],
+  indexer:       PROVIDERS.slice(),
+  network:       ["netflix","amzn","hulu","disney+","hbo","atvp","paramount+","peacock","unknown"],
+  editions:      ["proper","repack","remastered","theatrical","directors.cut","extended","open.matte","unrated","final.cut","special.edition"],
+  streamTypes:   ["p2p","debrid","usenet"],
+  releaseGroup:  null,   
+  service:       null,   
+  keyword:       null,
+  regex:         null,
+};
+const LIST_NAMES = ["excluded","required","included","preferred"];
+const CAT_LABELS = {resolution:"Resolution",quality:"Quality",encode:"Encode",
+  visualTags:"Visual Tags",audioTags:"Audio Tags",audioChannels:"Audio Channels",
+  language:"Language",subtitles:"Subtitles",releaseGroup:"Release Group",indexer:"Indexer",
+  network:"Network",editions:"Editions",streamTypes:"Stream Types",
+  service:"Debrid Service",keyword:"Keywords",regex:"Regex"};
+function tab(btn) {
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b===btn));
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.id===btn.dataset.tab));
+}
+function addDebrid(service="", key="") {
+  const row = document.createElement("div");
+  row.className = "dbrid-row";
+  row.innerHTML = `<select class="svc" onchange="svcChanged(this)">${SERVICES.map(s=>`<option ${s===service?"selected":""}>${s}</option>`).join("")}</select>
+    <input type="password" placeholder="API key">
+    <select class="store" style="display:none;width:140px">${STORES.map(s=>`<option>${s}</option>`).join("")}</select>
+    <select class="sturl-sel" style="display:none;max-width:150px" onchange="stUrlChanged(this)">${ST_INSTANCES.map(([l,u])=>`<option value="${u}">${l}</option>`).join("")}</select>
+    <input type="text" class="sturl" style="display:none;max-width:150px" placeholder="stremthru url">
+    <button type="button" class="ghost vbtn" onclick="validateKey(this)">Validate</button>
+    <span class="vstat"></span>
+    <button type="button" class="ghost mv" onclick="move(this,-1)">↑</button>
+    <button type="button" class="ghost mv" onclick="move(this,1)">↓</button>`;
+  row.querySelector('input[type="password"]').value = key;
+  document.getElementById("debrid-rows").appendChild(row);
+  addEye(row.querySelector('input[type="password"]'));
+  svcChanged(row.querySelector(".svc"));
+}
+function svcChanged(sel) {
+  const row = sel.parentElement;
+  const st = sel.value === "stremthru";
+  row.querySelector(".store").style.display = st ? "" : "none";
+  row.querySelector(".sturl-sel").style.display = st ? "" : "none";
+  stUrlChanged(row.querySelector(".sturl-sel"));
+  document.getElementById("ad-2fa").style.display =
+    [...document.querySelectorAll("#debrid-rows .svc")]
+      .some(s => s.value === "alldebrid") ? "" : "none";
+}
+function stUrlChanged(sel) {
+  const row = sel.parentElement;
+  const st = row.querySelector(".svc").value === "stremthru";
+  row.querySelector(".sturl").style.display = (st && sel.value === "custom") ? "" : "none";
+}
+function stUrl(row) {
+  const sel = row.querySelector(".sturl-sel").value;
+  return sel === "custom" ? row.querySelector(".sturl").value.trim() : sel;
+}
+function move(btn, dir) {
+  const row = btn.parentElement;
+  const sib = dir < 0 ? row.previousElementSibling : row.nextElementSibling;
+  if (sib && sib.classList.contains(row.className.split(" ")[0])) {
+    dir < 0 ? row.parentElement.insertBefore(row, sib)
+            : row.parentElement.insertBefore(sib, row);
+  }
+}
+function resConfig() {
+  const inc = [...document.querySelectorAll(
+    'input[data-cat="resolution"][data-list="included"]:checked')].map(i => i.value);
+  const pref = [...document.querySelectorAll(
+    'input[data-cat="resolution"][data-list="preferred"]:checked')].map(i => i.value);
+  const all = inc.length ? inc : [...RES];
+  return {resolutions: all,
+          resolutionOrder: [...pref, ...all.filter(r => !pref.includes(r))]};
+}
+function sortList() {
+  const box = document.getElementById("sort-keys");
+  SORT_KEYS.forEach(k => {
+    const row = document.createElement("div");
+    row.className = "pref-item sk-row";
+    row.draggable = true;
+    row.innerHTML = `<span class="sk-handle">⠿</span>
+      <label style="flex:1;display:flex;align-items:center;gap:6px">
+        <input type="checkbox" value="${k}" checked> ${k}</label>
+      <span class="sk-desc">${SORT_DESC[k] || ""}</span>`;
+    row.querySelector("input").addEventListener("change", e =>
+      row.classList.toggle("off", !e.target.checked));
+    box.appendChild(row);
+  });
+}
+sortList();
+function apiFetch(url, opts = {}) {
+  const quiet = opts.quiet; delete opts.quiet;
+  opts.headers = Object.assign({}, opts.headers, {
+    Authorization: localStorage.itAdmin ? `Bearer ${localStorage.itAdmin}` : ""});
+  return fetch(url, opts).then(r => {
+    if (r.status === 401 && !quiet) {
+      const t = prompt("Admin token required:");
+      if (t) { localStorage.itAdmin = t; return apiFetch(url, opts); }
+    }
+    return r;
+  });
+}
+window.addEventListener("error", e => {
+  const res = document.getElementById("result");
+  if (res) { res.style.display = "block";
+    res.innerHTML = `<p class="err">Page script error: ${e.message} @${(e.lineno||"")}</p>`; }
+});
+const CID = (location.pathname.match(/^\/([A-Za-z0-9_-]{8,32})\/configure\/?$/) || [])[1] || null;
+async function applyConfig(cfg) {
+  const setv = (id, v) => { const e = document.getElementById(id); if (e && v != null) e.value = v; };
+  const setc = (id, v) => { const e = document.getElementById(id); if (e) e.checked = !!v; };
+  document.getElementById("debrid-rows").innerHTML = "";
+  (cfg.debridServices || []).forEach(d => addDebrid(d.service, d.apiKey || ""));
+  document.querySelectorAll("#debrid-rows .dbrid-row").forEach((r, i) => {
+    const d = (cfg.debridServices || [])[i];
+    if (d && d.service === "stremthru") {
+      if (d.storeName) r.querySelector(".store").value = d.storeName;
+      if (d.url) { const sel = r.querySelector(".sturl-sel");
+        if ([...sel.options].some(o => o.value === d.url)) sel.value = d.url;
+        else r.querySelector(".sturl").value = d.url; }
+    }
+  });
+  setc("dbrid-enable", (cfg.debridServices || []).length > 0);
+  const mo = cfg.modeOrder || [];
+  ["mode-pri","mode-sec","mode-ter"].forEach((id, i) => { if (mo[i]) setv(id, mo[i]); });
+  setc("p2p", cfg.enableTorrent); setc("raw", cfg.emitRawStreams);
+  setc("uncached", cfg.disableUncached);
+  document.querySelectorAll('input[data-cat="resolution"]').forEach(i => {
+    const v = i.value, l = i.dataset.list;
+    i.checked = l === "included" ? (cfg.resolutions || []).includes(v)
+                                 : false;
+  });
+  setv("maxSize", cfg.maxSizeGB); setv("maxRet", cfg.maxReturnPerQuality);
+  setv("perProv", cfg.resultsPerProvider); setv("totalRes", cfg.totalResults);
+  setc("prepNext", cfg.prepareNextEpisode); setc("forceNext", cfg.forceCacheNextEpisode);
+  setc("cows247", cfg.enableCows247);
+  const un = (cfg.usenetServices || []).length || (cfg.nntpProviders || []).length || (cfg.newznabIndexers || []).length;
+  setc("unet-enable", un);
+  const en = (cfg.usenetServices || []).find(s => s.service === "easynews");
+  if (en) { setv("en-user", en.username); setv("en-pass", en.password); }
+  setv("nntp-src", (cfg.nntpProviders || []).map(d =>
+      `${d.name || ""}|${d.host || ""}|${d.port || 563}|${d.username || ""}|${d.password || ""}|${d.connections || 16}`).join("\n"));
+  setv("newznab-src", (cfg.newznabIndexers || []).map(d =>
+      `${d.name || ""}|${d.url || ""}|${d.apiKey || ""}`).join("\n"));
+  setv("addon-src", (cfg.addonSources || []).map(d => `${d.name}|${d.url}`).join("\n"));
+  checked_restore("providers", cfg.providers || []);
+  setv("zilean-url", cfg.zileanUrl); setv("torrentclaw-key", cfg.torrentclawApiKey);
+  setv("orion-key", cfg.orionApiKey);
+  if (cfg.indexerManager) {
+    setc("im-enable", true); setv("im-type", cfg.indexerManager.type);
+    setv("im-url", cfg.indexerManager.url); setv("im-key", cfg.indexerManager.apiKey);
+  }
+  if ((cfg.excludedQualities || []).length) {
+    const fl = cfg.filters = cfg.filters || {};
+    fl.quality = fl.quality || {};
+    fl.quality.excluded = [...new Set([
+      ...(fl.quality.excluded || []), ...cfg.excludedQualities])];
+  }
+  for (const cat of Object.keys(FILTER_CATS || {})) {
+    const lists = (cfg.filters || {})[cat] || {};
+    document.querySelectorAll(`input[data-cat="${cat}"]`).forEach(i => {
+      i.checked = (lists[i.dataset.list] || []).includes(i.value);
+    });
+    document.querySelectorAll(`textarea[data-cat="${cat}"]`).forEach(t => {
+      const boxes = [...document.querySelectorAll(`input[data-cat="${cat}"][data-list="${t.dataset.list}"]`)].map(i => i.value);
+      t.value = (lists[t.dataset.list] || []).filter(v => !boxes.includes(v)).join("\n");
+    });
+  }
+  for (const cat of Object.keys(FILTER_CATS || {})) {
+    if (typeof syncPreferred === "function") syncPreferred(cat);
+    const order = ((cfg.filters || {})[cat] || {}).preferred;
+    const box = document.querySelector(`#fl-${cat} .fl-preferred`);
+    if (order && box) {
+      const items = [...box.querySelectorAll(".pref-item")];
+      for (const it of items) {
+        if (!order.includes(it.querySelector("input").value)) {
+          (box._removed || (box._removed = new Set())).add(it.querySelector("input").value);
+          it.remove();
+        }
+      }
+      for (const v of order) {
+        const it = [...box.querySelectorAll(".pref-item")]
+          .find(i => i.querySelector("input").value === v);
+        if (it) box.appendChild(it);
+      }
+      if (!box.querySelector(".pref-item")) {
+        box.querySelectorAll(".pref-empty").forEach(l => l.remove());
+        box.insertAdjacentHTML("beforeend",
+          `<div class="pref-empty">select in Included first</div>`);
+      }
+    }
+    if (typeof refreshDisabled === "function") refreshDisabled(cat);
+  }
+  const r = cfg.ranges || {};
+  if (r.seeders) { setv("r-seed-min", r.seeders.min); setv("r-seed-max", r.seeders.max); }
+  if (r.sizeGB) { setv("r-size-min", r.sizeGB.min); setv("r-size-max", r.sizeGB.max); }
+  const m = cfg.matching || {};
+  if (m.yearTolerance != null) setv("m-yeartol", m.yearTolerance);
+  setc("m-dropnoyr", m.dropNoYear); setc("m-strict", m.strictEpisode);
+  const dd = cfg.dedup || {};
+  setc("dd-enable", dd.enabled); setv("dd-mode", dd.mode); setc("dd-smart", dd.smart);
+  const lb = cfg.limitsBy || {};
+  setv("cap-idx", lb.indexer); setv("cap-grp", lb.group);
+  if (cfg.sortKeys) {
+    const box = document.getElementById("sort-keys");
+    const rows = [...box.querySelectorAll(".sk-row")];
+    cfg.sortKeys.forEach(k => {
+      const row = rows.find(x => x.querySelector("input").value === k);
+      if (row) box.appendChild(row);
+    });
+    box.querySelectorAll(".sk-row input").forEach(i => { i.checked = cfg.sortKeys.includes(i.value); });
+  }
+  setv("fmt-name", cfg.formatName); setv("fmt-title", cfg.formatTitle);
+}
+function checked_restore(id, vals) {
+  document.querySelectorAll(`#${id} input[type=checkbox]`)
+    .forEach(i => { i.checked = vals.includes(i.value); });
+  if (id === "providers") providerToggle();
+}
+const TV_PRESETS = {
+  webos5: {note: "webOS 5–26: full codec range incl. AV1. DTS missing on SOME models — check yours.",
+    filters: {encode: {included: ["hevc","avc","av1"]},
+              visualTags: {included: ["hdr10","hdr","dv","sdr"]},
+              audioTags: {included: ["atmos","dd+","dd","truehd","dts-hd","dts","flac","aac","opus","lpcm","mp3"]}}},
+  webos1: {note: "webOS 1–4.x: H.264/HEVC/VP9 — no AV1 decode.",
+    filters: {encode: {excluded: ["av1"], included: ["hevc","avc"]},
+              visualTags: {included: ["hdr10","hdr","dv","sdr"]},
+              audioTags: {included: ["atmos","dd+","dd","truehd","dts-hd","dts","flac","aac","opus","lpcm","mp3"]}}},
+  tizen6: {note: "Tizen 6.0–10 (2021–2026): no Dolby Vision, no DTS-family. HDR10+ preferred.",
+    filters: {encode: {included: ["hevc","avc","av1"]},
+              visualTags: {excluded: ["dv"], included: ["hdr10+","hdr10","hdr","sdr"], preferred: ["hdr10+","hdr10"]},
+              audioTags: {excluded: ["dts","dts-hd","truehd"],
+                          included: ["atmos","dd+","dd","flac","aac","lpcm","mp3"]}}},
+  tizen4: {note: "Tizen 4.0–5.5 (2018–2020): no Dolby Vision, no DTS-family, no AV1.",
+    filters: {encode: {excluded: ["av1"], included: ["hevc","avc"]},
+              visualTags: {excluded: ["dv"], included: ["hdr10+","hdr10","hdr","sdr"], preferred: ["hdr10+","hdr10"]},
+              audioTags: {excluded: ["dts","dts-hd","truehd"],
+                          included: ["atmos","dd+","dd","flac","aac","lpcm","mp3"]}}},
+  tizen3: {note: "Tizen ≤3.0 (2015–2017): DTS-capable, but no Dolby Vision or AV1.",
+    filters: {encode: {excluded: ["av1"], included: ["hevc","avc"]},
+              visualTags: {excluded: ["dv"], included: ["hdr10+","hdr10","hdr","sdr"], preferred: ["hdr10+","hdr10"]},
+              audioTags: {excluded: ["truehd"],
+                          included: ["atmos","dd+","dd","dts-hd","dts","flac","aac","lpcm","mp3"]}}},
+  sony:   {note: "Sony Bravia (Google TV): codec-complete — AV1/DV vary by model year.",
+    filters: {encode: {included: ["hevc","avc","av1"]},
+              visualTags: {included: ["hdr10","hdr","sdr"]},
+              audioTags: {included: ["atmos","dd+","dd","truehd","dts-hd","dts","flac","aac","opus","lpcm","mp3"]}}},
+  tcl:    {note: "TCL Google TV: H.264/HEVC/VP9 + broad audio incl. DTS. AV1/DV vary by model.",
+    filters: {encode: {included: ["hevc","avc"]},
+              visualTags: {included: ["hdr10","hdr","sdr"]},
+              audioTags: {included: ["atmos","dd+","dd","truehd","dts-hd","dts","flac","aac","opus","lpcm","mp3"]}}},
+};
+function applyFamPreset(kind) {
+  if (!kind) return;
+  const all = ["p2p", "debrid", "usenet"];
+  const keep = kind === "all" ? all : kind.split("+");
+  document.querySelectorAll('input[data-cat="streamTypes"][data-list="excluded"]')
+    .forEach(i => i.checked = !keep.includes(i.value));
+  const el = document.querySelector('input[data-cat="streamTypes"]');
+  const det = el && el.closest("details");
+  if (det) det.open = true;
+}
+function tvPresetHint() {
+  const p = TV_PRESETS[document.getElementById("tv-preset").value];
+  document.getElementById("tv-hint").textContent =
+    p ? p.note : "Loads the platform's codec support into the filter lists below — excluded = can't play on that TV; preferred = best on that TV.";
+}
+function applyTvPreset() {
+  const p = TV_PRESETS[document.getElementById("tv-preset").value];
+  if (!p) return;
+  for (const cat of ["encode", "visualTags", "audioTags"]) {
+    document.querySelectorAll(`input[data-cat="${cat}"]`).forEach(i => i.checked = false);
+    const lists = p.filters[cat] || {};
+    for (const [lname, vals] of Object.entries(lists)) {
+      for (const v of vals) {
+        const el = document.querySelector(`input[data-cat="${cat}"][data-list="${lname}"][value="${v}"]`);
+        if (el) el.checked = true;
+      }
+    }
+  }
+  document.querySelectorAll('input[data-cat="quality"][data-list="excluded"]')
+    .forEach(i => i.checked = ["cam","ts","scr","r5"].includes(i.value));
+  for (const cat of ["encode", "visualTags", "audioTags"]) {
+    refreshDisabled(cat);
+    syncPreferred(cat);
+    const el = document.querySelector(`input[data-cat="${cat}"]`);
+    const det = el && el.closest("details");
+    if (det) det.open = true;
+  }
+}
+function buildFilters() {
+  const host = document.getElementById("filter-cats");
+  for (const [cat, vals] of Object.entries(FILTER_CATS)) {
+    if (cat === "keyword" || cat === "regex") continue;  
+    const det = document.createElement("details");
+    det.className = "cat";
+    det.innerHTML = `<summary>${CAT_LABELS[cat]}</summary><div class="cat-body">
+      <div class="fl-grid" id="fl-${cat}"></div></div>`;
+    host.appendChild(det);
+    const grid = det.querySelector(".fl-grid");
+    for (const lname of LIST_NAMES) {
+      const box = document.createElement("div");
+      box.className = `fl-box fl-${lname}`;
+      box.innerHTML = `<div class="fl-name">${lname}</div>`;
+      if (vals && lname === "preferred") {
+      } else if (vals) {
+        box.innerHTML += vals.map(v =>
+          `<label><input type="checkbox" data-cat="${cat}" data-list="${lname}" value="${v}"> ${v}</label>`).join("");
+      } else {
+        box.innerHTML += `<textarea data-cat="${cat}" data-list="${lname}" placeholder="one per line"></textarea>`;
+      }
+      grid.appendChild(box);
+    }
+  }
+  for (const cat of ["keyword","regex"]) {
+    const grid = document.getElementById(`fl-${cat}`);
+    for (const lname of LIST_NAMES) {
+      const box = document.createElement("div");
+      box.className = `fl-box fl-${lname}`;
+      box.innerHTML = `<div class="fl-name">${lname}</div>
+        <textarea data-cat="${cat}" data-list="${lname}" placeholder="one per line"></textarea>`;
+      grid.appendChild(box);
+    }
+  }
+}
+buildFilters();
+
+function syncPreferred(cat) {
+  const box = document.querySelector(`#fl-${cat} .fl-preferred`);
+  if (!box || box.querySelector("textarea")) return;
+  const prev = [...box.querySelectorAll(".pref-item input:checked")].map(i => i.value);
+  const inc = [...document.querySelectorAll(
+    `input[data-cat="${cat}"][data-list="included"]:checked`)].map(i => i.value);
+  const removed = box._removed || (box._removed = new Set());
+  const vals = [...prev.filter(v => inc.includes(v)),
+                ...inc.filter(v => !prev.includes(v))]
+    .filter(v => !removed.has(v));
+  box.querySelectorAll(".pref-item, .pref-empty").forEach(l => l.remove());
+  if (!vals.length) {
+    box.insertAdjacentHTML("beforeend",
+      `<div class="pref-empty">select in Included first</div>`);
+    return;
+  }
+  box.insertAdjacentHTML("beforeend", vals.map(v =>
+    `<div class="pref-item" draggable="true">
+       <span>${v}</span>
+       <input type="checkbox" data-cat="${cat}" data-list="preferred" value="${v}" checked hidden>
+       <span class="pref-x" title="remove">✕</span>
+     </div>`).join(""));
+}
+
+let _prefDrag = null;
+document.getElementById("filter-cats").addEventListener("dragstart", e => {
+  _prefDrag = e.target.closest(".pref-item");
+});
+document.getElementById("filter-cats").addEventListener("dragover", e => {
+  const box = e.target.closest(".fl-preferred");
+  if (!box || !_prefDrag) return;
+  e.preventDefault();
+  const after = [...box.querySelectorAll(".pref-item")]
+    .filter(i => i !== _prefDrag)
+    .find(i => e.clientY < i.getBoundingClientRect().top + i.offsetHeight / 2);
+  box.insertBefore(_prefDrag, after || null);
+});
+document.getElementById("filter-cats").addEventListener("dragend", () => {
+  _prefDrag = null;
+});
+document.getElementById("sort-keys").addEventListener("dragstart", e => {
+  _prefDrag = e.target.closest(".sk-row");
+});
+document.getElementById("sort-keys").addEventListener("dragover", e => {
+  const box = document.getElementById("sort-keys");
+  if (!_prefDrag || !_prefDrag.classList.contains("sk-row")) return;
+  e.preventDefault();
+  const after = [...box.querySelectorAll(".sk-row")]
+    .filter(i => i !== _prefDrag)
+    .find(i => e.clientY < i.getBoundingClientRect().top + i.offsetHeight / 2);
+  box.insertBefore(_prefDrag, after || null);
+});
+document.getElementById("filter-cats").addEventListener("click", e => {
+  const x = e.target.closest(".pref-x");
+  if (!x) return;
+  const item = x.closest(".pref-item");
+  const box = item.closest(".fl-preferred");
+  const input = item.querySelector("input");
+  input.checked = false;
+  (box._removed || (box._removed = new Set())).add(input.value);
+  item.remove();
+});
+
+function refreshDisabled(cat) {
+  document.querySelectorAll(`input[data-cat="${cat}"][data-list="excluded"]`)
+    .forEach(ex => {
+      const v = ex.value, q = l => document.querySelector(
+        `input[data-cat="${cat}"][data-list="${l}"][value="${CSS.escape(v)}"]`);
+      const req = q("required"), inc = q("included");
+      if (req) req.disabled = ex.checked;
+      if (inc) inc.disabled = ex.checked;
+      ex.disabled = Boolean((req && req.checked) || (inc && inc.checked));
+    });
+}
+
+document.getElementById("filter-cats").addEventListener("change", e => {
+  const cb = e.target;
+  if (!cb.matches('input[type=checkbox][data-cat]')) return;
+  const cat = cb.dataset.cat, v = cb.value, lname = cb.dataset.list;
+  const q = l => document.querySelector(
+    `input[data-cat="${cat}"][data-list="${l}"][value="${CSS.escape(v)}"]`);
+  const set = (l, on) => { const el = q(l); if (el) el.checked = on; };
+  if (lname === "excluded" && cb.checked) {
+    set("required", false); set("included", false);
+  } else if (lname === "required" && cb.checked) {
+    set("excluded", false); set("included", true);
+  } else if (lname === "included" && cb.checked) {
+    set("excluded", false);
+    const pbox = document.querySelector(`#fl-${cat} .fl-preferred`);
+    if (pbox && pbox._removed) pbox._removed.delete(v);
+  } else if (lname === "included" && !cb.checked) {
+    set("required", false);
+  } else if (lname === "preferred" && !cb.checked) {
+    set("included", false); set("required", false);
+  }
+  refreshDisabled(cat);
+  syncPreferred(cat);
+});
+document.querySelectorAll("#filter-cats .fl-preferred").forEach(box => {
+  const cat = box.parentElement.id.replace("fl-", "");
+  syncPreferred(cat);
+});
+document.querySelectorAll("#filter-cats .fl-grid").forEach(g =>
+  refreshDisabled(g.id.replace("fl-", "")));
+
+function collectFilters() {
+  const F = {};
+  for (const cat of Object.keys(FILTER_CATS)) {
+    const lists = {};
+    for (const lname of LIST_NAMES) {
+      const checks = [...document.querySelectorAll(`input[data-cat="${cat}"][data-list="${lname}"]:checked`)]
+        .map(i => i.value);
+      const texts = [...document.querySelectorAll(`textarea[data-cat="${cat}"][data-list="${lname}"]`)]
+        .flatMap(t => t.value.split("\n").map(x => x.trim()).filter(Boolean));
+      const vals = checks.concat(texts);
+      if (vals.length) lists[lname] = vals;
+    }
+    if (Object.keys(lists).length) F[cat] = lists;
+  }
+  return F;
+}
+const MASK = "__it_keep__";
+let REVEALED = null;
+async function ensureRealKeys() {
+  if (!CID) return false;
+  if (!REVEALED) {
+    try {
+      const r = await fetch(`/api/config/${CID}/reveal`);
+      if (!r.ok) return false;
+      REVEALED = await r.json();
+    } catch { return false; }
+  }
+  [...document.querySelectorAll("#debrid-rows .dbrid-row")].forEach((row, i) => {
+    const inp = row.querySelector('input[placeholder="API key"]');
+    const real = (REVEALED.debridServices || [])[i];
+    if (inp && inp.value === MASK && real && real.apiKey) inp.value = real.apiKey;
+  });
+  const en = (REVEALED.usenetServices || []).find(s => s.service === "easynews");
+  if (en) {
+    const ep = document.getElementById("en-pass");
+    if (ep && ep.value === MASK && en.password) ep.value = en.password;
+    const eu = document.getElementById("en-user");
+    if (eu && eu.value === MASK && en.username) eu.value = en.username;
+  }
+  if (REVEALED.indexerManager) {
+    const im = document.getElementById("im-key");
+    if (im && im.value === MASK && REVEALED.indexerManager.apiKey)
+      im.value = REVEALED.indexerManager.apiKey;
+  }
+  const nn = document.getElementById("nntp-src");
+  if (nn && nn.value.includes(MASK)) {
+    nn.value = nn.value.split("\n").map((line, i) => {
+      if (!line.includes(MASK)) return line;
+      const real = (REVEALED.nntpProviders || [])[i];
+      if (!real) return line;
+      const f = line.split("|");
+      if (f[3] === MASK) f[3] = real.username || "";
+      if (f[4] === MASK) f[4] = real.password || "";
+      return f.join("|");
+    }).join("\n");
+  }
+  const nz = document.getElementById("newznab-src");
+  if (nz && nz.value.includes(MASK)) {
+    nz.value = nz.value.split("\n").map((line, i) => {
+      if (!line.includes(MASK)) return line;
+      const real = (REVEALED.newznabIndexers || [])[i];
+      if (!real) return line;
+      return line.split("|").map(x => x === MASK ? (real.apiKey || "") : x).join("|");
+    }).join("\n");
+  }
+  return true;
+}
+function addEye(inp) {
+  if (!inp || inp.dataset.eye) return;
+  inp.dataset.eye = "1";
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "ghost"; b.textContent = "show";
+  b.style.cssText = "padding:2px 6px;font-size:11px;margin-left:4px";
+  b.onclick = async () => {
+    await ensureRealKeys();
+    inp.type = inp.type === "password" ? "text" : "password";
+    b.textContent = inp.type === "password" ? "show" : "hide";
+  };
+  inp.after(b);
+}
+async function validateKey(btn) {
+  const row = btn.parentElement;
+  const service = row.querySelector(".svc").value;
+  await ensureRealKeys();
+  const apiKey = row.querySelector("input[placeholder=\"API key\"]").value;
+  const stat = row.querySelector(".vstat");
+  stat.textContent = "…"; stat.className = "vstat";
+  try {
+    const body = {service, apiKey};
+    if (service === "stremthru") {
+      body.storeName = row.querySelector(".store").value;
+      body.url = stUrl(row) || null;
+    }
+    const r = await apiFetch("/api/validate-key", {method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify(body)});
+    const d = await r.json();
+    stat.textContent = d.valid ? "✓ valid" : "✗ invalid";
+    stat.className = "vstat " + (d.valid ? "ok" : "err");
+  } catch { stat.textContent = "error"; stat.className = "vstat err"; }
+}
+function checks(id, names, all=true) {
+  document.getElementById(id).innerHTML = names.map(n =>
+    `<label><input type="checkbox" value="${n}" ${all?"checked":""}> ${n}</label>`).join("");
+}
+function setAll(id, on) {
+  document.querySelectorAll(`#${id} input[type=checkbox]`)
+    .forEach(i => { i.checked = on; });
+  if (id === "providers") providerToggle();
+}
+document.getElementById("providers").innerHTML = PROVIDER_GROUPS.map(([g, names]) =>
+  `<div class="pgroup"><h4>${g}</h4><div class="pgrid">${names.map(n =>
+    `<label title="${n}"><span class="idx-dot" data-idx="${n}"></span><input type="checkbox" value="${n}" ${NEEDS_KEY.has(n)?"":"checked"}> ${n==="cometnet"?"CometNet":n}` +
+    (NEEDS_KEY.has(n) ? `<span class="req">needs key</span>` : "") +
+    `</label>`).join("")}</div></div>`).join("");
+apiFetch("/api/server-info", {quiet: true}).then(r => r.json()).then(info => {
+  SERVER_INFO = info || {};
+  if (info.zileanUrlDefault) {
+    document.querySelector('#providers input[value="zilean"]').checked = true;
+    providerToggle();
+  }
+}).catch(() => {});
+function providerToggle() {
+  const checked = new Set(
+    [...document.querySelectorAll("#providers input:checked")].map(i => i.value));
+  document.getElementById("zilean-box").style.display =
+    checked.has("zilean") ? "" : "none";
+  document.getElementById("torrentclaw-box").style.display =
+    checked.has("torrentclaw") ? "" : "none";
+  document.getElementById("orion-box").style.display =
+    checked.has("orion") ? "" : "none";
+}
+document.getElementById("providers").addEventListener("change", providerToggle);
+providerToggle();
+function checked(id) {
+  return [...document.querySelectorAll(`#${id} input:checked`)].map(i => i.value);
+}
+function sortEnabled() {
+  return [...document.querySelectorAll(".sk-row")]
+    .filter(r => r.querySelector("input").checked)
+    .map(r => r.querySelector("input").value);
+}
+function unetToggle() {
+  const on = document.getElementById("unet-enable").checked;
+  document.getElementById("unet-box").style.display = on ? "" : "none";
+}
+function dbridToggle() {
+  const on = document.getElementById("dbrid-enable").checked;
+  document.getElementById("dbrid-box").style.display = on ? "" : "none";
+  document.getElementById("p2p-note").style.display = on ? "none" : "";
+  if (on && document.getElementById("debrid-rows").children.length === 0)
+    addDebrid();  
+}
+function imToggle() {
+  const on = document.getElementById("im-enable").checked;
+  document.getElementById("im-box").style.display = on ? "" : "none";
+}
+async function validateEN(btn) {
+  const stat = document.getElementById("en-stat");
+  stat.textContent = "…"; stat.className = "vstat";
+  try {
+    const r = await apiFetch("/api/validate-key", {method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({service:"easynews",
+        username: document.getElementById("en-user").value,
+        password: document.getElementById("en-pass").value})});
+    const d = await r.json();
+    stat.textContent = d.valid ? "valid" : "invalid";
+    stat.className = "vstat " + (d.valid ? "ok" : "bad");
+  } catch (e) { stat.textContent = "error"; stat.className = "vstat bad"; }
+}
+function num(id) { const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? null : v; }
+const FMT_PRESETS = {
+  google: {
+    name: `{stream.proxied["🕵️ "||""]}{stream.private["🔑 "||""]}{stream.type::=p2p["[P2P] "||""]}{?[{service.shortName}?}{stream.library["☁️"||""]}{service.cached["⚡] "||"⏳] "]}{addon.name}{? {stream.resolution}?}{stream.seadexBest[" (Best)"||""]}{stream.seadex::and::stream.seadexBest::isfalse[" (SeaDex Alt.)"||""]}{stream.rseMatched::exists::and::stream.seadex::isfalse::and::stream.rseMatched::string::~T1::or::stream.rseMatched::string::~T2::or::stream.rseMatched::string::~T3::or::stream.rseMatched::string::~T4::or::stream.rseMatched::string::~T5::or::stream.rseMatched::string::~T6::or::stream.rseMatched::string::~T7::or::stream.rseMatched::string::~T8[" ({stream.rseMatched::first})"||""]}{stream.regexMatched::exists::and::stream.rseMatched::exists::isfalse::and::stream.seadex::isfalse[" ({stream.regexMatched})"||""]}`,
+    title: `{?📁 {stream.title::title}?}{? ({stream.year})?}{? {stream.seasonEpisode::join(' • ')}?}
+{?🎥 {stream.quality} ?}{?🎞️ {stream.encode} ?}{?🏷️ {stream.releaseGroup}?}{?📡 {stream.network} ?}{stream.editions::exists[" 🏆 {stream.editions::join(' • ')}"||""]}
+{?📺 {stream.visualTags::join(' • ')} ?}{?🎧 {stream.audioTags::join(' • ')} ?}{?🔊 {stream.audioChannels::join(' • ')}?}
+{stream.size::>0["📦 {stream.size::sbytes} "||""]}{stream.folderSize::>0["/ {stream.folderSize::sbytes} "||""]}{stream.duration::>0["⏱️ {stream.duration::time} "||""]}{?📅 {stream.age} ?}{?🔍 {stream.indexer}?}
+{?🌐 {stream.languageEmojis::join(' / ')}?}{stream.subtitles::exists["📝 {stream.subtitleEmojis::join(' / ')}"||""]}
+{?ℹ️ {stream.message}?}`,
+  },
+  prism: {
+    name: `{stream.resolution::exists["{stream.resolution::replace('2160p', '🔥4K UHD')::replace('1440p','✨ QHD')::replace('1080p','🚀 FHD')::replace('720p','💿 HD')::replace('576p','💩 Low Quality')::replace('480p','💩 Low Quality')::replace('360p','💩 Low Quality')::replace('240p','💩 Low Quality')::replace('144p','💩 Low Quality')}"||"💩 Unknown"]}`,
+    title: `{?🎬 {stream.title::title} ?}{?({stream.year}) ?}{?🍂 {stream.formattedSeasons} ?}{?🎞️ {stream.formattedEpisodes}?}{stream.seadexBest["🎚️ Best "||""]}{stream.seadex::and::stream.seadexBest::isfalse["🎚️ Alternative"||""]}{stream.rseMatched::exists::and::stream.seadex::isfalse::and::stream.rseMatched::string::~T1::or::stream.rseMatched::string::~T2::or::stream.rseMatched::string::~T3::or::stream.rseMatched::string::~T4::or::stream.rseMatched::string::~T5::or::stream.rseMatched::string::~T6::or::stream.rseMatched::string::~T7::or::stream.rseMatched::string::~T8[" 🎚️ {stream.rseMatched::first}"||""]}{stream.regexMatched::exists::and::stream.rseMatched::exists::isfalse::and::stream.seadex::isfalse["🎚️ {stream.regexMatched} "||""]}
+{?🎥 {stream.quality} ?}{?📺 {stream.visualTags::join(' | ')} ?}{?🎞️ {stream.encode} ?}{stream.duration::>0["⏱️ {stream.duration::time} "||""]}{stream.editions::exists["🏆 {stream.editions::join(' | ')} "||""]}
+{?🎧 {stream.audioTags::join(' | ')} ?}{?🔊 {stream.audioChannels::join(' | ')} ?}{stream.languages::exists["🗣️ {stream.languageEmojis::join(' / ')}"||""]}{stream.subtitles::exists["📝 {stream.subtitleEmojis::join(' / ')}"||""]}
+{stream.size::>0["📦 {stream.size::sbytes} "||""]}{stream.folderSize::>0["/ {stream.folderSize::sbytes} "||""]}{stream.bitrate::>0["📊 {stream.bitrate::sbitrate} "||""]}{service.cached::isfalse::or::stream.type::=p2p::and::stream.seeders::>0["🌱 {stream.seeders} "||""]}{stream.type::=usenet::and::stream.age::exists["📅 {stream.age} "||""]}
+{?🏷️ {stream.releaseGroup} ?}{?📡 {stream.indexer} ?}{?🎭 {stream.network}?}
+{service.cached["⚡Ready "||"❌ Not Ready "]}{service.id::exists["({service.shortName}) "||""]}{stream.library["📌 Library "||""]}{stream.type::=Usenet["📰 Usenet "||""]}{stream.type::=p2p["⚠️ P2P "||""]}{stream.type::=http["💻 Web Link "||""]}{stream.type::=youtube["▶️ Youtube "||""]}{stream.type::=live["📺 Live "||""]}{stream.proxied["🔒 Proxied "||""]}{stream.private["🔑 Private "||""]}🔍{addon.name} 
+{?ℹ️ {stream.message}?}`,
+  },
+  infiniterra: {
+    name: `{stream.resolution::exists["{stream.resolution::replace('2160p','✨ 4K')::replace('1440p','📀 2K')::replace('1080p','🧿1080p')::replace('720p','💿720p')}"||"N/A"]}{service.cached[" 🎫 "||" 🎟️ "]}
+{?{stream.quality::upper}?}`,
+    title: `{?🔆 {stream.visualTags::join(' • ')}  ?}{?🔊 {stream.audioTags::join(' • ')}?}
+{stream.size::>0["📦 {stream.size::sbytes} "||""]}
+{?🌎 {stream.languages::join(' • ')}?}{?📝 {stream.subtitles::join(' • ')}?}`,
+  },
+  torrentio: {
+    name: `{stream.proxied["🕵️‍♂️ "||""]}{stream.private["🔑 "||""]}{stream.type::=p2p["[P2P] "||""]}{service.id::exists["[{service.shortName}"||""]}{service.cached["+] "||" download] "]}{addon.name} {stream.resolution::exists["{stream.resolution}"||"Unknown"]}
+{?{stream.visualTags::join(' | ')}?}`,
+    title: `{?ℹ️{stream.message}?}
+{?{stream.folderName}?}
+{?{stream.filename}?}
+{stream.size::>0["💾{stream.size::bytes2} "||""]}{stream.folderSize::>0["/ 💾{stream.folderSize::bytes2}"||""]}{stream.seeders::>=0["👤{stream.seeders} "||""]}{?📅{stream.age} ?}{?⚙️{stream.indexer}?}
+{?{stream.languageEmojis::join(' / ')}?}{stream.subtitles::exists::and::stream.languageEmojis::exists[" "||""]}{stream.subtitles::exists["Subs / {stream.subtitleEmojis::join(' / ')}"||""]}`,
+  },
+  torbox: {
+    name: `{stream.proxied["🕵️‍♂️ "||""]}{stream.private["🔑 "||""]}{stream.type::=p2p["[P2P] "||""]}{addon.name}{stream.library[" (Your Media) "||""]}{service.cached[" (Instant "||" ("]}{service.id::exists["{service.shortName})"||""]}{? ({stream.resolution})?}`,
+    title: `Quality: {stream.quality::exists["{stream.quality}"||"Unknown"]}
+Name: {stream.filename::exists["{stream.filename}"||"Unknown"]}
+Size: {stream.size::>0["{stream.size::bytes} "||""]}{stream.folderSize::>0["/ {stream.folderSize::bytes} "||""]}{?| Source: {stream.indexer} ?}{stream.duration::>0["| Duration: {stream.duration::time} "||""]}
+Languages: {?{stream.languages::join(', ')}?}{stream.subtitles::exists::and::stream.languages::exists[" | "||""]}{?Subtitles: {stream.subtitles::join(', ')}?}
+{?Message: {stream.message}?}`,
+  },
+  tamtaro: {
+    name: `{stream.resolution::exists["{stream.resolution::replace('2160p','   4K ')::replace('1440p','    2K ')::replace('p','P')}‍"||"‍      "]}{?‍{stream.type::replace('debrid','    ')::replace('p2p','⁽ᵖ²ᵖ⁾')::replace('live','⁽ˡᶦᵛᵉ⁾')::replace('http','⁽ʷᵉᵇ⁾')::replace('usenet','‍⁽ⁿᶻᵇ⁾‍')::replace('stremio-usenet','‏⁽ⁿᶻᵇ⁾')::replace('info','⁽ᶦⁿᶠᵒ⁾')::replace('statistic','⁽ˢᵗᵃᵗˢ⁾')::replace('external','⁽ᵉˣᵗ⁾')::replace('error','⁽ᵉʳʳᵒʳ⁾')::replace('youtube','⁽ʸᵗ⁾')}‍‍‍?}{service.cached["⚡"||"‍⏳‍​"||""]}{?‍‍
+   〈{stream.quality::title::replace('Bluray Remux','Remux')::replace('Web-dl','Web‍-‍dl')::replace('Hc Hd-rip','HC HDRip')::replace('Hdrip','HDRip')}〉‍     ?}{stream.message::~Download["{tools.removeLine}
+​"||""]}{?‍
+  {stream.nSeScore::star::replace('⯪','☆')}           ?}{stream.message::~Download["{tools.removeLine}
+​"||""]}`,
+    title: `{stream.title::exists["{stream.library::istrue["☁︎"||"{stream.preloading::istrue["➤"||"✎"]}"]}  {stream.date::exists["{stream.title::title::truncate(25)}"||"{stream.title::title::truncate(20)}"]}"||""]}{? · {stream.country} ?}{metadata.queryType::~series["{stream.date::exists["
+▦  {stream.date::date('%-d %b %Y')}"||""]}"||"{stream.date::exists["▦  {stream.date::date('%-d %b %Y')} "||"{? ({stream.year::replace('-20', '-')::replace('-19', '-')}) ?}"]}"]}{?  {stream.seasonEpisode::join('·')::replace('E','ᴇ')::replace('S','s')::translate('0123456789','₀₁₂₃₄₅₆₇₈₉')}?}
+{?▣  {stream.encode} ?}{stream.visualTags::exists["{stream.visualTags::in('DV','HLG','HDR','HDR10','HDR10+')["✦ "||"✧ "]}{stream.visualTags::sort::join(' · ')::replace('HDR · HDR','HDR')::replace('HDR10 · HDR10','HDR10')}  "||""]}{stream.visualTags::sort::join(' · ')::replace('HDR · HDR','HDR')::replace('HDR10 · HDR10','HDR10')::length::<=6::and::stream.audioTags::lsort::join(' · ')::replace('DD · DD','DD')::replace('DTS · DTS','DTS')::length::<=10::and::stream.audioChannels::length::<=2["{?♬ {stream.audioTags::lsort::join(' · ')::replace('DD · DD','DD')::replace('DTS · DTS','DTS')}?}{?  ♯ {stream.audioChannels::rsort::join(' · ')}?}"||""]}
+{stream.visualTags::sort::join(' · ')::replace('HDR · HDR','HDR')::replace('HDR10 · HDR10','HDR10')::length::>6::or::stream.audioTags::lsort::join(' · ')::replace('DD · DD','DD')::replace('DTS · DTS','DTS')::length::>10::or::stream.audioTags::lsort::join(' · ')::replace('DD · DD','DD')::replace('DTS · DTS','DTS')::length::>10::or::stream.audioChannels::length::>2["{?♬  {stream.audioTags::lsort::join(' · ')::replace('DD · DD','DD')::replace('DTS · DTS','DTS')}?}{?  ♯ {stream.audioChannels::rsort::join(' · ')}?}"||""]}
+{stream.size::>0["{stream.seasonPack["❖ "||"◈ "||""]}{stream.size::>0::and::stream.folderSize::>0::and::stream.size::sbytes::~GB::and::stream.folderSize::sbytes::~GB["{stream.size::sbytes::replace(' GB','')}"||"{stream.size::sbytes}"]}"||""]}{stream.folderSize::>0[" / {stream.folderSize::sbytes}"||""]}{? · {stream.bitrate::sbitrate::replace('Mbps','ᴹᵇᵖˢ')::replace('Kbps','ᴷᵇᵖˢ')}?}{stream.message::~Download["{tools.removeLine}"||""]}{service.cached::isfalse::or::stream.type::=p2p::and::stream.seeders::>0["⇄ {stream.seeders}❦"||""]}{? · {stream.age}?}
+{stream.proxied["⛊ "||"⛉ "]}{?[{service.shortName}] ?}{addon.name}{stream.private[" ⚿ ᴘʀɪᴠᴀᴛᴇ "||""]}{? · {stream.releaseGroup::truncate(13)}?}{stream.indexer::exists[" · {stream.indexer::truncate(13)}"||""]}{stream.message::~Download["{tools.removeLine}
+"||""]}
+{?{stream.audioTracks::where('lang={user.languages}')::exists::or::stream.uSmallLanguageCodes::exists::or::stream.subbed::or::stream.subtitleTracks::where('lang={user.subtitles}')::exists::or::stream.uSmallSubtitleCodes::exists["{stream.mediaInfoQuality::exists["✓"||"⛿"]}"||""]}{stream.audioTracks::where('lang={user.languages}')::exists[" {stream.audioTracks::where('lang={user.languages}')::each("{track.lang::languageCode::smallcaps::replace('ꜱ','s')}{track.title::~descriptive::or::track.visualImpaired["ᵈᵉˢᶜʳⁱᵇᵉᵈ"||""]}{track.commentary["ᶜᵒᵐᵐ"||""]}")::unique::join(' · ')}"||"{stream.uSmallLanguageCodes::exists[" {stream.uSmallLanguageCodes::join(' · ')::replace('ꜱ','s')::replace('ᴅᴜᴀʟ ᴀᴜᴅɪᴏ','ᴅᴜᴏ')::replace('ᴅᴜʙʙᴇᴅ','ᴅᴜʙ')}"||""]}"]}{stream.subbed["{stream.uLanguages::exists[" · sᴜʙ "||" sᴜʙ "]}"||""]}{stream.subtitleTracks::where('lang={user.subtitles}')::exists["({stream.subtitleTracks::where('lang={user.subtitles}')::each("{track.lang::languageCode::smallcaps::replace('ꜱ','s')}{track.title::~dubtitle::or::track.title::~cc["{metadata.queryType::~anime["ᵈᵘᵇ"||""]}"||""]}{track.title::~sign::or::track.forced::or::track.title::~forced["ᶠᵒʳᶜᵉᵈ"||""]}{track.title::~cc::or::track.hearingImpaired::or::track.title::~sdh["{metadata.queryType::~anime::isfalse["ᶜᶜ"||""]}"||""]}")::unique::join(' · ')})"||"{stream.uSmallSubtitleCodes::exists["({stream.uSmallSubtitleCodes::join(' · ')::replace('ꜱ','s')})"||""]}"]} ?}
+{stream.message::length::>0::or::stream.rseMatched::length::>0::or::stream.editions::exists::or::stream.network::exists::or::stream.seScore::>0::or::stream.seScore::<0[" » "||""]}{stream.seadex["{stream.seadexBest[" ʙᴇsᴛ ʀᴇʟᴇᴀsᴇ "||" ᴀʟᴛ ʙᴇsᴛ ʀᴇʟᴇᴀsᴇ "]}"||""]}{stream.rseMatched::length::>0["{stream.rseMatched::remove('TrueHD ATMOS','DD+ ATMOS','ATMOS','TrueHD','DTS-HD MA','FLAC','DTS-HD HRA','DD+','DD','DTS-ES','DTS X','DTS','AAC','Opus','DV (Disk)','DV','HDR10+ Boost','HDR','IMAX Enhanced','IMAX','INTERNAL','No-RlsGroup','FHD','HD','4K','126811','Season Pack')::join(' ')::replace('UHD ','')::replace('HD ','')::replace('Movies Anywhere','MA')::replace('Streaming Boost','')::translate('0123456789','₀₁₂₃₄₅₆₇₈₉')::smallcaps::replace('ꜱ','s')} "||""]}{stream.rseMatched::length::>0::isfalse::and::stream.network::exists["{stream.network::smallcaps::replace('ꜱ','s')} "||""]}{stream.rseMatched::length::>0::isfalse::and::stream.network::exists::isfalse::and::stream.editions::exists["{stream.editions::join('  ')::remove('Edition')::smallcaps::replace('ꜱ','s')} "||""]}{stream.message::length::>0["{stream.message::replace('NZB Health: ✅','✅ ɴᴢʙ')::replace('NZB Health: 🧝','🧝 ɴᴢʙ')::replace('AvailNZB 💚','💚 ɴᴢʙ')::replace('NZB Health: ⚠️','ᴜɴᴠᴇʀɪғɪᴇᴅ ɴᴢʙ')::replace('NZB Health: 🚫','✘ɴᴢʙ')::smallcaps::replace('ꜱ','s')} "||""]}{stream.seScore::>0::or::stream.seScore::<0["{stream.seScore::string::translate('0123456789','₀₁₂₃₄₅₆₇₈₉')}"||""]}{stream.message::~Download["{tools.removeLine}"||""]}{service.cached::istrue::and::stream.message::~Download::istrue["
+➥ DL Stream"||""]}`,
+  },
+  custom: {name: "", title: ""},
+};
+function fmtPreset() {
+  const v = document.getElementById("fmt-preset").value;
+  const p = FMT_PRESETS[v];
+  if (p) {
+    document.getElementById("fmt-name").value = p.name;
+    document.getElementById("fmt-title").value = p.title;
+  }
+}
+async function fmtPreview() {
+  const out = document.getElementById("fmt-out");
+  out.textContent = "…";
+  try {
+    const r = await apiFetch("/api/format-preview", {method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({
+        name: document.getElementById("fmt-name").value || null,
+        title: document.getElementById("fmt-title").value || null})});
+    const d = await r.json();
+    out.textContent = "NAME:\n" + d.name + "\n\nDESCRIPTION:\n" + d.title;
+  } catch(e) { out.textContent = "preview failed: " + e; }
+}
+function collect() {
+  const dbridOn = document.getElementById("dbrid-enable").checked;
+  const matching = {};
+  const yt = parseInt(document.getElementById("m-yeartol").value);
+  if (!isNaN(yt) && yt !== 1) matching.yearTolerance = yt;
+  if (document.getElementById("m-dropnoyr").checked) matching.dropNoYear = true;
+  if (document.getElementById("m-strict").checked) matching.strictEpisode = true;
+  const ranges = {};
+  const smin=num("r-seed-min"), smax=num("r-seed-max");
+  if (smin!==null||smax!==null) ranges.seeders = {min:smin, max:smax};
+  const zmin=num("r-size-min"), zmax=num("r-size-max");
+  if (zmin!==null||zmax!==null) ranges.sizeGB = {min:zmin, max:zmax};
+  const limitsBy = {};
+  if (num("cap-idx")) limitsBy.indexer = num("cap-idx");
+  if (num("cap-grp")) limitsBy.group = num("cap-grp");
+  return {
+    debridServices: !dbridOn ? [] :
+      [...document.querySelectorAll(".dbrid-row:not(.res-row):not(.sk-row)")]
+      .map(r => {
+        const svc = r.querySelector(".svc").value;
+        const d = {service: svc, apiKey: r.querySelector("input[type=password]").value.trim()};
+        if (svc === "stremthru") {
+          d.storeName = r.querySelector(".store").value;
+          d.url = stUrl(r) || null;
+        }
+        return d;
+      })
+      .filter(d => d.apiKey),
+    modeOrder: (() => {
+      const pick = ["mode-pri","mode-sec","mode-ter"].map(id => document.getElementById(id).value);
+      const uniq = pick.filter((v, i) => pick.indexOf(v) === i);
+      return uniq.concat(["debrid","usenet","p2p"].filter(f => !uniq.includes(f)));
+    })(),
+    enableTorrent: !dbridOn || document.getElementById("p2p").checked,
+    emitRawStreams: document.getElementById("raw").checked,
+    disableUncached: document.getElementById("uncached").checked,
+    ...resConfig(),
+    excludedQualities: [...document.querySelectorAll(
+      'input[data-cat="quality"][data-list="excluded"]:checked')].map(i => i.value),
+    maxSizeGB: num("maxSize"),
+    maxReturnPerQuality: parseInt(document.getElementById("maxRet").value) || 0,
+    resultsPerProvider: parseInt(document.getElementById("perProv").value) || 0,
+    totalResults: parseInt(document.getElementById("totalRes").value) || 0,
+    prepareNextEpisode: document.getElementById("prepNext").checked
+      || document.getElementById("forceNext").checked,
+    forceCacheNextEpisode: document.getElementById("forceNext").checked,
+    enableCows247: document.getElementById("cows247").checked,
+    usenetServices: (() => {
+      if (!document.getElementById("unet-enable").checked) return [];
+      const u = document.getElementById("en-user").value.trim();
+      const p = document.getElementById("en-pass").value;
+      return (u && p) ? [{service:"easynews", username:u, password:p}] : [];
+    })(),
+    nntpProviders: (() => {
+      if (!document.getElementById("unet-enable").checked) return [];
+      return document.getElementById("nntp-src").value
+        .split("\n").map(l => l.trim()).filter(l => l.includes("|"))
+        .map(l => { const [name, host, port, user, pass, conns] = l.split("|").map(x => x.trim());
+          return {name, host, port: parseInt(port) || 563,
+                  ssl: [563, 443].includes(parseInt(port) || 563),
+                  username: user, password: pass,
+                  connections: parseInt(conns) || 16}; })
+        .filter(d => d.host && d.username);
+    })(),
+    newznabIndexers: (() => {
+      if (!document.getElementById("unet-enable").checked) return [];
+      return document.getElementById("newznab-src").value
+        .split("\n").map(l => l.trim()).filter(l => l.includes("|"))
+        .map(l => { const [name, url, ...rest] = l.split("|");
+          return {name: name.trim(), url: url.trim(), apiKey: rest.join("|").trim()}; })
+        .filter(d => d.name && d.url && d.apiKey);
+    })(),
+    addonSources: document.getElementById("addon-src").value
+      .split("\n").map(l => l.trim()).filter(l => l.includes("|"))
+      .map(l => { const [name, url] = l.split("|"); return {name: name.trim(), url: url.trim()}; }),
+    providers: checked("providers"),
+    zileanUrl: document.getElementById("zilean-url").value.trim() || null,
+    torrentclawApiKey: document.getElementById("torrentclaw-key").value.trim() || null,
+    orionApiKey: document.getElementById("orion-key").value.trim() || null,
+    indexerManager: (document.getElementById("im-enable").checked &&
+                     document.getElementById("im-url").value.trim()) ? {
+      type: document.getElementById("im-type").value,
+      url: document.getElementById("im-url").value.trim(),
+      apiKey: document.getElementById("im-key").value.trim(),
+    } : null,
+    languages: ["en"],
+    sort: "cached-resolution-seeders",
+    filters: collectFilters(),
+    ranges,
+    matching,
+    dedup: {enabled: document.getElementById("dd-enable").checked,
+            mode: document.getElementById("dd-mode").value,
+            smart: document.getElementById("dd-smart").checked},
+    limitsBy,
+    sortKeys: sortEnabled(),
+    formatName: document.getElementById("fmt-name").value || null,
+    formatTitle: document.getElementById("fmt-title").value || null,
+  };
+}
+async function loadUptime() {
+  const note = document.getElementById("uptime-note");
+  try {
+    const res = await apiFetch("api/uptime", {quiet: true});
+    const data = await res.json();
+    if (data.error) { note.textContent = ""; return; }
+    const s = data.summary || {};
+    note.textContent = ` · tracker: ${s.up ?? "?"} up / ${s.degraded ?? 0} degraded / ${s.down ?? 0} down`;
+    for (const [prov, tname] of Object.entries(UPTIME_MAP)) {
+      const svc = (data.services || {})[tname];
+      const d = document.querySelector(`.idx-dot[data-idx="${prov}"]`);
+      if (!svc || !d) continue;
+      d.classList.add(`up-${svc.state}`);
+      const tip = `tracker: ${svc.state}${svc.latency ? ` · ${svc.latency}ms` : ""}`;
+      d.title = d.title ? `${tip} · ${d.title}` : tip;
+      const lbl = d.closest("label");
+      if (lbl && svc.state === "DOWN") lbl.title = `${prov} is DOWN on the uptime tracker`;
+    }
+  } catch (e) { note.textContent = ""; }
+}
+loadUptime();
+["en-pass","im-key","torrentclaw-key"].forEach(id => addEye(document.getElementById(id)));
+if (CID) document.getElementById("genbtn").textContent = "Save configuration";
+if (CID) fetch(`/api/config/${CID}`).then(r => r.ok ? r.json() : null)
+  .then(cfg => cfg && applyConfig(cfg)).catch(() => {});
+async function testIndexers() {
+  const btn = document.getElementById("idx-test");
+  const note = document.getElementById("idx-test-note");
+  const sel = checked("providers");
+  document.querySelectorAll(".idx-dot").forEach(d => {
+    const upCls = [...d.classList].filter(c => c.startsWith("up-")).join(" ");
+    d.className = "idx-dot " + upCls + (sel.includes(d.dataset.idx) ? " busy" : "");
+    d.title = "";
+  });
+  btn.disabled = true;
+  const solve = document.getElementById("idx-solve").checked;
+  note.textContent = `Testing ${sel.length} indexers…` + (solve ? " (with CF solves — slow)" : "");
+  try {
+    const res = await apiFetch(`api/indexer-test${solve ? "?solve=true" : ""}`, {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(collect()),
+    });
+    const data = await res.json();
+    const R = data.results || {};
+    let ok = 0, fail = 0;
+    for (const [name, v] of Object.entries(R)) {
+      const d = document.querySelector(`.idx-dot[data-idx="${name}"]`);
+      if (!d) continue;
+      d.classList.remove("busy");
+      d.classList.add(v.ok ? "ok" : "fail");
+      if (v.streamable) d.classList.add("stream");
+      d.title = v.ok
+        ? (name === "cometnet" && v.peers != null
+            ? `${v.peers} peers · ${v.store} torrents in store · ${v.results} probe matches · ${v.ms}ms`
+            : `${v.results} results · ${v.ms}ms${v.streamable ? " · streamable via debrid" : ""}`)
+        : (v.error || "no results") + ` · ${v.ms}ms`;
+      v.ok ? ok++ : fail++;
+    }
+    note.textContent = `Done — ${ok} healthy, ${fail} failing. Hover a dot for details.`;
+  } catch (e) {
+    note.textContent = "Test failed: " + e.message;
+  }
+  btn.disabled = false;
+}
+async function generate(cfg) {
+  cfg = cfg || collect();
+  const res = document.getElementById("result");
+  if (cfg.providers.includes("zilean") && !cfg.zileanUrl && !SERVER_INFO.zileanUrlDefault) {
+    res.style.display = "block";
+    res.innerHTML = `<p class="err"><strong>Zilean URL required</strong> — you enabled
+      the zilean indexer but left its URL empty. Point it at your running Zilean
+      instance or uncheck the provider.</p>`;
+    return;
+  }
+  if (cfg.providers.includes("torrentclaw") && !cfg.torrentclawApiKey && !SERVER_INFO.torrentclawKeyDefault) {
+    res.style.display = "block";
+    res.innerHTML = `<p class="err"><strong>TorrentClaw API key required</strong> —
+      search works without a key but returns no magnets/hashes. Grab a free key at
+      torrentclaw.com → profile → API key, or uncheck the provider.</p>`;
+    return;
+  }
+  if (cfg.providers.includes("orion") && !cfg.orionApiKey) {
+    res.style.display = "block";
+    res.innerHTML = `<p class="err"><strong>Orion API key required</strong> —
+      add your Orion key or uncheck the provider.</p>`;
+    return;
+  }
+  res.style.display = "block"; res.innerHTML = "…";
+  try {
+    const r = await apiFetch(CID ? `/api/config/${CID}` : "/api/config",
+      {method:"POST",
+      headers:{"Content-Type":"application/json"}, body: JSON.stringify(cfg)});
+    const d = await r.json();
+    const warn = (document.getElementById("dbrid-enable").checked &&
+                  cfg.debridServices.length === 0) ? `
+      <p class="err"><strong>⚠ Debrid enabled but no valid service</strong> — add a service +
+      API key or disable debrid to stay in P2P mode.</p>` : "";
+    res.innerHTML = warn + `
+      ${CID ? '<p><strong>Saved — same manifest URL, no reinstall needed. Streams update on next request.</strong></p>' : '<p><strong>Manifest URL</strong></p>'}
+      <p><a id="murl"></a></p>
+      <p class="hint">Paste into Stremio addon settings, or:</p>
+      <p><a id="iurl"><button>Open in Stremio</button></a>
+      <button class="ghost" id="copybtn">Copy URL</button></p>
+      <p class="hint">To edit this configuration later, bookmark the editor link —
+      saving there updates in place, no reinstall needed:<br>
+      <a id="curl"></a></p>`;
+    const curl = document.getElementById("curl");
+    curl.href = curl.textContent = d.configure_url;
+    const murl = document.getElementById("murl");
+    murl.href = murl.textContent = d.manifest_url;
+    document.getElementById("iurl").href = d.install_url;
+    document.getElementById("copybtn").onclick =
+      () => navigator.clipboard.writeText(d.manifest_url);
+  } catch(e) { res.innerHTML = `<span class="err">Failed: ${e}</span>`; }
+}
+function presetAIO() {
+  const base = location.origin;
+  const manifest = `${base}/manifest.json`;
+  const install = `stremio://${location.host}/manifest.json`;
+  const res = document.getElementById("result");
+  res.style.display = "block";
+  res.innerHTML = `
+    <p><strong>AIOStreams manifest URL</strong></p>
+    <p><a id="murl"></a></p>
+    <p class="err"><strong>⚠ Service Wrap required</strong> — this addon emits raw torrents.<br>
+      In AIOStreams, enable <strong>Service Wrap</strong> so your configured
+      services (Torbox, Real-Debrid, …) resolve them — otherwise everything stays P2P.</p>
+    <p class="hint">Add InfiniTerra as a custom addon inside AIOStreams.<br>
+      All filtering/formatting happens in AIOStreams' own config, not here.</p>
+    <div style="display:flex; gap:24px; align-items:flex-start;">
+      <div style="display:flex; flex-direction:column; gap:6px; min-width:220px;">
+        ${AIO_HOSTS.map(h => `<a href="${h[1]}" target="_blank" rel="noopener"><button class="ghost" style="width:100%; text-align:left;">Open in ${h[0]}</button></a>`).join("")}
+      </div>
+      <button class="ghost" id="copybtn">Copy URL</button>
+    </div>`;
+  const murl = document.getElementById("murl");
+  murl.href = murl.textContent = manifest;
+  document.getElementById("copybtn").onclick =
+    () => navigator.clipboard.writeText(manifest);
+}
+const AIO_HOSTS = [
+  ["Viren070", "https://aiostreams.viren070.me/stremio/configure"],
+  ["Elfhosted", "https://aiostreams.elfhosted.com/stremio/configure"],
+  ["Kuu (Stable)", "https://aiostreams.stremio.ru/stremio/configure"],
+  ["Kuu (Nightly)", "https://aiostreams-nightly.stremio.ru/stremio/configure"],
+  ["Midnight (Stable)", "https://aiostreamsfortheweebsstable.midnightignite.me/stremio/configure"],
+  ["Midnight (Nightly)", "https://aiostreamsfortheweebs.midnightignite.me/stremio/configure"],
+  ["ATBP", "https://aio.atbphosting.com/stremio/configure"],
+  ["Omni", "https://aiostreams.12312023.xyz/stremio/configure"],
+  ["For The Weak (Stable)", "https://aiostreams.fortheweak.cloud/stremio/configure"],
+  ["For The Weak (Nightly)", "https://aiostreams-nightly.fortheweak.cloud/stremio/configure"],
+  ["For The Wizards (Stable)", "https://aiostreams-stable.forthewizards.uk/stremio/configure"],
+  ["For The Wizards (Nightly)", "https://aiostreams.forthewizards.uk/stremio/configure"],
+];
+document.getElementById("fmt-preset").value = "infiniterra";
+document.getElementById("fmt-name").value = FMT_PRESETS.infiniterra.name;
+document.getElementById("fmt-title").value = FMT_PRESETS.infiniterra.title;
+document.getElementById("raw").onchange = e => {
+  if (e.target.checked) presetAIO();
+};
+</script>
+</body>
+</html>

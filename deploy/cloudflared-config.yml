@@ -1,0 +1,19 @@
+# Place in ./cloudflared/config.yml — pair with `cloudflared tunnel` run.
+# Protect /configure + /api/* behind Cloudflare Access (email OTP, free tier);
+# manifest/stream/cometnet-ws stay open for Stremio clients + peers.
+tunnel: <TUNNEL_ID>
+credentials-file: /etc/cloudflared/<TUNNEL_ID>.json
+
+ingress:
+  - hostname: <YOUR_DOMAIN>
+    path: /cometnet/ws
+    service: http://infiniterra:8000
+  - hostname: <YOUR_DOMAIN>
+    path: /configure
+    service: http://infiniterra:8000
+  - hostname: <YOUR_DOMAIN>
+    path: /api/*
+    service: http://infiniterra:8000
+  - hostname: <YOUR_DOMAIN>
+    service: http://infiniterra:8000
+  - service: http_status:404

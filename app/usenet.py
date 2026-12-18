@@ -1,0 +1,100 @@
+
+import re
+from dataclasses import dataclass
+from urllib.parse import quote
+
+import httpx
+
+_SEARCH = "https://members.easynews.com/2.0/search/solr-search/advanced"
+_FEX = "m4v,3gp,mov,divx,xvid,wmv,avi,mpg,mpeg,mp4,mkv,avc,flv,webm"
+
+@dataclass
+class UsenetItem:
+    title: str
+    size: int | None
+    url: str
+    source: str = "easynews"
+
+class EasynewsSource:
+    name = "easynews"
+    short = "EN"
+
+    def __init__(self, username: str, password: str):
+        self.username, self.password = username, password
+
+    def _auth(self):
+        return httpx.BasicAuth(self.username, self.password)
+
+    async def validate_creds(self, client) -> bool:
+        try:
+            r = await client.get(_SEARCH, params=_params("test", 1),
+                                 auth=self._auth())
+            return r.status_code == 200
+        except httpx.HTTPError:
+            return False
+
+    async def search(self, client, query) -> list[UsenetItem]:
+        try:
+            r = await client.get(_SEARCH, params=_params(query, 30),
+                                 auth=self._auth())
+            res = r.json()
+        except (httpx.HTTPError, ValueError):
+            return []
+        if not isinstance(res, dict) or not isinstance(res.get("data"), list):
+            return []
+
+        down_url = (res.get("downURL") or "").rstrip("/")
+        dl_farm, dl_port = res.get("dlFarm"), res.get("dlPort")
+        base = (f"https://{quote(self.username, safe='')}:"
+                f"{quote(self.password, safe='')}@members.easynews.com")
+
+        out = []
+        for item in res["data"]:
+            if not isinstance(item, dict):
+                continue
+            ext = item.get("11") or ""
+            title = item.get("10") or item.get("fn") or item.get("2") or ""
+            if ext and title and not title.lower().endswith(ext.lower()):
+                fname = f"{title}.{ext.lstrip('.')}"
+            else:
+                fname = title
+            if not fname:
+                continue
+            fid = item.get("0") or item.get("hash")
+            if not fid:
+                continue
+            url = _dl_url(base, down_url, dl_farm, dl_port, fid,
+                          title or fname, ext, item.get("sig"))
+            out.append(UsenetItem(
+                title=fname,
+                size=_size(item.get("rawSize") or item.get("4")),
+                url=url,
+            ))
+        return out
+
+def _dl_url(base, down_url, dl_farm, dl_port, fid, title, ext, sig):
+    ext = f".{ext.lstrip('.')}" if ext and not ext.startswith(".") else ext
+    if down_url and dl_farm and dl_port:
+        path = quote(f"{fid}{ext}/{title}{ext}", safe="/")
+        auth_url = re.sub(r"^(https?://)", rf"\1{quote_for_url(base)}", down_url)
+        return f"{auth_url}/{dl_farm}/{dl_port}/{path}"
+    url = f"{base}/dl/{fid}/{quote(title + ext)}"
+    return f"{url}?sig={sig}" if sig else url
+
+def quote_for_url(base: str) -> str:
+    m = re.match(r"https://(.+?@)", base)
+    return m.group(1) if m else ""
+
+def _params(query, pby):
+    return {
+        "st": "adv", "sb": "1", "fex": _FEX, "spamf": "1", "u": "1",
+        "gx": "1", "pno": "1", "sS": "3", "s1": "relevance", "s1d": "-",
+        "s2": "dsize", "s2d": "-", "s3": "dtime", "s3d": "-",
+        "pby": str(pby), "safeO": "0", "gps": query, "fty[]": "VIDEO",
+    }
+
+def _size(v) -> int | None:
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
