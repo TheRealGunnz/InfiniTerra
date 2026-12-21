@@ -1,4 +1,3 @@
-
 import asyncio
 import html as _html
 import re
@@ -12,6 +11,7 @@ from ..urlvalidate import bounded_get, safe_xml
 
 _MAGNET = re.compile(r'href="(magnet:\?xt=[^"]+)"')
 _MAX_DETAIL = 8
+
 
 class TorrentGalaxyScraper(Scraper):
     name = "tgx"
@@ -44,6 +44,7 @@ class TorrentGalaxyScraper(Scraper):
                 seeders=int(sd.group(1).replace(",", "")) if sd else None,
                 tracker="tgx", magnet=m.group(1)))
         return out
+
 
 class BitsearchScraper(Scraper):
     name = "bitsearch"
@@ -80,6 +81,7 @@ class BitsearchScraper(Scraper):
                 tracker="bitsearch", magnet=m.group(1)))
         return out
 
+
 class LimeTorrentsScraper(Scraper):
     name = "limetorrents"
     _LINK = re.compile(
@@ -110,6 +112,7 @@ class LimeTorrentsScraper(Scraper):
                 tracker="limetorrents",
                 magnet=f"magnet:?xt=urn:btih:{h}"))
         return out
+
 
 class UIndexScraper(Scraper):
     name = "uindex"
@@ -149,6 +152,7 @@ class UIndexScraper(Scraper):
                 seeders=int(sd.group(1)) if sd else None,
                 tracker="uindex", magnet=m.group(1)))
         return out
+
 
 class BT4GScraper(Scraper):
     name = "bt4g"
@@ -192,6 +196,7 @@ class BT4GScraper(Scraper):
                                    return_exceptions=True)
         return [t for t in res if isinstance(t, Torrent)]
 
+
 class TorrentDownloadsScraper(Scraper):
     name = "torrentdownloads"
 
@@ -221,6 +226,7 @@ class TorrentDownloadsScraper(Scraper):
                 tracker="torrentdownloads",
                 magnet=f"magnet:?xt=urn:btih:{h.group(1).lower()}"))
         return out
+
 
 class TorLockScraper(Scraper):
     name = "torlock"
@@ -268,6 +274,7 @@ class TorLockScraper(Scraper):
                 seeders=seeders, tracker="torlock", magnet=magnet))
         return out
 
+
 class ExtToScraper(Scraper):
     name = "extto"
 
@@ -296,6 +303,7 @@ class ExtToScraper(Scraper):
                 seeders=int(sd.group(1).replace(",", "")) if sd else None,
                 tracker="extto", magnet=magnet))
         return out
+
 
 class KickassScraper(Scraper):
     name = "kickass"
@@ -340,6 +348,7 @@ class KickassScraper(Scraper):
                                    return_exceptions=True)
         return [t for t in res if isinstance(t, Torrent)]
 
+
 class TorrentzScraper(Scraper):
     name = "torrentz"
     _ROW = re.compile(
@@ -373,6 +382,7 @@ class TorrentzScraper(Scraper):
                 size=parse_size(size), seeders=seeders,
                 tracker="torrentz", magnet=magnet))
         return out
+
 
 class TorrentClawScraper(Scraper):
     name = "torrentclaw"
@@ -418,6 +428,7 @@ class TorrentClawScraper(Scraper):
                     tracker=t.get("source") or "torrentclaw",
                     magnet=magnet))
         return out
+
 
 class RutorScraper(Scraper):
     name = "rutor"

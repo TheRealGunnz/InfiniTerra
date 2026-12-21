@@ -1,4 +1,3 @@
-
 import re
 from dataclasses import dataclass, field
 
@@ -91,6 +90,7 @@ _LANG = [
 _SUB_MULTI = re.compile(r"\b(?:multi[\s._-]*subs?|subpack|all[\s._-]*subs?)\b", re.I)
 _SUB_LANG = re.compile(r"\b([a-z]{2})[\s._-]*subs?\b", re.I)
 
+
 @dataclass
 class ParsedTitle:
     raw: str
@@ -111,8 +111,10 @@ class ParsedTitle:
     network: str | None = None
     editions: list[str] = field(default_factory=list)
 
+
 def _tokens(raw: str) -> list[str]:
     return re.findall(r"[a-z0-9]+", raw.lower())
+
 
 def parse_title(raw: str) -> ParsedTitle:
     t = ParsedTitle(raw=raw)

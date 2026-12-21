@@ -1,4 +1,3 @@
-
 import time
 from enum import Enum
 from typing import Literal
@@ -7,6 +6,7 @@ import msgpack
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 PROTOCOL_VERSION = "1.0"
+
 
 def canonicalize(data):
     if isinstance(data, dict):
@@ -18,6 +18,7 @@ def canonicalize(data):
     if isinstance(data, list):
         return [canonicalize(i) for i in data]
     return data
+
 
 class MessageType(str, Enum):
     HANDSHAKE = "handshake"
@@ -35,6 +36,7 @@ class MessageType(str, Enum):
     POOL_MEMBER_UPDATE = "pool_member_update"
     POOL_DELETE = "pool_delete"
 
+
 class BaseMessage(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -51,6 +53,7 @@ class BaseMessage(BaseModel):
     def to_bytes(self) -> bytes:
         return msgpack.packb(self.model_dump())
 
+
 class HandshakeMessage(BaseMessage):
     type: Literal[MessageType.HANDSHAKE] = MessageType.HANDSHAKE
     public_key: str = ""
@@ -60,13 +63,16 @@ class HandshakeMessage(BaseMessage):
     capabilities: list[str] = Field(default_factory=list, max_length=20)
     network_token: str | None = None
 
+
 class PingMessage(BaseMessage):
     type: Literal[MessageType.PING] = MessageType.PING
     nonce: str = ""
 
+
 class PongMessage(BaseMessage):
     type: Literal[MessageType.PONG] = MessageType.PONG
     nonce: str = ""
+
 
 class PeerInfo(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -75,13 +81,16 @@ class PeerInfo(BaseModel):
     last_seen: float = 0.0
     reputation: float = 50.0
 
+
 class PeerRequest(BaseMessage):
     type: Literal[MessageType.PEER_REQUEST] = MessageType.PEER_REQUEST
     max_peers: int = 20
 
+
 class PeerResponse(BaseMessage):
     type: Literal[MessageType.PEER_RESPONSE] = MessageType.PEER_RESPONSE
     peers: list[PeerInfo] = Field(default_factory=list, max_length=100)
+
 
 class TorrentMetadata(BaseModel):
 
@@ -114,11 +123,13 @@ class TorrentMetadata(BaseModel):
         return msgpack.packb(canonicalize(
             self.model_dump(exclude={"contributor_signature"})))
 
+
 class TorrentAnnounce(BaseMessage):
     type: Literal[MessageType.TORRENT_ANNOUNCE] = MessageType.TORRENT_ANNOUNCE
     torrents: list[TorrentMetadata] = Field(default_factory=list, max_length=1000)
     ttl: int = 5
     visited_nodes: list[str] = Field(default_factory=list, max_length=100)
+
 
 class TorrentQuery(BaseMessage):
     type: Literal[MessageType.TORRENT_QUERY] = MessageType.TORRENT_QUERY
@@ -126,10 +137,12 @@ class TorrentQuery(BaseMessage):
     imdb_id: str | None = None
     limit: int = 50
 
+
 class TorrentResponse(BaseMessage):
     type: Literal[MessageType.TORRENT_RESPONSE] = MessageType.TORRENT_RESPONSE
     torrents: list[TorrentMetadata] = Field(default_factory=list, max_length=1000)
     query_id: str = ""
+
 
 class PoolManifestMessage(BaseMessage):
     type: Literal[MessageType.POOL_MANIFEST] = MessageType.POOL_MANIFEST
@@ -144,12 +157,14 @@ class PoolManifestMessage(BaseMessage):
     updated_at: float = 0.0
     manifest_signatures: dict = Field(default_factory=dict)
 
+
 class PoolJoinRequest(BaseMessage):
     type: Literal[MessageType.POOL_JOIN_REQUEST] = MessageType.POOL_JOIN_REQUEST
     pool_id: str
     invite_code: str | None = None
     requester_key: str = ""
     alias: str | None = None
+
 
 class PoolMemberUpdate(BaseMessage):
     type: Literal[MessageType.POOL_MEMBER_UPDATE] = MessageType.POOL_MEMBER_UPDATE
@@ -160,10 +175,12 @@ class PoolMemberUpdate(BaseMessage):
     updated_by: str = ""
     manifest_signatures: dict = Field(default_factory=dict)
 
+
 class PoolDeleteMessage(BaseMessage):
     type: Literal[MessageType.POOL_DELETE] = MessageType.POOL_DELETE
     pool_id: str
     deleted_by: str = ""
+
 
 _TYPE_MAP = {
     "handshake": HandshakeMessage,
@@ -180,6 +197,7 @@ _TYPE_MAP = {
     "pool_delete": PoolDeleteMessage,
 }
 
+
 def parse_message(data) -> BaseMessage | None:
     try:
         payload = msgpack.unpackb(
@@ -193,6 +211,7 @@ def parse_message(data) -> BaseMessage | None:
     except (msgpack.exceptions.UnpackException, TypeError, ValueError, AttributeError):
         return None
 
+
 def validate_security(msg: BaseMessage, sender_id: str,
                       public_key_hex: str,
                       future_tol: float = 60.0,
@@ -204,6 +223,7 @@ def validate_security(msg: BaseMessage, sender_id: str,
         return False
     from .identity import verify_hex
     return verify_hex(msg.to_signable_bytes(), msg.signature, public_key_hex)
+
 
 def verify_torrent_sig(t: TorrentMetadata) -> bool:
     if not (t.contributor_id and t.contributor_signature

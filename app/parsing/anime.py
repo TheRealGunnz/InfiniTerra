@@ -1,4 +1,3 @@
-
 import anitopy
 
 import re
@@ -6,6 +5,7 @@ import re
 from .titles import _RES_PATTERNS
 
 _BATCH = re.compile(r"\b(?:batch|complete)\b", re.IGNORECASE)
+
 
 class ParsedAnime:
     def __init__(self, raw: str):
@@ -55,6 +55,7 @@ class ParsedAnime:
         if self.episode_range and self.episode_range[0] <= ep <= self.episode_range[1]:
             return True
         return self.is_batch and not self.episodes and not self.episode_range
+
 
 def parse_anime(raw: str) -> ParsedAnime:
     return ParsedAnime(raw)

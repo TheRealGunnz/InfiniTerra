@@ -14,8 +14,10 @@ log = logging.getLogger(__name__)
 _cf_keys: dict | None = None
 _cf_keys_at = 0.0
 
+
 def _b64u(s: str) -> bytes:
     return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
 
 async def _cf_jwt_ok(token: str, team_url: str) -> bool:
     global _cf_keys, _cf_keys_at
@@ -59,6 +61,7 @@ async def _cf_jwt_ok(token: str, team_url: str) -> bool:
     except Exception:
         return False
 
+
 async def require_admin(request: Request):
     s = get_settings()
     if not s.admin_token and not s.access_team_url:
@@ -81,6 +84,16 @@ async def require_admin(request: Request):
     if jwt and s.access_team_url and await _cf_jwt_ok(jwt, s.access_team_url):
         return
     raise HTTPException(401, "admin auth required")
+
+
+async def require_member(request: Request):
+    key = get_settings().member_key
+    auth = request.headers.get("authorization", "")
+    if key and auth.startswith("Bearer ") and \
+            secrets.compare_digest(auth[7:].encode(), key.encode()):
+        return
+    await require_admin(request)
+
 
 def auth_warn() -> None:
     s = get_settings()

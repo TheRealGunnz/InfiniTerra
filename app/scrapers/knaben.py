@@ -1,8 +1,8 @@
-
 import httpx
 
 from .base import Scraper, Torrent
 from ..urlvalidate import bounded_get
+
 
 class KnabenScraper(Scraper):
     name = "knaben"
@@ -38,5 +38,6 @@ class KnabenScraper(Scraper):
                 seeders=it.get("seeders"),
                 tracker=it.get("tracker") or "knaben",
                 magnet=it.get("magnetUrl") or it.get("magnet"),
+                posted=it.get("date"),
             ))
         return out

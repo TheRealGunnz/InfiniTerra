@@ -14,19 +14,32 @@ _SECRET_PATHS = (
     ("debridServices", "apiKey"), ("usenetServices", "password"),
     ("newznabIndexers", "apiKey"), ("nntpProviders", "password"),
     ("usenetServices", "username"), ("addonSources", "apiKey"),
+    ("usenetServices", "apiKey"),
 )
+
+_TOP_SECRETS = ("torrentclawApiKey", "orionApiKey")
+
+_IDENTITY = {
+    "debridServices": ("service", "storeName"), "usenetServices": ("service",),
+    "newznabIndexers": ("name", "url"), "nntpProviders": ("name", "host"),
+    "addonSources": ("name", "url"),
+}
+
 
 def _dir() -> Path:
     _DIR.mkdir(parents=True, exist_ok=True)
     return _DIR
+
 
 def _path(cid: str) -> Path | None:
     if not _ID_RE.match(cid):
         return None
     return _dir() / f"{cid}.json"
 
+
 def new_id() -> str:
     return secrets.token_urlsafe(9)
+
 
 def save(cid: str, cfg: dict) -> bool:
     p = _path(cid)
@@ -39,6 +52,7 @@ def save(cid: str, cfg: dict) -> bool:
     tmp.replace(p)
     return True
 
+
 def load(cid: str) -> dict | None:
     p = _path(cid)
     if p is None or not p.exists():
@@ -48,14 +62,18 @@ def load(cid: str) -> dict | None:
     except (OSError, ValueError):
         return None
 
+
 _EDIT = "_edit"
+
 
 def new_edit_token() -> tuple[str, str]:
     token = secrets.token_urlsafe(24)
     return token, hashlib.sha256(token.encode()).hexdigest()
 
+
 def edit_hash(cfg: dict | None) -> str | None:
     return (cfg or {}).get(_EDIT)
+
 
 def edit_ok(cfg: dict | None, token: str | None) -> bool:
     stored = edit_hash(cfg)
@@ -64,6 +82,7 @@ def edit_ok(cfg: dict | None, token: str | None) -> bool:
     given = hashlib.sha256((token or "").encode()).hexdigest()
     return hmac.compare_digest(stored, given)
 
+
 def masked(cfg: dict) -> dict:
     cfg = json.loads(json.dumps(cfg))
     cfg.pop(_EDIT, None)
@@ -71,12 +90,63 @@ def masked(cfg: dict) -> dict:
         for item in cfg.get(key) or []:
             if isinstance(item, dict) and item.get(field):
                 item[field] = _MASK
+    if (cfg.get("filtering") or {}).get("tmdbApiKey"):
+        cfg["filtering"]["tmdbApiKey"] = _MASK
+    for key in _TOP_SECRETS:
+        if cfg.get(key):
+            cfg[key] = _MASK
+    if (cfg.get("indexerManager") or {}).get("apiKey"):
+        cfg["indexerManager"]["apiKey"] = _MASK
+    for item in cfg.get("addonSources") or []:
+        if isinstance(item, dict) and item.get("url"):
+            item["url"] = _MASK
     return cfg
 
+
 def unmask(cfg: dict, stored: dict) -> dict:
+    stored = stored or {}
+    old_addons = [a for a in stored.get("addonSources") or [] if isinstance(a, dict)]
+    for i, item in enumerate(cfg.get("addonSources") or []):
+        if isinstance(item, dict) and item.get("url") == _MASK:
+            same = [a for a in old_addons if a.get("name") == item.get("name")]
+            real = same[0] if same else (old_addons[i] if i < len(old_addons) else {})
+            item["url"] = real.get("url") or ""
+            if real in old_addons:
+                old_addons.remove(real)
+    for key in _TOP_SECRETS:
+        if cfg.get(key) == _MASK:
+            cfg[key] = stored.get(key)
+    im = cfg.get("indexerManager")
+    if isinstance(im, dict) and im.get("apiKey") == _MASK:
+        im["apiKey"] = (stored.get("indexerManager") or {}).get("apiKey") or ""
+    origin = {key: _match(key, cfg.get(key) or [], (stored or {}).get(key) or [])
+              for key in _IDENTITY}
     for key, field in _SECRET_PATHS:
-        old = (stored or {}).get(key) or []
-        for i, item in enumerate(cfg.get(key) or []):
+        for item, old in zip(cfg.get(key) or [], origin[key]):
             if isinstance(item, dict) and item.get(field) == _MASK:
-                item[field] = (old[i] or {}).get(field) if i < len(old) else None
+                item[field] = old.get(field) or ""
+    if (cfg.get("filtering") or {}).get("tmdbApiKey") == _MASK:
+        cfg["filtering"]["tmdbApiKey"] = (
+            (stored or {}).get("filtering") or {}).get("tmdbApiKey")
     return cfg
+
+
+def _match(key: str, new: list, old: list) -> list[dict]:
+    def ident(item):
+        return tuple((item or {}).get(f) or None for f in _IDENTITY[key])
+    free = list(range(len(old)))
+    out: list = [None] * len(new)
+    for same_place in (True, False):
+        for i, item in enumerate(new):
+            if out[i] is not None:
+                continue
+            for j in free:
+                if ident(old[j]) == ident(item) and (i == j or not same_place):
+                    out[i] = old[j]
+                    free.remove(j)
+                    break
+    for i in range(len(new)):
+        if out[i] is None and i in free and key not in (
+                "debridServices", "usenetServices"):
+            out[i] = old[i]
+    return [o or {} for o in out]

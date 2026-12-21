@@ -1,7 +1,7 @@
-
 import time
 from collections.abc import MutableMapping
 from threading import Lock
+
 
 class TTLCache(MutableMapping):
     def __init__(self, ttl: float, maxsize: int = 8192):
@@ -25,6 +25,9 @@ class TTLCache(MutableMapping):
             return default
 
     def __setitem__(self, key, value):
+        self.put(key, value)
+
+    def put(self, key, value, ttl: float | None = None):
         with self._lock:
             if len(self._data) >= self.maxsize:
                 now = time.time()
@@ -33,7 +36,7 @@ class TTLCache(MutableMapping):
                     oldest = sorted(self._data, key=lambda k: self._data[k][1])[: len(self._data) // 4]
                     for k in oldest:
                         self._data.pop(k, None)
-            self._data[key] = (value, time.time() + self.ttl)
+            self._data[key] = (value, time.time() + (self.ttl if ttl is None else ttl))
 
     def __delitem__(self, key):
         with self._lock:
@@ -44,6 +47,7 @@ class TTLCache(MutableMapping):
 
     def __len__(self):
         return len(self._data)
+
 
 stream_cache = TTLCache(ttl=15 * 60)
 meta_cache = TTLCache(ttl=24 * 3600)

@@ -1,4 +1,3 @@
-
 import re
 import xml.etree.ElementTree as ET
 
@@ -6,6 +5,7 @@ import httpx
 
 from .base import Scraper, Torrent, hash_from_magnet, parse_size
 from ..urlvalidate import bounded_get, safe_xml
+
 
 class TokyoToshoScraper(Scraper):
     name = "tokyotosho"
@@ -36,5 +36,6 @@ class TokyoToshoScraper(Scraper):
                 seeders=None,
                 tracker="tokyotosho",
                 magnet=magnet,
+                posted=item.findtext("pubDate"),
             ))
         return out

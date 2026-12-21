@@ -1,4 +1,3 @@
-
 import asyncio
 import hashlib
 import logging
@@ -19,8 +18,10 @@ from ..cache import TTLCache as _TTL
 _STAGE_LOCKS = _TTL(ttl=3600, maxsize=64)
 _MAX_AGE = 6 * 3600
 
+
 def _stage_key(nzb_url: str) -> str:
     return hashlib.sha1(nzb_url.encode()).hexdigest()[:16]
+
 
 async def stage_and_extract(pools: list, vols: list, nzb_url: str,
                             par_files: list | None = None,
@@ -104,6 +105,7 @@ async def stage_and_extract(pools: list, vols: list, nzb_url: str,
             _sweep_old(key)
         return vid
 
+
 def _find_video(root: str, season: int | None = None,
                 episode: int | None = None) -> str | None:
     cands = []
@@ -124,6 +126,7 @@ def _find_video(root: str, season: int | None = None,
                 return p
     return max((p for _, p in cands),
                key=lambda p: os.path.getsize(p), default=None)
+
 
 def _sweep_old(keep_key: str):
     if not os.path.isdir(STAGE_DIR):

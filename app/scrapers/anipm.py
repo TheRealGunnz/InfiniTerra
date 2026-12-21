@@ -1,4 +1,3 @@
-
 import hashlib
 import json
 import re
@@ -10,6 +9,7 @@ from ..urlvalidate import bounded_get
 _UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Firefox/140"}
 _API = "https://anipm.pk/api"
 
+
 async def _json(client, url, **kw):
     try:
         r = await bounded_get(client, url, headers={**_UA, **kw.pop("headers", {})}, **kw)
@@ -19,9 +19,11 @@ async def _json(client, url, **kw):
         pass
     return None
 
+
 def parse_play_url(url: str):
     m = re.match(r"https?://anipm\.pk/play/(\d+)/(\d+)", url)
     return (int(m.group(1)), int(m.group(2))) if m else (None, None)
+
 
 async def resolve_anipm(client, play_url: str) -> str | None:
     anilist_id, episode = parse_play_url(play_url)
@@ -53,6 +55,7 @@ async def resolve_anipm(client, play_url: str) -> str | None:
         if src and ".m3u8" in src or (src and src.startswith("https://media.settlar.io/")):
             return src
     return None
+
 
 class AniPMScraper(Scraper):
     name = "anipm"

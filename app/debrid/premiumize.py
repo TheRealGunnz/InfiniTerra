@@ -1,10 +1,10 @@
-
 import httpx
 
-from .base import CachedFile, DebridService, pick_file
+from .base import CachedFile, DebridService, base_name, jdict, pick_file
 from ..urlvalidate import bounded_get
 
 _BASE = "https://www.premiumize.me/api"
+
 
 class PremiumizeService(DebridService):
     name = "premiumize"
@@ -20,7 +20,7 @@ class PremiumizeService(DebridService):
     async def validate_key(self, client) -> bool:
         try:
             r = await bounded_get(client, f"{_BASE}/account/info", params=self._p())
-            return r.json().get("status") == "success"
+            return jdict(r).get("status") == "success"
         except (httpx.HTTPError, ValueError):
             return False
 
@@ -31,7 +31,7 @@ class PremiumizeService(DebridService):
             try:
                 r = await bounded_get(client, f"{_BASE}/cache/check",
                                      params=self._p({"items[]": chunk}))
-                res = r.json()
+                res = jdict(r)
             except (httpx.HTTPError, ValueError):
                 continue
             if res.get("status") != "success":
@@ -46,7 +46,7 @@ class PremiumizeService(DebridService):
             r = await client.post(f"{_BASE}/transfer/directdl",
                                   params=self._p(),
                                   data={"src": f"magnet:?xt=urn:btih:{info_hash}"})
-            res = r.json()
+            res = jdict(r)
         except (httpx.HTTPError, ValueError):
             return None
         if res.get("status") != "success":
@@ -63,7 +63,8 @@ class PremiumizeService(DebridService):
                     walk(kids)
                 elif f.get("link"):
                     files.append(CachedFile(
-                        None, f.get("name"), f.get("size"), f.get("link")))
+                        None, base_name(f.get("path") or f.get("name")),
+                        f.get("size"), f.get("link")))
 
         walk(res.get("content") or [])
         target = pick_file(files, file_idx, season, episode)

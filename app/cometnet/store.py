@@ -1,4 +1,3 @@
-
 import re
 import time
 from collections import defaultdict
@@ -7,8 +6,10 @@ from .messages import TorrentMetadata
 
 MAX_AGE = 604800.0
 
+
 def _norm(title: str) -> str:
     return " ".join(re.findall(r"[a-z0-9]+", title.lower()))
+
 
 class TorrentStore:
     def __init__(self, maxsize: int = 200_000):

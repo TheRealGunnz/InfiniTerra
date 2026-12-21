@@ -1,15 +1,17 @@
-
 import re
 
 from .titles import ParsedTitle
 
 _WORDS = re.compile(r"[a-z0-9]+")
 
+
 def _norm(s: str) -> set[str]:
     return set(_WORDS.findall(s.lower()))
 
+
 def _tokens(s: str) -> list[str]:
     return _WORDS.findall(s.lower())
+
 
 def title_matches(parsed_raw: str, canonical: str) -> bool:
     want_seq = [w for w in _tokens(canonical) if w not in {"the", "a", "an", "of", "and"}]
@@ -26,10 +28,12 @@ def title_matches(parsed_raw: str, canonical: str) -> bool:
         return False
     return bool(want) and want <= have
 
+
 _RE_SERIES_PACK = re.compile(
     r"\b(complete|season|series|miniseries)\b.*\bs\d{1,2}\b"
     r"|\bs\d{1,2}\b.*\b(complete|season|series)\b", re.I)
 _RE_NOT_THIS = re.compile(r"\(\s*not\s+", re.I)
+
 
 def movie_matches(p: ParsedTitle, canonical: str, year: int | None,
                   tol: int = 1, drop_no_year: bool = False) -> bool:
@@ -44,6 +48,7 @@ def movie_matches(p: ParsedTitle, canonical: str, year: int | None,
     if p.year is None:
         return not drop_no_year
     return abs(p.year - year) <= tol
+
 
 def episode_matches(p: ParsedTitle, canonical: str, season: int, episode: int) -> bool:
     if not title_matches(p.raw, canonical):

@@ -1,11 +1,19 @@
-
-from ..cometnet import get_node
+from ..cometnet import get_node, remote
 from .base import Scraper, Torrent
+
 
 class CometNetScraper(Scraper):
     name = "cometnet"
 
     async def search(self, client, query, media_type, imdb_id=None, season=None, episode=None):
+        if remote.remote_url():
+            return [Torrent(
+                info_hash=t["info_hash"], title=t["title"],
+                size=t.get("size") or None, seeders=t.get("seeders"),
+                tracker=f"cometnet:{t.get('tracker')}",
+                file_idx=t.get("file_index"))
+                for t in await remote.search(client, imdb_id, query,
+                                             season, episode)]
         node = get_node()
         if node is None or not node.connections:
             return []

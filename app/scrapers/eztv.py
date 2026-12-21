@@ -1,10 +1,11 @@
-
 import httpx
 
 from .base import Scraper, Torrent
 from ..urlvalidate import bounded_get
 
+
 class EZTVScraper(Scraper):
+    by_id = True
     name = "eztv"
     supports = {"series"}
 
@@ -59,5 +60,6 @@ class EZTVScraper(Scraper):
                 seeders=it.get("seeds"),
                 tracker="eztv",
                 magnet=it.get("magnet_url"),
+                posted=it.get("date_released_unix"),
             ))
         return out

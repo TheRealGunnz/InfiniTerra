@@ -1,4 +1,3 @@
-
 import asyncio
 import base64
 import json
@@ -18,6 +17,7 @@ from ..nntp import NNTPPool, fetch_nzb, pick_video, stream_file
 from ..nntp.rar import (merge_volumes, parse_rar_heads, pick_rar_video,
                         rar_volumes)
 from ..urlvalidate import url_allowed
+
 
 def _vol_bases(merged, vol_idx) -> list[int]:
     nvol = max(vol_idx) + 1
@@ -39,13 +39,16 @@ from ..cache import TTLCache as _TTL
 
 _STREAM_SEMS: dict[str, asyncio.Semaphore] = _TTL(ttl=600, maxsize=512)
 
+
 def _token_sem(secret: str):
     return _STREAM_SEMS.setdefault(secret, asyncio.Semaphore(4))
 _NZB_CACHE: dict[str, list] = _TTL(ttl=600, maxsize=200)
 
+
 async def _host_ok(host: str | None) -> bool:
     from ..urlvalidate import host_allowed
     return await host_allowed(host)
+
 
 async def _pool(prov: dict) -> NNTPPool:
     if not await _host_ok(prov.get("host")):
@@ -53,10 +56,12 @@ async def _pool(prov: dict) -> NNTPPool:
     from ..nntp.pool import get_pool
     return await get_pool(prov)
 
+
 async def _nzb(client, url):
     if url not in _NZB_CACHE:
         _NZB_CACHE[url] = await fetch_nzb(client, url)
     return _NZB_CACHE[url]
+
 
 @router.get("/{secret}/playback/easy/{token}")
 async def easy_playback(secret: str, token: str, request: Request):
@@ -108,6 +113,7 @@ async def easy_playback(secret: str, token: str, request: Request):
         headers={k: v for k, v in r.headers.items()
                  if k.lower() in ("content-length", "content-range",
                                   "accept-ranges", "content-disposition")})
+
 
 @router.get("/{secret}/playback/direct/{token}")
 async def direct_playback(secret: str, token: str, request: Request):
@@ -176,6 +182,59 @@ async def direct_playback(secret: str, token: str, request: Request):
     if not target:
         raise HTTPException(502, "direct stream resolve failed")
     return RedirectResponse(target)
+
+
+_SVC_LINKS = _TTL(ttl=55 * 60, maxsize=2048)
+_SVC_LOCKS = _TTL(ttl=3600, maxsize=2048)
+
+
+@router.get("/{secret}/playback/nzbsvc/{token}")
+async def nzb_service_playback(secret: str, token: str, request: Request):
+    from fastapi.responses import RedirectResponse
+
+    from ..nzb_services import build_nzb_service
+    from .stremio import _throttle
+    _throttle(request.client.host if request.client else "?", rpm=120)
+    config = load_config(secret)
+    if not config:
+        raise HTTPException(404, "bad config")
+    try:
+        meta = json.loads(base64.urlsafe_b64decode(
+            token + "=" * (-len(token) % 4)))
+        link = decrypt_config(meta["eu"])
+        name, title = str(meta["n"]), str(meta["t"])
+        season, episode = meta["s"], meta["e"]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise HTTPException(400, "bad token")
+    ck = cache_key(secret)[:16]
+    if not link or not sig_ok(str(meta.get("sig") or ""), ck, "nzbsvc", name,
+                              link, title, season, episode):
+        raise HTTPException(403, "bad signature")
+    entry = next((e for e in config.usenetServices if e.service == name), None)
+    try:
+        svc = build_nzb_service(entry) if entry else None
+    except ValueError:
+        svc = None
+    if svc is None:
+        raise HTTPException(400, "usenet service not in config")
+    key = cache_key(ck, entry.model_dump_json(), link, season, episode)
+    async with _SVC_LOCKS.setdefault(key, asyncio.Lock()):
+        url = _SVC_LINKS.get(key)
+        if not url:
+            try:
+                async with httpx.AsyncClient(
+                        timeout=get_settings().http_timeout * 2,
+                        follow_redirects=False) as client:
+                    url = await svc.resolve(client, link, title, season, episode)
+            except (httpx.HTTPError, ValueError) as e:
+                log.warning("usenet service %s failed: %s", name,
+                            type(e).__name__)
+                url = None
+            if not url:
+                raise HTTPException(502, "usenet service could not play this")
+            _SVC_LINKS[key] = url
+    return RedirectResponse(url, status_code=302)
+
 
 @router.get("/{secret}/playback/nzb/{token}")
 async def nzb_playback(secret: str, token: str, request: Request):
@@ -301,6 +360,7 @@ async def nzb_playback(secret: str, token: str, request: Request):
     return StreamingResponse(gen, status_code=status,
                              headers=headers, media_type="video/x-matroska")
 
+
 def _parse_range(header, total):
     if not header or not total:
         return (0, total)
@@ -322,6 +382,7 @@ def _parse_range(header, total):
         return (min(start, total), min(end, total))
     except ValueError:
         return (0, total)
+
 
 def _estimate_total(nzb_file) -> int:
     return int(sum(s.enc_size for s in nzb_file.segments) * 0.75)

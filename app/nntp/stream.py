@@ -1,4 +1,3 @@
-
 import asyncio
 from dataclasses import dataclass
 
@@ -9,12 +8,14 @@ from . import yenc
 PREFETCH = 10
 PROBE = 3
 
+
 @dataclass
 class Seg:
     index: int
     begin: int
     end: int
     data: bytes | None = None
+
 
 class FileStream:
     def __init__(self, pool: NNTPPool, nzb_file: NzbFile,
@@ -170,6 +171,7 @@ class FileStream:
         finally:
             for t in pending.values():
                 t.cancel()
+
 
 async def stream_file(pool: NNTPPool, nzb_file: NzbFile,
                       pools: list | None = None,

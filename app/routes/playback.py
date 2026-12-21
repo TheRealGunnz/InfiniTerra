@@ -21,7 +21,47 @@ _LOCKS = _TTL(ttl=3600, maxsize=4096)
 _DEAD = _TTL(ttl=600, maxsize=256)
 _DEAD_TTL = 10 * 60
 
+
 _HASH_OK = re.compile(r"^[a-fA-F0-9]{40}$|^[a-zA-Z2-7]{32}$")
+
+
+async def resolve_link(config, service: str, info_hash: str, idx: int | None,
+                       s: int | None, e: int | None) -> str | None:
+    entry = next((d for d in config.debridServices if d.service == service), None)
+    if entry is None:
+        return None
+    keyh = cache_key(entry.apiKey)[:16]
+    ck = f"{service}:{keyh}:{info_hash}:{idx}:{s}:{e}"
+    hit = _RESOLVED.get(ck)
+    if hit:
+        return hit
+    lock = _LOCKS.setdefault(ck, asyncio.Lock())
+    async with lock:
+        hit = _RESOLVED.get(ck)
+        if hit:
+            return hit
+        ordered = sorted(config.debridServices, key=lambda d: d.service != service)
+        url = None
+        timeout = httpx.Timeout(get_settings().http_timeout * 2)
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            for ent in ordered:
+                dk = f"{ent.service}:{cache_key(ent.apiKey)[:16]}"
+                if _DEAD.get(dk, 0) > time.time():
+                    continue
+                svc = build_service(ent.service, ent.apiKey, ent)
+                if svc is None:
+                    continue
+                try:
+                    url = await svc.resolve(client, info_hash, idx, s, e)
+                except Exception:
+                    url = None
+                    _DEAD[dk] = time.time() + _DEAD_TTL
+                if url:
+                    break
+        if url:
+            _RESOLVED[ck] = url
+        return url
+
 
 @router.get("/{secret}/playback/{service}/{info_hash}/{file_idx}")
 async def playback(secret: str, service: str, info_hash: str, file_idx: str,
@@ -49,40 +89,9 @@ async def playback(secret: str, service: str, info_hash: str, file_idx: str,
         idx = None if file_idx in ("auto", "n", "") else int(file_idx)
     except ValueError:
         raise HTTPException(status_code=400, detail="bad file_idx")
-    keyh = cache_key(entry.apiKey)[:16]
-    ck = f"{service}:{keyh}:{info_hash}:{idx}:{s}:{e}"
-    hit = _RESOLVED.get(ck)
-    if hit:
-        return RedirectResponse(hit, status_code=302)
-
-    lock = _LOCKS.setdefault(ck, asyncio.Lock())
-    async with lock:
-        hit = _RESOLVED.get(ck)
-        if hit:
-            return RedirectResponse(hit, status_code=302)
-        ordered = [entry] + [d for d in config.debridServices
-                             if d.service != service]
-        url = None
-        timeout = httpx.Timeout(get_settings().http_timeout * 2)
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            for ent in ordered:
-                dk = f"{ent.service}:{cache_key(ent.apiKey)[:16]}"
-                if _DEAD.get(dk, 0) > time.time():
-                    continue
-                svc = build_service(ent.service, ent.apiKey, ent)
-                if svc is None:
-                    continue
-                try:
-                    url = await svc.resolve(client, info_hash, idx, s, e)
-                except Exception:
-                    url = None
-                    _DEAD[dk] = time.time() + _DEAD_TTL
-                if url:
-                    break
-
-        if not url:
-            raise HTTPException(status_code=502, detail="debrid resolve failed")
-        _RESOLVED[ck] = url
+    url = await resolve_link(config, service, info_hash, idx, s, e)
+    if not url:
+        raise HTTPException(status_code=502, detail="debrid resolve failed")
 
     if config.forceCacheNextEpisode and v and e is not None:
         media_type = "series"
@@ -91,6 +100,7 @@ async def playback(secret: str, service: str, info_hash: str, file_idx: str,
         )
 
     return RedirectResponse(url, status_code=302)
+
 
 async def _force_next(media_type: str, video_id: str, config, secret: str):
     timeout = httpx.Timeout(get_settings().http_timeout * 2)

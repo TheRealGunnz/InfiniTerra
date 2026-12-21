@@ -1,4 +1,3 @@
-
 import re
 import xml.etree.ElementTree as ET
 
@@ -6,6 +5,7 @@ import httpx
 
 from .base import Scraper, Torrent, hash_from_magnet, parse_size
 from ..urlvalidate import bounded_get, safe_xml
+
 
 class NekoBTScraper(Scraper):
     name = "nekobt"
@@ -42,5 +42,6 @@ class NekoBTScraper(Scraper):
                 seeders=int(seeds.group(1).replace(",", "")) if seeds else None,
                 tracker="nekobt",
                 magnet=magnet,
+                posted=item.findtext("pubDate"),
             ))
         return out

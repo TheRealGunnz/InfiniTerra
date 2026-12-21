@@ -1,73 +1,49 @@
+import asyncio
 
-import httpx
-
-from .base import CachedFile, DebridService, pick_file
-from ..urlvalidate import bounded_get
+from .base import CachedFile, DebridService, api_json, magnet_of, pick_file
 
 _BASE = "https://debrid-link.com/api/v2"
+
 
 class DebridLinkService(DebridService):
     name = "debridlink"
     short = "DL"
-    supports_cache_check = True
-    cache_chunk = 20
+    supports_cache_check = False
 
-    def _h(self):
-        return {"Authorization": f"Bearer {self.api_key}"}
+    async def _api(self, client, method, path, **kw):
+        _, d = await api_json(
+            client, method, f"{_BASE}{path}",
+            headers={"Authorization": f"Bearer {self.api_key}"}, **kw)
+        return d.get("value") if isinstance(d, dict) and d.get("success") else None
 
     async def validate_key(self, client) -> bool:
-        try:
-            r = await bounded_get(client, f"{_BASE}/account/infos", headers=self._h())
-            return r.json().get("result") is True
-        except (httpx.HTTPError, ValueError):
-            return False
+        return bool(await self._api(client, "GET", "/account/infos"))
 
     async def check_cached(self, client, hashes):
-        out = {}
-        for h in hashes:
-            try:
-                r = await bounded_get(client, f"{_BASE}/seedbox/cached",
-                                     params={"url": f"magnet:?xt=urn:btih:{h}"},
-                                     headers=self._h())
-                res = r.json()
-            except (httpx.HTTPError, ValueError):
-                continue
-            value = res.get("value")
-            if res.get("result") and value:
-                out[h] = []
-        return out
+        return {}
 
     async def resolve(self, client, info_hash, file_idx, season, episode):
-        try:
-            r = await client.post(f"{_BASE}/seedbox/add",
-                                  json={"url": f"magnet:?xt=urn:btih:{info_hash}",
-                                        "async": True},
-                                  headers=self._h())
-            res = r.json()
-        except (httpx.HTTPError, ValueError):
+        torrent = _one(await self._api(client, "POST", "/seedbox/add",
+                                       json={"url": magnet_of(info_hash)}))
+        tid = torrent.get("id")
+        if not tid:
             return None
-        if res.get("error") or not res.get("result"):
-            return None
-        value = res.get("value") or {}
-        seedbox = value.get("seedbox") or value.get("seedboxes") or value
-        tid = None
-        if isinstance(seedbox, dict):
-            tid = seedbox.get("id")
-        elif isinstance(seedbox, list) and seedbox:
-            tid = seedbox[0].get("id")
-        if tid is None:
-            return None
-        try:
-            r = await bounded_get(client, f"{_BASE}/files/{tid}/list", headers=self._h())
-            res = r.json()
-        except (httpx.HTTPError, ValueError):
-            return None
-        entries = res.get("value") or []
-        files = []
-        for f in entries:
-            if not isinstance(f, dict):
-                continue
-            files.append(CachedFile(f.get("id"), f.get("name"),
-                                    f.get("size"), f.get("downloadUrl")))
+        for wait in (1, 2, 0):
+            if torrent.get("downloadPercent") == 100 and torrent.get("files"):
+                break
+            if not wait:
+                return None
+            await asyncio.sleep(wait)
+            torrent = _one(await self._api(client, "GET", "/seedbox/list",
+                                           params={"ids": tid}))
+        files = [CachedFile(None, f.get("name"), f.get("size"),
+                            f.get("downloadUrl"))
+                 for f in torrent["files"] if isinstance(f, dict)]
         target = pick_file(files, file_idx, season, episode)
         return target.link if target and target.link else None
+
+
+def _one(value) -> dict:
+    if isinstance(value, list):
+        value = value[0] if value else None
+    return value if isinstance(value, dict) else {}

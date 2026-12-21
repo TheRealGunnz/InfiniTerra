@@ -1,33 +1,31 @@
-from functools import lru_cache
-
 from fastapi import APIRouter, HTTPException, Request
 
 from .. import __version__
-from ..config_model import UserConfig, load_config
+from .. import playmode
+from .. import cows as cowsaddon
+from ..config_model import load_config
 from ..pipeline import get_streams
+from ..settings import get_settings
 
 router = APIRouter()
 
 _ADDON_ID = "com.infiniterra.stremio"
 
-def _manifest(configured: bool, cows: bool = False) -> dict:
+
+async def _manifest(configured: bool, cows: bool = False) -> dict:
+    fan = await cowsaddon.manifest() if cows else None
     return {
         "id": _ADDON_ID,
         "name": "InfiniTerra",
         "description": "Self-hosted torrent-scraping addon with debrid resolution — the streams they don't want you to find.",
         "version": __version__,
-        "logo": "",
-        "resources": ([{"name": "stream", "types": ["movie", "series", "anime"],
-                       "idPrefixes": ["tt", "kitsu", "infiniterra-cows"]}] + ([
-            {"name": "meta", "types": ["movie"], "idPrefixes": ["infiniterra-cows"]},
-        ] if cows else [])),
+        "logo": get_settings().base_url.rstrip("/") + "/assets/logo-animated-256.png",
+        "resources": [{"name": "stream", "types": ["movie", "series", "anime"],
+                       "idPrefixes": ["tt", "kitsu", *(fan["idPrefixes"] if fan else [])]}] + ([
+            {"name": "meta", "types": fan["types"], "idPrefixes": fan["idPrefixes"]},
+        ] if fan else []),
         "types": ["movie", "series", "anime"],
-        "catalogs": ([{
-            "type": "movie",
-            "id": "infiniterra_cows",
-            "name": "24/7 Cows",
-            "extra": [{"name": "search"}, {"name": "skip"}],
-        }] if cows else []),
+        "catalogs": fan["catalogs"] if fan else [],
         "idPrefixes": ["tt", "kitsu"],
         "behaviorHints": {
             "configurable": True,
@@ -36,23 +34,23 @@ def _manifest(configured: bool, cows: bool = False) -> dict:
         },
     }
 
-@lru_cache(maxsize=1)
-def _default_config() -> UserConfig:
-    return UserConfig(enableTorrent=True, disableUncached=False, emitRawStreams=True)
 
 @router.get("/manifest.json")
 async def manifest_bare():
-    return _manifest(configured=True)
+    return await _manifest(configured=False)
+
 
 @router.get("/{secret}/manifest.json")
 async def manifest_configured(secret: str):
     cfg = load_config(secret)
     if cfg is None:
         raise HTTPException(status_code=400, detail="invalid config token")
-    return _manifest(configured=True, cows=bool(getattr(cfg, "enableCows247", False)))
+    return await _manifest(configured=True, cows=cfg.enableCows247)
+
 
 _STREAM_BUCKET: dict[str, list] = {}
 _STREAM_RPM = 60
+
 
 def _throttle(ip: str, rpm: int = _STREAM_RPM):
     import time
@@ -72,10 +70,12 @@ async def stream_default(media_type: str, video_id: str, request: Request):
     _throttle(request.client.host if request.client else "?")
     if media_type not in ("movie", "series", "anime"):
         return {"streams": []}
-    if video_id.startswith("infiniterra-cows"):
-        return {"streams": await _cows_streams(request)}
-    streams = await get_streams(_default_config(), "series" if media_type == "anime" else media_type, video_id)
-    return {"streams": streams}
+    return {"streams": [{
+        "name": "InfiniTerra",
+        "description": "Set up InfiniTerra first.\nOpen this to configure it, then install your own link.",
+        "externalUrl": get_settings().base_url.rstrip("/") + "/configure",
+    }]}
+
 
 @router.get("/{secret}/stream/{media_type}/{video_id}.json")
 async def stream(secret: str, media_type: str, video_id: str, request: Request):
@@ -85,69 +85,35 @@ async def stream(secret: str, media_type: str, video_id: str, request: Request):
     config = load_config(secret)
     if config is None:
         raise HTTPException(status_code=400, detail="invalid config token")
-    if video_id.startswith("infiniterra-cows"):
-        if not getattr(config, "enableCows247", False):
+    if cowsaddon.is_cows(video_id):
+        if not config.enableCows247:
             return {"streams": []}
-        return {"streams": await _cows_streams(request)}
-    streams = await get_streams(
-        config, "series" if media_type == "anime" else media_type, video_id, secret
-    )
+        return {"streams": await cowsaddon.streams(media_type, video_id)}
+    kind = "series" if media_type == "anime" else media_type
+    streams = await get_streams(config, kind, video_id, secret)
+    if kind == "series" and playmode.still_there(secret, video_id, config.areYouStillThere):
+        streams = playmode.without_autoplay(streams)
     return {"streams": streams}
 
-async def _cows_streams(request: Request) -> list:
-    from ..scrapers.cows import cows_stream_object, get_cow_url
-    data = await get_cow_url()
-    if not data:
-        return []
-    base = str(request.base_url).rstrip("/")
-    return [cows_stream_object(f"{base}/cows.m3u8")]
 
-def _cows_enabled(secret: str) -> bool:
+def _cows_config(secret: str) -> None:
     cfg = load_config(secret)
-    return bool(cfg and getattr(cfg, "enableCows247", False))
-
-def _cows_meta(request: Request) -> dict:
-    from ..scrapers.cows import COWS_META
-    base = str(request.base_url).rstrip("/")
-    return dict(COWS_META, poster=f"{base}/cows_poster.jpg")
-
-@router.get("/cows_poster.jpg", include_in_schema=False)
-async def cows_poster():
-    from pathlib import Path
-    from fastapi.responses import FileResponse
-    return FileResponse(
-        Path(__file__).resolve().parent.parent / "webapp" / "static" / "cows_poster.jpg",
-        media_type="image/jpeg",
-        headers={"Cache-Control": "public, max-age=86400"},
-    )
-
-@router.get("/{secret}/catalog/movie/infiniterra_cows.json")
-@router.get("/{secret}/catalog/movie/infiniterra_cows/{extra}.json")
-async def cows_catalog(secret: str, request: Request, extra: str | None = None):
-    if not _cows_enabled(secret):
+    if cfg is None:
         raise HTTPException(status_code=400, detail="invalid config token")
-    if extra and "search=" in extra:
-        q = extra.split("search=", 1)[1].split("&")[0].lower()
-        if "cow" not in q:
-            return {"metas": []}
-    return {"metas": [_cows_meta(request)]}
+    if not cfg.enableCows247:
+        raise HTTPException(status_code=404, detail="Fan Favorite is off")
 
-@router.get("/{secret}/meta/movie/infiniterra-cows.json")
-async def cows_meta(secret: str, request: Request):
-    if not _cows_enabled(secret):
-        raise HTTPException(status_code=400, detail="invalid config token")
-    return {"meta": dict(_cows_meta(request), videos=[])}
 
-@router.get("/cows.m3u8", include_in_schema=False)
-async def cows_flat_playlist():
-    from fastapi.responses import PlainTextResponse
-    from ..scrapers.cows import get_cow_url, flat_master
-    data = await get_cow_url()
-    if not data:
-        raise HTTPException(404, "cows unavailable")
-    text = flat_master(data)
-    if not text:
-        from fastapi.responses import RedirectResponse
-        return RedirectResponse(data["variant"])
-    return PlainTextResponse(text, media_type="application/vnd.apple.mpegurl",
-                             headers={"Cache-Control": "no-cache"})
+@router.get("/{secret}/catalog/{kind}/{cid}.json")
+@router.get("/{secret}/catalog/{kind}/{cid}/{extra}.json")
+async def cows_catalog(secret: str, kind: str, cid: str, extra: str | None = None):
+    _cows_config(secret)
+    return await cowsaddon.catalog(kind, cid, extra)
+
+
+@router.get("/{secret}/meta/{kind}/{vid}.json")
+async def cows_meta(secret: str, kind: str, vid: str):
+    _cows_config(secret)
+    if not cowsaddon.is_cows(vid):
+        return {"meta": None}
+    return await cowsaddon.meta(kind, vid)

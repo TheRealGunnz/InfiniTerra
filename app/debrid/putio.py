@@ -1,12 +1,15 @@
-
 import asyncio
 
 import httpx
 
-from .base import CachedFile, DebridService, pick_file
+from .base import CachedFile, DebridService, jdict, pick_file
 from ..urlvalidate import bounded_get
 
 _BASE = "https://api.put.io/v2"
+
+
+_DONE = ("COMPLETED", "SEEDING")
+
 
 class PutioService(DebridService):
     name = "putio"
@@ -19,7 +22,7 @@ class PutioService(DebridService):
     async def validate_key(self, client) -> bool:
         try:
             r = await bounded_get(client, f"{_BASE}/account/info", headers=self._h())
-            return r.status_code == 200 and bool(r.json().get("info") or r.json().get("username"))
+            return r.status_code == 200 and bool(jdict(r).get("info") or jdict(r).get("username"))
         except (httpx.HTTPError, ValueError):
             return False
 
@@ -36,13 +39,13 @@ class PutioService(DebridService):
         if not tid:
             return None
         for _ in range(20):
-            if transfer.get("status") == "COMPLETED" and transfer.get("file_id"):
+            if transfer.get("status") in _DONE and transfer.get("file_id"):
                 break
             await asyncio.sleep(1.5)
             transfer = await self._get_transfer(client, tid)
             if not transfer or transfer.get("status") in ("ERROR", "STALLED"):
                 return None
-        if not transfer or transfer.get("status") != "COMPLETED":
+        if not transfer or transfer.get("status") not in _DONE:
             return None
         root = transfer.get("file_id")
         files = await self._files(client, root)
@@ -52,7 +55,7 @@ class PutioService(DebridService):
         try:
             r = await bounded_get(client, f"{_BASE}/files/{target.file_id}/url",
                                  headers=self._h())
-            return (r.json() or {}).get("url")
+            return jdict(r).get("url")
         except (httpx.HTTPError, ValueError):
             return None
 
@@ -60,7 +63,7 @@ class PutioService(DebridService):
         try:
             r = await client.post(f"{_BASE}/transfers/add",
                                   data={"url": magnet}, headers=self._h())
-            d = r.json()
+            d = jdict(r)
             return d.get("transfer") or (d.get("result") or {}).get("transfer") or {}
         except (httpx.HTTPError, ValueError):
             return None
@@ -68,8 +71,9 @@ class PutioService(DebridService):
     async def _find_by_hash(self, client, info_hash):
         try:
             r = await bounded_get(client, f"{_BASE}/transfers/list", headers=self._h())
-            for t in r.json().get("transfers") or []:
-                if str(t.get("hash") or "").lower() == info_hash.lower():
+            for t in jdict(r).get("transfers") or []:
+                if info_hash.lower() == str(t.get("hash") or "").lower() \
+                        or info_hash.lower() in str(t.get("source") or "").lower():
                     return t
         except (httpx.HTTPError, ValueError):
             pass
@@ -78,7 +82,7 @@ class PutioService(DebridService):
     async def _get_transfer(self, client, tid):
         try:
             r = await bounded_get(client, f"{_BASE}/transfers/{tid}", headers=self._h())
-            d = r.json()
+            d = jdict(r)
             return d.get("transfer") or d.get("result") or {}
         except (httpx.HTTPError, ValueError):
             return None
@@ -90,7 +94,7 @@ class PutioService(DebridService):
             try:
                 r = await bounded_get(client, f"{_BASE}/files/{folder_id}",
                                      headers=self._h())
-                node = r.json().get("file") or {}
+                node = jdict(r).get("file") or {}
                 if node and (node.get("file_type") or "").upper() not in (
                         "FOLDER", "DIRECTORY"):
                     return [CachedFile(node.get("id"), node.get("name"),
@@ -100,7 +104,7 @@ class PutioService(DebridService):
         try:
             r = await bounded_get(client, f"{_BASE}/files/list",
                                  params={"parent_id": folder_id}, headers=self._h())
-            d = r.json()
+            d = jdict(r)
         except (httpx.HTTPError, ValueError):
             return []
         out = []

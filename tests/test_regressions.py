@@ -9,6 +9,7 @@ from app.crypto import cache_key, sig, sig_ok
 from app.scrapers.base import Torrent
 from app.urlvalidate import bounded_get
 
+
 @pytest.mark.asyncio
 async def test_bounded_get_gzip():
     payload = b'{"ok": true}'
@@ -25,6 +26,7 @@ async def test_bounded_get_gzip():
         r = await bounded_get(client, "http://example.com/x")
     assert r.json() == {"ok": True}
 
+
 @pytest.mark.asyncio
 async def test_bounded_get_deflate():
     payload = b'{"d": 1}'
@@ -39,6 +41,7 @@ async def test_bounded_get_deflate():
         r = await bounded_get(client, "http://example.com/x")
     assert r.json() == {"d": 1}
 
+
 @pytest.mark.asyncio
 async def test_bounded_get_cap():
     async def handler(request):
@@ -50,6 +53,7 @@ async def test_bounded_get_cap():
             await bounded_get(client, "http://example.com/x",
                               max_bytes=1_000_000)
 
+
 def test_nzb_sig_roundtrip():
     secret = cache_key("tok")[:16]
     url, pidx, s, e, f = "https://idx/dl?x=1", 0, 1, 2, None
@@ -57,15 +61,18 @@ def test_nzb_sig_roundtrip():
     assert sig_ok(emit, secret, "nzb", url, pidx, s, e, f)
     assert not sig_ok(emit, cache_key("other")[:16], "nzb", url, pidx, s, e, f)
 
+
 def test_usenet_pseudo_hash_survives():
     h = hashlib.sha1(b"https://members.easynews.com/dl/x").hexdigest()
     t = Torrent(info_hash=h, title="t", size=1, seeders=None, tracker="EN")
     assert t.info_hash == h
 
+
 def test_md5_hash_rejected():
     h = hashlib.md5(b"x").hexdigest()
     t = Torrent(info_hash=h, title="t", size=1, seeders=None, tracker="NZB")
     assert t.info_hash == ""
+
 
 @pytest.mark.asyncio
 async def test_auth_unconfigured_dev_mode():
@@ -102,6 +109,7 @@ async def test_auth_unconfigured_dev_mode():
     finally:
         s.admin_token, s.access_team_url, s.base_url = old_tok, old_team, old_base
 
+
 def test_easy_token_roundtrip():
     import base64, json
     from app.crypto import encrypt_config, decrypt_config
@@ -116,6 +124,7 @@ def test_easy_token_roundtrip():
     url = meta.get("u") or decrypt_config(meta.get("eu") or "")
     assert url == link
     assert sig_ok(meta["sig"], ck, "easy", url)
+
 
 def test_nzb_token_roundtrip():
     secret = "tok"

@@ -1,10 +1,10 @@
-
 import httpx
 
 from .base import Scraper, Torrent
 from ..urlvalidate import bounded_get
 
 _PAGE = 100
+
 
 class TsukiHimeScraper(Scraper):
     name = "tsukihime"
@@ -62,6 +62,7 @@ class TsukiHimeScraper(Scraper):
                 size=r.get("totalsize"),
                 seeders=None,
                 tracker="tsukihime",
+                posted=r.get("source_date"),
                 magnet=f"magnet:?xt=urn:btih:{h}",
             ))
         return out

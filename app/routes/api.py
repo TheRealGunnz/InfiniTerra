@@ -1,33 +1,83 @@
+import time
+from typing import Literal
+
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from ..auth import require_admin
-from ..config_model import load_config
-from ..config_model import UserConfig
-from ..crypto import encrypt_config
+from ..auth import require_member
+from ..config_model import UserConfig, load_config
 from ..debrid import build_service
 from ..settings import get_settings
 
-router = APIRouter(prefix="/api", dependencies=[Depends(require_admin)])
+router = APIRouter(prefix="/api", dependencies=[Depends(require_member)])
 pub = APIRouter(prefix="/api")
+
+
+_TEST_BUCKET: dict = {}
+_KEY_BUCKET: dict = {}
+
+
+def _not_too_often(bucket: dict, request: Request, most: int) -> None:
+    now, ip = time.monotonic(), _client(request)
+    recent = [t for t in bucket.get(ip, []) if now - t < 60]
+    if len(recent) >= most:
+        raise HTTPException(429, "Too many tests. Try again in a minute.")
+    if len(bucket) > 5000:
+        bucket.clear()
+    bucket[ip] = [*recent, now]
+
 
 class KeyCheck(BaseModel):
     service: str
-    apiKey: str
+    apiKey: str = ""
     storeName: str | None = None
     url: str | None = None
     username: str | None = None
     password: str | None = None
+    publicUrl: str | None = None
+    usenet: bool = False
 
-@router.post("/validate-key")
-async def validate_key(body: KeyCheck):
+
+async def _member_or_owner(request: Request, x_config_id: str | None = Header(None)):
+    if not (x_config_id and _stored(x_config_id)):
+        await require_member(request)
+
+
+@pub.post("/validate-key", dependencies=[Depends(_member_or_owner)])
+async def validate_key(body: KeyCheck, request: Request,
+                       x_config_id: str | None = Header(None)):
+    _not_too_often(_KEY_BUCKET, request, 20)
+    from .. import cfgstore
+    if x_config_id and cfgstore._MASK in (body.apiKey, body.username, body.password):
+        old = _stored(x_config_id)
+        usenet = body.usenet or body.service == "easynews"
+        rows = old.get("usenetServices" if usenet else "debridServices") or []
+        real = next((r for r in rows if r.get("service") == body.service and (
+            usenet or (r.get("storeName") or None) == (body.storeName or None))), {})
+        for f in ("apiKey", "username", "password"):
+            if getattr(body, f) == cfgstore._MASK:
+                setattr(body, f, real.get(f) or "")
     if body.service == "easynews":
         from ..usenet import EasynewsSource
         src = EasynewsSource(body.username or "", body.password or "")
         timeout = httpx.Timeout(get_settings().http_timeout)
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
             return {"valid": await src.validate_creds(client)}
+    if body.usenet:
+        from ..config_model import UsenetServiceEntry
+        from ..nzb_services import build_nzb_service
+        try:
+            nzb = build_nzb_service(UsenetServiceEntry(
+                **body.model_dump(exclude={"storeName", "usenet"},
+                                  exclude_none=True)))
+        except ValueError as e:
+            return {"valid": False, "reason": str(e)}
+        if nzb is None:
+            return {"valid": False, "reason": "unknown usenet service"}
+        async with httpx.AsyncClient(timeout=15) as client:
+            ok, reason = await nzb.validate(client)
+        return {"valid": ok, "reason": reason}
     try:
         svc = build_service(body.service, body.apiKey, body)
     except Exception:
@@ -35,12 +85,14 @@ async def validate_key(body: KeyCheck):
     if svc is None:
         return {"valid": False, "reason": "unknown or bad service"}
     async with httpx.AsyncClient(timeout=10) as client:
-        ok = await svc.validate_key(client)
+        try:
+            ok = await svc.validate_key(client)
+        except ValueError as e:
+            return {"valid": False, "reason": str(e)}
     return {"valid": ok}
 
-_UPTIME_CACHE: dict = {"at": 0.0, "data": None}
 
-@router.get("/server-info")
+@pub.get("/server-info")
 async def server_info():
     s = get_settings()
     return {
@@ -50,208 +102,188 @@ async def server_info():
         "dmm": bool(s.dmm_enabled),
     }
 
-@router.get("/uptime")
-async def uptime_status():
-    import time
 
-    if _UPTIME_CACHE["data"] and time.time() - _UPTIME_CACHE["at"] < 600:
-        return _UPTIME_CACHE["data"]
-    url = get_settings().uptime_api_url
-    try:
-        async with httpx.AsyncClient(
-            timeout=12, follow_redirects=False,
-            headers={"User-Agent": "Mozilla/5.0"},
-        ) as client:
-            r = await client.get(url)
-            r.raise_for_status()
-            raw = r.json()
-    except Exception:
-        if _UPTIME_CACHE["data"]:
-            return _UPTIME_CACHE["data"]
-        return {"error": "upstream check failed", "services": {},
-                "overall": None}
+class SourceList(BaseModel):
+    sources: list[str] = Field(max_length=100)
 
-    services = {}
-    for s in raw.get("services") or []:
-        last = s.get("last") or {}
-        services[s.get("name", "")] = {
-            "state": last.get("state") or "UNKNOWN",
-            "up": bool(last.get("up")),
-            "latency": last.get("latency"),
-            "url": s.get("url"),
-            "group": s.get("group"),
-        }
-    out = {
-        "overall": raw.get("overall"),
-        "summary": raw.get("summary"),
-        "generatedAt": raw.get("generatedAt"),
-        "services": services,
-    }
-    _UPTIME_CACHE["at"] = time.time()
-    _UPTIME_CACHE["data"] = out
-    return out
 
-@router.post("/indexer-test")
-async def indexer_test(config: UserConfig, solve: bool = False):
+@pub.get("/sources")
+async def sources():
+    from ..source_status import statuses
+    return {"sources": statuses()}
+
+
+@pub.post("/sources/check")
+async def check_sources(body: SourceList):
+    from ..source_status import start
+    return {"started": len(start(body.sources))}
+
+
+@pub.post("/indexer-test")
+async def indexer_test(config: UserConfig, request: Request,
+                       x_config_id: str | None = Header(None)):
+    from .. import cfgstore
+    from ..source_check import check
+    _not_too_often(_TEST_BUCKET, request, 10)
+    if x_config_id:
+        config = UserConfig.model_validate(
+            cfgstore.unmask(config.model_dump(), _stored(x_config_id)))
+    return await check(config)
+
+
+@pub.get("/filters/options")
+async def filter_options():
+    from ..filtering import constants as C
+    from ..filtering.config import CATEGORIES, FilterConfig, fresh
+    from ..filtering.tv import public as tv_public
+    return {"categories": {k: v for k, v in CATEGORIES.items() if v},
+            "settings": [k for k in FilterConfig.model_fields if k != "tmdbApiKey"],
+            "sortKeys": C.SORT_KEYS, "smartAttributes": C.SMART_ATTRIBUTES,
+            "mergeFields": C.MERGE_FIELDS, "passthroughStages": C.PASSTHROUGH_STAGES,
+            "max": {"seeders": C.MAX_SEEDERS, "age": C.MAX_AGE, "size": C.MAX_SIZE,
+                    "bitrate": C.MAX_BITRATE},
+            "blank": FilterConfig().dump(), "fresh": fresh().dump(), "tvPresets": tv_public()}
+
+
+@pub.get("/filters/builds/{bid}")
+async def filter_build(bid: str):
+    from ..filtering.builds import gunnz
+    from ..source_status import statuses
+    if bid != "gunnz":
+        raise HTTPException(404, "no such build")
+    return gunnz(statuses())
+
+
+class FilterCheck(BaseModel):
+    patterns: list[str] = Field(default_factory=list, max_length=500)
+    expressions: list[str] = Field(default_factory=list, max_length=500)
+    urls: list[str] = Field(default_factory=list, max_length=20)
+    settings: dict | None = None
+    items: bool = False
+
+
+_FILTER_BUCKET: dict = {}
+_EXAMPLE_BUCKET: dict = {}
+
+
+class SortExample(BaseModel):
+    settings: dict
+    kind: Literal["movie", "series", "anime"] = "movie"
+    services: list[str] = Field(default_factory=list, max_length=20)
+    usenet: list[str] = Field(default_factory=list, max_length=20)
+    sources: list[str] = Field(default_factory=list, max_length=80)
+
+
+@pub.post("/filters/sort-example")
+async def sort_example(body: SortExample, request: Request):
     import asyncio
-    import time
 
-    from ..pipeline import _build_scrapers
+    from pydantic import ValidationError
 
-    scrapers = _build_scrapers(config)
-    s = get_settings()
-    if "kimcartoon" in config.providers:
-        from ..scrapers.kimcartoon import KimCartoonScraper
-        kc = KimCartoonScraper(s.kimcartoon_url); kc.provider = "kimcartoon"
-        scrapers.append(kc)
-    if "wcotv" in config.providers:
-        from ..scrapers.wcotv import WCOTvScraper
-        w = WCOTvScraper(s.wcotv_url); w.provider = "wcotv"
-        scrapers.append(w)
-    if "hdhub" in config.providers:
-        from ..scrapers.addon import DirectAddonScraper, hdhub_url
-        hd = DirectAddonScraper("hdhub", hdhub_url(s.hdhub_url), reads_kitsu=False)
-        hd.provider = "hdhub"
-        scrapers.append(hd)
-    if not scrapers:
-        return {"results": {}}
+    from ..filtering import example
+    _not_too_often(_EXAMPLE_BUCKET, request, 240)
+    try:
+        return await asyncio.to_thread(example.run, body.settings, body.kind, body.services,
+                                       body.usenet, body.sources)
+    except ValidationError as e:
+        first = e.errors()[0]
+        raise HTTPException(422, f"{'.'.join(map(str, first['loc']))}: {first['msg']}") from None
 
-    _ANIME = {"nyaa", "animetosho", "tokyotosho", "subsplease", "nekobt", "seadex", "tsukihime", "kimcartoon", "wcotv"}
-    _TV = {"eztv"}
-    _ITEM = {
-        "anime": ("one piece", "series", None),
-        "seadex": ("one piece", "anime", "anilist:21"),
-        "tv": ("breaking bad", "series", "tt0903747"),
-        "movie": ("the shawshank redemption", "movie", "tt0111161"),
-    }
 
-    def _item_for(name):
-        if name == "seadex":
-            return _ITEM["seadex"]
-        if name in _ANIME:
-            return _ITEM["anime"]
-        if name in _TV:
-            return _ITEM["tv"]
-        return _ITEM["movie"]
+@pub.post("/filters/check")
+async def check_filters(body: FilterCheck, request: Request):
+    import asyncio
 
-    timeout = httpx.Timeout(20.0, connect=10.0)
-    async with httpx.AsyncClient(
-        timeout=timeout, follow_redirects=False,
-        headers={"User-Agent":
-                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                 "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"},
-    ) as client:
-        if not solve:
-            client._nosolve = True
-        async def probe(sc):
-            key = getattr(sc, "provider", None) or sc.name
-            t0 = time.monotonic()
-            query, mtype, mid = _item_for(sc.name)
-            try:
-                if key in ("kimcartoon", "wcotv"):
-                    from ..urlvalidate import bounded_get
-                    r = await asyncio.wait_for(
-                        bounded_get(client, sc.base_url,
-                                    headers={"User-Agent":
-                        "Mozilla/5.0 (X11; Linux x86_64) Firefox/140"}),
-                        timeout=60 if solve else 18)
-                    r.raise_for_status()
-                    return key, {
-                        "results": 1, "site": True,
-                        "ms": int((time.monotonic() - t0) * 1000),
-                        "error": None, "hashes": [],
-                    }
-                if key == "cometnet":
-                    from ..cometnet import get_node
-                    node = get_node()
-                    if node is None or not node.connections:
-                        return key, {
-                            "results": 0,
-                            "ms": int((time.monotonic() - t0) * 1000),
-                            "error": "no peers connected", "hashes": [],
-                        }
-                    matches = node.store.for_imdb("tt0111161", 100) or []
-                    n_store = len(node.store)
-                    return key, {
-                        "results": len(matches) if matches else 1,
-                        "peers": len(node.connections),
-                        "store": n_store,
-                        "ms": int((time.monotonic() - t0) * 1000),
-                        "error": None,
-                        "hashes": [t.info_hash for t in matches if t.info_hash][:8],
-                    }
-                items = await asyncio.wait_for(
-                    sc.search(client, query, mtype, mid, None, None),
-                    timeout=60 if solve else 18)
-                return key, {
-                    "results": len(items),
-                    "ms": int((time.monotonic() - t0) * 1000),
-                    "error": None,
-                    "hashes": [t.info_hash for t in items if t.info_hash][:8],
-                }
-            except Exception as e:
-                return key, {
-                    "results": 0,
-                    "ms": int((time.monotonic() - t0) * 1000),
-                    "error": type(e).__name__,
-                    "hashes": [],
-                }
+    from pydantic import ValidationError
 
-        raw = dict(await asyncio.gather(*(probe(s) for s in scrapers)))
+    from ..filtering import patterns, sel, sync
+    from ..filtering.config import FilterConfig
+    _not_too_often(_FILTER_BUCKET, request, 30)
 
-        cached_hashes: set = set()
-        for entry in config.debridServices:
-            try:
-                svc = build_service(entry.service, entry.apiKey, entry)
-            except Exception:
-                continue
-            if svc is None:
-                continue
-            try:
-                all_hashes = [h for v in raw.values() for h in v["hashes"]]
-                if not all_hashes:
-                    break
-                res = await asyncio.wait_for(
-                    svc.check_cached(client, all_hashes[:40]), timeout=15)
-                cached_hashes |= {h for h, files in (res or {}).items() if files}
-            except Exception:
-                continue
+    def pattern(text):
+        try:
+            patterns.compile_pattern(text)
+        except patterns.PatternError as e:
+            return str(e)
+        return None
 
-        out = {}
-        for name, v in raw.items():
-            out[name] = {
-                "ok": v["results"] > 0,
-                "results": v["results"],
-                "ms": v["ms"],
-                "error": v["error"],
-                "streamable": any(h in cached_hashes for h in v["hashes"]),
-                "peers": v.get("peers"),
-                "store": v.get("store"),
-            }
-        return {"results": out}
+    def both():
+        return [pattern(p) for p in body.patterns], [sel.check(e) for e in body.expressions]
+    settings = None
+    if body.settings is not None:
+        try:
+            settings = FilterConfig.model_validate(body.settings).dump()
+        except ValidationError as e:
+            first = e.errors()[0]
+            raise HTTPException(422, f"{'.'.join(map(str, first['loc']))}: {first['msg']}") from None
+    bad_patterns, bad_expressions = await asyncio.to_thread(both)
+    async with httpx.AsyncClient(timeout=6, follow_redirects=False, headers={
+            "User-Agent": get_settings().http_user_agent}) as client:
+        lists = await asyncio.gather(*(sync.fetch(client, u) for u in body.urls))
+    return {"patterns": bad_patterns, "expressions": bad_expressions, "settings": settings,
+            "urls": [{"count": len(items), "error": error,
+                      **({"items": items} if body.items else {})} for items, error in lists]}
+
 
 class FormatPreview(BaseModel):
-    name: str | None = None
-    title: str | None = None
+    name: str | None = Field(None, max_length=15000)
+    title: str | None = Field(None, max_length=15000)
+    settings: dict | None = None
+    kind: Literal["movie", "series", "anime"] = "movie"
+    services: list[str] = Field(default_factory=list, max_length=20)
+    usenet: list[str] = Field(default_factory=list, max_length=20)
 
-@router.post("/format-preview")
-async def format_preview(body: FormatPreview):
-    from ..formatting import render
-    ctx = {"stream": {
-        "type": "debrid", "title": "Movie.2024.1080p.BluRay.REMUX.HDR.DV.Atmos.x265-GRP",
-        "filename": "Movie.2024.1080p.BluRay.REMUX.HDR.DV.Atmos.x265-GRP",
-        "resolution": "1080p", "quality": "remux", "encode": "hevc", "year": 2024,
-        "releaseGroup": "GRP", "visualTags": ["hdr", "dv"],
-        "audioTags": ["atmos", "dd+"], "audioChannels": ["7.1"],
-        "language": ["en"], "seeders": 128, "size": 22_300_000_000,
-        "indexer": "knaben", "seasonEpisode": ["S01E05"],
-        "languages": ["en"]},
-        "service": {"shortName": "TB", "name": "torbox", "id": "torbox",
-                    "cached": True},
-        "addon": {"name": "InfiniTerra", "id": "infiniterra"},
-        "metadata": {"queryType": "movie"},
-        "user": {"languages": ["en"], "subtitles": []}}
-    return {"name": render(body.name, ctx), "title": render(body.title, ctx)}
+
+_FORMAT_BUCKET: dict = {}
+
+
+_COWS_BUCKET: dict = {}
+
+
+@pub.get("/cows-status")
+async def cows_status(request: Request):
+    _not_too_often(_COWS_BUCKET, request, 60)
+    from ..cows import status
+    return await status()
+
+
+@pub.get("/format/presets")
+async def format_presets():
+    from ..formatting import DATA, FIELD_REGISTRY
+    return {"presets": DATA["presets"], "snippets": DATA["snippets"],
+            "fields": {k: v for k, v in FIELD_REGISTRY.items() if k != "debug"}}
+
+
+@pub.post("/format-preview")
+async def format_preview(body: FormatPreview, request: Request):
+    import asyncio
+
+    _not_too_often(_FORMAT_BUCKET, request, 240)
+
+    def run():
+        from pydantic import ValidationError
+
+        from ..filtering import example
+        from ..formatting import build_value, render
+        try:
+            samples, req, cfg = example.format_samples(body.settings, body.kind,
+                                                       body.services, body.usenet)
+        except ValidationError:
+            samples, req, cfg = example.format_samples(None, body.kind, body.services,
+                                                       body.usenet)
+        streams = [s for _, s in samples]
+        top_r = max((s.regex_score for s in streams if s.regex_score is not None), default=None)
+        top_e = max((s.expr_score for s in streams if s.expr_score is not None), default=None)
+        out = []
+        for label, s in samples:
+            pv = build_value(s, req=req, cfg=cfg, max_regex=top_r, max_se=top_e,
+                             overrides={"addon": {"name": "InfiniTerra"}})
+            out.append({"label": label, "name": render(body.name, pv),
+                        "title": render(body.title, pv)})
+        return out
+    samples = await asyncio.to_thread(run)
+    return {"name": samples[0]["name"], "title": samples[0]["title"], "samples": samples}
+
 
 def _links(cid: str) -> dict:
     base = get_settings().base_url.rstrip("/")
@@ -262,10 +294,17 @@ def _links(cid: str) -> dict:
         "configure_url": f"{base}/{cid}/configure",
     }
 
+
 def _client(request: Request) -> str:
     return request.client.host if request.client else "?"
 
-@pub.post("/config")
+
+@router.get("/key-check")
+async def key_check():
+    return {"ok": True}
+
+
+@router.post("/config")
 async def create_config(config: UserConfig, request: Request):
     from .. import cfgstore
     from .stremio import _throttle
@@ -278,28 +317,47 @@ async def create_config(config: UserConfig, request: Request):
         raise HTTPException(507, "config store full")
     return {**_links(cid), "edit_token": token}
 
-def _owned(cid: str, token: str | None, *, legacy_ok: bool) -> dict:
+
+def _owned(cid: str, token: str | None, *, install_ok: bool) -> dict:
     from .. import cfgstore
     cfg = cfgstore.load(cid)
     if cfg is None:
         raise HTTPException(404, "unknown config id")
-    if cfgstore.edit_ok(cfg, token):
-        return cfg
-    if legacy_ok and not cfgstore.edit_hash(cfg):
+    if install_ok or cfgstore.edit_ok(cfg, token):
         return cfg
     raise HTTPException(403, "edit link required")
+
+
+def _stored(cid: str | None) -> dict:
+    from .. import cfgstore
+    return (cfgstore.load(cid) or {}) if cid else {}
+
+
+def _with_filters(cfg: dict) -> dict:
+    if not cfg.get("filtering"):
+        try:
+            cfg["filtering"] = UserConfig.model_validate(cfg).filter_config().dump()
+        except ValueError:
+            pass
+    return cfg
+
 
 @pub.get("/config/{cid}")
 async def get_config(cid: str, x_edit_token: str | None = Header(None)):
     from .. import cfgstore
-    return cfgstore.masked(_owned(cid, x_edit_token, legacy_ok=True))
+    cfg = _owned(cid, x_edit_token, install_ok=True)
+    out = _with_filters(cfgstore.masked(cfg))
+    out["_canReveal"] = cfgstore.edit_ok(cfg, x_edit_token)
+    return out
+
 
 @pub.get("/config/{cid}/reveal")
 async def reveal_config(cid: str, x_edit_token: str | None = Header(None)):
     from .. import cfgstore
-    cfg = dict(_owned(cid, x_edit_token, legacy_ok=False))
+    cfg = dict(_owned(cid, x_edit_token, install_ok=False))
     cfg.pop(cfgstore._EDIT, None)
-    return cfg
+    return _with_filters(cfg)
+
 
 @pub.post("/config/{cid}")
 async def update_config(cid: str, config: UserConfig, request: Request,
@@ -307,7 +365,7 @@ async def update_config(cid: str, config: UserConfig, request: Request,
     from .. import cfgstore
     from .stremio import _throttle
     _throttle(f"cfg-edit:{_client(request)}", rpm=30)
-    old = _owned(cid, x_edit_token, legacy_ok=True)
+    old = _owned(cid, x_edit_token, install_ok=True)
     merged = cfgstore.unmask(config.model_dump(), old)
     out = _links(cid)
     if cfgstore.edit_hash(old):

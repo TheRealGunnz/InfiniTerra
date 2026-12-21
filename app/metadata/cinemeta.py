@@ -1,4 +1,4 @@
-
+import re
 from dataclasses import dataclass, field
 
 import httpx
@@ -6,6 +6,7 @@ import httpx
 from ..cache import meta_cache
 from ..settings import get_settings
 from ..urlvalidate import bounded_get
+
 
 @dataclass
 class MetaInfo:
@@ -15,6 +16,31 @@ class MetaInfo:
     type: str
     aliases: list[str] = field(default_factory=list)
     episodes: list[tuple[int, int]] = field(default_factory=list)
+    year_end: int | None = None
+    runtime: int | None = None
+    genres: list[str] = field(default_factory=list)
+    country: str | None = None
+    released: str | None = None
+    dvd_release: str | None = None
+    tmdb_id: int | None = None
+    tvdb_id: int | None = None
+    episode_info: dict[tuple[int, int], tuple[str | None, str | None]] = field(
+        default_factory=dict)
+
+
+def _int(v) -> int | None:
+    m = re.search(r"\d+", str(v or ""))
+    return int(m[0]) if m else None
+
+
+def minutes(v) -> int | None:
+    m = re.fullmatch(r"\s*(?:(\d+)\s*h\w*)?\s*(?:(\d+)\s*m?\w*)?\s*", str(v or ""))
+    return (int(m[1] or 0) * 60 + int(m[2] or 0)) or None if m else None
+
+
+def _day(v) -> str | None:
+    return str(v)[:10] if re.match(r"\d{4}-\d\d-\d\d", str(v or "")) else None
+
 
 async def get_meta(client: httpx.AsyncClient, media_type: str, imdb_id: str) -> MetaInfo | None:
     ck = f"{media_type}:{imdb_id}"
@@ -43,6 +69,15 @@ async def get_meta(client: httpx.AsyncClient, media_type: str, imdb_id: str) -> 
         if v.get("season") is not None and v.get("episode") is not None
     ]
     info = MetaInfo(imdb_id=imdb_id, name=name, year=year, type=media_type,
-                    episodes=[(s, e) for s, e in eps])
+                    episodes=[(s, e) for s, e in eps],
+                    year_end=_int(str(year_raw)[5:]), runtime=minutes(meta.get("runtime")),
+                    genres=[str(g) for g in meta.get("genres") or meta.get("genre") or []],
+                    country=meta.get("country"), released=_day(meta.get("released")),
+                    dvd_release=_day(meta.get("dvdRelease")), tmdb_id=_int(meta.get("moviedb_id")),
+                    tvdb_id=_int(meta.get("tvdb_id")))
+    for v in meta.get("videos") or []:
+        if v.get("season") is not None and v.get("episode") is not None:
+            info.episode_info[(v["season"], v["episode"])] = (
+                v.get("name") or v.get("title"), str(v.get("released") or v.get("firstAired") or "") or None)
     meta_cache[ck] = info
     return info

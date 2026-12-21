@@ -1,4 +1,3 @@
-
 import re
 
 import httpx
@@ -9,10 +8,18 @@ from .cinemeta import MetaInfo
 _API = "https://graphql.anilist.co"
 _QUERY = """query($id:Int){Media(id:$id,type:ANIME){
   title{romaji english native}
-  synonyms seasonYear episodes format
+  synonyms seasonYear episodes format duration genres countryOfOrigin
+  startDate{year month day}
 }}"""
 
 _LATIN = re.compile(r"^[\x20-\x7e]+$")
+
+
+def _date(d) -> str | None:
+    if not d or not all(d.get(k) for k in ("year", "month", "day")):
+        return None
+    return f"{d['year']:04}-{d['month']:02}-{d['day']:02}"
+
 
 async def get_anilist_meta(client: httpx.AsyncClient,
                            anilist_id: int) -> MetaInfo | None:
@@ -47,6 +54,9 @@ async def get_anilist_meta(client: httpx.AsyncClient,
     count = m.get("episodes") or 0
     info = MetaInfo(imdb_id=f"anilist:{anilist_id}", name=aliases[0],
                     year=year, type=mtype, aliases=aliases,
-                    episodes=[(1, i) for i in range(1, min(int(count or 0), 5000) + 1)])
+                    episodes=[(1, i) for i in range(1, min(int(count or 0), 5000) + 1)],
+                    runtime=m.get("duration") or None, released=_date(m.get("startDate")),
+                    genres=["Animation", *(m.get("genres") or [])],
+                    country=m.get("countryOfOrigin"))
     meta_cache[ck] = info
     return info

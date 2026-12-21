@@ -1,6 +1,6 @@
-
 from .. import dmm
 from .base import Scraper, Torrent
+
 
 class DmmScraper(Scraper):
     name = "dmm"

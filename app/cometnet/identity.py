@@ -1,4 +1,3 @@
-
 import hashlib
 from pathlib import Path
 
@@ -12,6 +11,7 @@ from cryptography.hazmat.primitives.asymmetric.ec import (
 
 KEYS_DIR = Path("data/cometnet")
 PRIVATE_KEY_FILE = "node_private_key.pem"
+
 
 class NodeIdentity:
     def __init__(self, keys_dir: Path | None = None, password: str | None = None):
@@ -79,11 +79,14 @@ class NodeIdentity:
     def sign_hex(self, data: bytes) -> str:
         return self.sign(data).hex()
 
+
 def node_id_from_public_key(public_key_hex: str) -> str:
     return hashlib.sha256(bytes.fromhex(public_key_hex)).hexdigest()
 
+
 def public_key_obj(public_key_hex: str) -> EllipticCurvePublicKey:
     return serialization.load_der_public_key(bytes.fromhex(public_key_hex))
+
 
 def verify_hex(data: bytes, signature_hex: str, public_key_hex: str) -> bool:
     try:

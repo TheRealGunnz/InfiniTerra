@@ -1,9 +1,12 @@
 from functools import lru_cache
+from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_serializer, field_validator
 
 from . import cfgstore
 from .crypto import decrypt_config
+from .filtering.config import FilterConfig, migrate
+
 
 class DebridServiceEntry(BaseModel):
     service: str
@@ -11,18 +14,61 @@ class DebridServiceEntry(BaseModel):
     storeName: str | None = None
     url: str | None = None
 
+
 class UsenetServiceEntry(BaseModel):
     service: str = "easynews"
     username: str = ""
     password: str = ""
+    apiKey: str = ""
+    url: str | None = None
+    publicUrl: str | None = None
+
 
 class IndexerManager(BaseModel):
     type: str = "jackett"
     url: str = ""
     apiKey: str = ""
 
-class UserConfig(BaseModel):
 
+AUTO_PLAY_ATTRIBUTES = ("service", "cached", "addon", "proxied", "resolution", "quality",
+                        "encode", "audioTags", "visualTags", "languages", "releaseGroup",
+                        "type", "infoHash", "size")
+DEFAULT_PRECACHE_SELECTOR = "count(cached(streams)) == 0 ? uncached(streams) : []"
+DEFAULT_PRELOAD_SELECTOR = "slice(streams, 0, 2)"
+
+
+class AutoPlay(BaseModel):
+    enabled: bool = True
+    method: Literal["matchingFile", "matchingIndex", "firstFile"] = "matchingFile"
+    attributes: list[str] = Field(default_factory=lambda: ["resolution", "quality", "releaseGroup"])
+
+    @field_validator("attributes")
+    @classmethod
+    def _known(cls, v):
+        return [a for a in dict.fromkeys(v) if a in AUTO_PLAY_ATTRIBUTES]
+
+
+class StillThere(BaseModel):
+    enabled: bool = False
+    episodesBeforeCheck: int = Field(3, ge=1, le=50)
+    cooldownMinutes: int = Field(60, ge=1, le=1440)
+
+
+class Statistics(BaseModel):
+    enabled: bool = False
+    position: Literal["top", "bottom"] = "bottom"
+    statsToShow: list[Literal["addon", "filter", "timing"]] = Field(
+        default_factory=lambda: ["addon", "filter", "timing"])
+    showFilterStatsOnNoStreams: bool = True
+
+
+class Preload(BaseModel):
+    enabled: bool = False
+    selector: str | None = Field(None, max_length=2000)
+    singleStream: bool = True
+
+
+class UserConfig(BaseModel):
     debridServices: list[DebridServiceEntry] = Field(default_factory=list)
     enableTorrent: bool = False
     emitRawStreams: bool = False
@@ -64,8 +110,25 @@ class UserConfig(BaseModel):
     sortKeys: list[str] = Field(
         default_factory=lambda: ["cached", "service", "quality", "group",
                                  "seeders", "preferred", "size"])
-    formatName: str | None = None
-    formatTitle: str | None = None
+    filtering: FilterConfig | None = None
+    formatName: str | None = Field(None, max_length=15000)
+    formatTitle: str | None = Field(None, max_length=15000)
+    autoPlay: AutoPlay = Field(default_factory=AutoPlay)
+    areYouStillThere: StillThere = Field(default_factory=StillThere)
+    externalDownloads: bool = False
+    hideErrors: bool = False
+    statistics: Statistics = Field(default_factory=Statistics)
+    precacheSelector: str | None = Field(None, max_length=2000)
+    precacheSingleStream: bool = True
+    preloadStreams: Preload = Field(default_factory=Preload)
+
+    @field_serializer("filtering")
+    def _dump_filtering(self, v: FilterConfig | None):
+        return v and v.dump()
+
+    def filter_config(self) -> FilterConfig:
+        return self.filtering or migrate(self)
+
 
 @lru_cache(maxsize=4096)
 def load_config(secret: str) -> "UserConfig | None":

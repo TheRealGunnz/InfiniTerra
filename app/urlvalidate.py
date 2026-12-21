@@ -1,4 +1,3 @@
-
 import asyncio
 import ipaddress
 import socket
@@ -7,7 +6,9 @@ from urllib.parse import urlparse
 
 from .settings import get_settings
 
+
 _CGNAT = ipaddress.ip_network("100.64.0.0/10")
+
 
 def _check_ip(ip: str) -> bool:
     try:
@@ -21,8 +22,10 @@ def _check_ip(ip: str) -> bool:
         or addr.is_multicast or addr.is_reserved or addr.is_unspecified
     )
 
+
 _DNS_CACHE: dict[str, tuple[bool, float]] = {}
 _DNS_TTL = 60.0
+
 
 async def url_allowed(url: str, allow_private: bool | None = None,
                       allow_creds: bool = False) -> bool:
@@ -53,6 +56,7 @@ async def url_allowed(url: str, allow_private: bool | None = None,
     _DNS_CACHE[ck] = (ok, time.time() + _DNS_TTL)
     return ok
 
+
 async def bounded_get(client, url: str, max_bytes: int = 25_000_000,
                       max_hops: int = 3, allow_private: bool | None = None,
                       **kw):
@@ -82,6 +86,7 @@ async def bounded_get(client, url: str, max_bytes: int = 25_000_000,
                                   content=b"".join(parts), request=r.request)
     raise ValueError("too many redirects")
 
+
 async def revalidated_get(client, url: str, max_hops: int = 3,
                           allow_private: bool | None = None,
                           allow_creds: bool = False,
@@ -98,6 +103,7 @@ async def revalidated_get(client, url: str, max_hops: int = 3,
             continue
         return r
     raise ValueError("too many redirects")
+
 
 async def revalidated_stream(client, url: str, max_hops: int = 3,
                              allow_private: bool | None = None,
@@ -117,6 +123,7 @@ async def revalidated_stream(client, url: str, max_hops: int = 3,
         return r, ctx
     raise ValueError("too many redirects")
 
+
 async def host_allowed(host: str | None, allow_private: bool | None = None) -> bool:
     if not host:
         return False
@@ -133,6 +140,7 @@ async def host_allowed(host: str | None, allow_private: bool | None = None) -> b
         except (socket.gaierror, socket.error):
             return False
     return bool(ips) and all(_check_ip(s) for s in ips)
+
 
 def safe_xml(text):
     import xml.etree.ElementTree as ET

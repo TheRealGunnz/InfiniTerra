@@ -1,4 +1,3 @@
-
 import asyncio
 import re
 
@@ -16,6 +15,7 @@ _ROW = re.compile(
     re.S,
 )
 _MAX_DETAIL = 8
+
 
 class X1337xScraper(Scraper):
     name = "1337x"
@@ -65,6 +65,7 @@ class X1337xScraper(Scraper):
             *(one(*r) for r in rows[:_MAX_DETAIL]), return_exceptions=True
         )
         return [t for t in res if isinstance(t, Torrent)]
+
 
 def _parse_rows(html: str):
     out = []

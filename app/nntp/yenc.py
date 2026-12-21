@@ -1,5 +1,5 @@
-
 from __future__ import annotations
+
 
 def decode(body: bytes) -> bytes | None:
     out = bytearray()
@@ -33,6 +33,7 @@ def decode(body: bytes) -> bytes | None:
         if i <= (j if j >= 0 else n):
             i = n
     return bytes(out) if started or out else None
+
 
 def meta(body: bytes) -> dict:
     info = {}

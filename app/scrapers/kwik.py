@@ -1,8 +1,8 @@
-
 import re
 
 _PACKED = re.compile(
     r"eval\(function\(p,a,c,k,e,[dr]\).*?\.split\('\|'\)\)\)", re.S)
+
 
 def unpack_packer(packed: str) -> str:
     m = re.search(
@@ -39,8 +39,10 @@ def unpack_packer(packed: str) -> str:
 
     return re.sub(r"\b\w+\b", repl, payload)
 
+
 _STREAM_URL = re.compile(r"source\s*=\s*'(https?://[^']+\.(?:m3u8|mp4)[^']*)'"
                          r'|"(https?://[^"]+\.(?:m3u8|mp4)[^"]*)"')
+
 
 async def resolve_kwik(client, url: str, referer: str | None = None) -> str | None:
     from . import cloudscrape

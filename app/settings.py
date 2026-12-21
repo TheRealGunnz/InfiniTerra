@@ -5,8 +5,9 @@ from pathlib import Path
 from cryptography.fernet import Fernet
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+
 def _persisted_secret() -> str:
-    path = Path(".infiniterra-secret")
+    path = Path(os.environ.get("INFINITERRA_SECRET_FILE") or ".infiniterra-secret")
     env = os.environ.get("INFINITERRA_SECRET_KEY", "").strip()
     if path.is_dir():
         raise RuntimeError(".infiniterra-secret is a DIRECTORY — mount the "
@@ -20,6 +21,7 @@ def _persisted_secret() -> str:
         pass
     k = env or Fernet.generate_key().decode()
     try:
+        path.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as f:
             f.write(k)
@@ -27,12 +29,15 @@ def _persisted_secret() -> str:
         pass
     return k
 
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="INFINITERRA_", extra="ignore")
 
     secret_key: str = _persisted_secret()
 
     base_url: str = "http://localhost:8000"
+    cows_url: str = "https://cows.infiniterra.live"
+    status_url: str = "https://infiniterra.live/api/status"
 
     knaben_url: str = "https://api.knaben.org"
     kimcartoon_url: str = "https://kimcartoon.com.co"
@@ -49,6 +54,7 @@ class Settings(BaseSettings):
     torrentclaw_url: str = "https://torrentclaw.to"
     torrentclaw_api_key: str | None = None
     cometnet_enabled: bool = False
+    cometnet_url: str | None = None
     cometnet_bootstrap_nodes: list[str] = []
     cometnet_peers: list[str] = []
     cometnet_listen_port: int = 8765
@@ -60,7 +66,7 @@ class Settings(BaseSettings):
     cometnet_key_password: str | None = None
     cometnet_join: list[str] = []
     cometnet_trusted_pools: list[str] = []
-    stremthru_url: str = "http://localhost:8080"
+    stremthru_url: str = "https://stremthru.13377001.xyz"
     torrentio_url: str = "https://torrentio.strem.fun"
     torrentsdb_url: str = "https://torrentsdb.com"
     peerflix_url: str = "https://peerflix.mov"
@@ -85,7 +91,6 @@ class Settings(BaseSettings):
     orion_url: str = "https://5a0d1888fa64-orion.baby-beamup.club"
     hdhub_url: str = "https://hdhub.thevolecitor.qzz.io"
     tsukihime_url: str = "https://api.tsukihime.org"
-    uptime_api_url: str = "https://uptime.ibbylabs.dev/v1/status"
     dmm_enabled: bool = False
     dmm_max_age_hours: int = 24
     dmm_zip: str | None = None
@@ -95,17 +100,21 @@ class Settings(BaseSettings):
     therarbg_url: str = "https://therarbg.com"
     zilean_url: str = "http://localhost:8181"
     allow_private_upstreams: bool = False
+    member_key: str | None = None
     admin_token: str | None = None
     access_team_url: str | None = None
     access_aud_tag: str | None = None
     config_ttl: int = 0
     cinemeta_url: str = "https://v3-cinemeta.strem.io"
+    tmdb_api_key: str | None = None
+    lookup_contact: str | None = None
 
     staging_dir: str = ""
     http_timeout: float = 15.0
     scrape_deadline: float = 6.0
     http_user_agent: str = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:132.0) "
                             "Gecko/20100101 Firefox/132.0")
+
 
 @lru_cache
 def get_settings() -> Settings:

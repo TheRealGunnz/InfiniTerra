@@ -1,10 +1,10 @@
+import asyncio
 
-import httpx
+from .base import (CachedFile, DebridService, api_json, base_name, magnet_of,
+                   pick_file)
 
-from .base import CachedFile, DebridService, pick_file
-from ..urlvalidate import bounded_get
+_BASE = "https://offcloud.com/api"
 
-_BASE = "https://offcloud.com"
 
 class OffcloudService(DebridService):
     name = "offcloud"
@@ -12,78 +12,56 @@ class OffcloudService(DebridService):
     supports_cache_check = True
     cache_chunk = 100
 
-    def _h(self):
-        return {"Authorization": f"Bearer {self.api_key}"}
+    async def _api(self, client, method, path, **kw):
+        status, d = await api_json(
+            client, method, f"{_BASE}{path}",
+            headers={"Authorization": f"Bearer {self.api_key}"}, **kw)
+        return d if 200 <= status < 300 else None
 
     async def validate_key(self, client) -> bool:
-        try:
-            r = await bounded_get(client, f"{_BASE}/api/cloud/history", headers=self._h())
-            return r.status_code == 200
-        except httpx.HTTPError:
-            return False
+        d = await self._api(client, "GET", "/account/info")
+        return isinstance(d, dict) and bool(d.get("user_id"))
 
     async def check_cached(self, client, hashes):
         out = {}
         for i in range(0, len(hashes), self.cache_chunk):
             chunk = hashes[i:i + self.cache_chunk]
-            try:
-                r = await client.post(f"{_BASE}/api/cache",
-                                      json={"hashes": chunk}, headers=self._h())
-                res = r.json()
-            except (httpx.HTTPError, ValueError):
-                continue
-            items = res.get("cachedItems")
-            if isinstance(items, list):
-                for h in items:
-                    out[str(h).lower()] = []
-                continue
-            result = res.get("result") or res.get("hashes") or {}
-            if isinstance(result, dict):
-                for h, ok in result.items():
-                    if ok:
-                        out[h.lower()] = []
-            elif isinstance(result, list):
-                for it in result:
-                    if isinstance(it, dict) and it.get("cached") and it.get("hash"):
-                        out[it["hash"].lower()] = []
+            res = await self._api(client, "POST", "/cache/info",
+                                  json={"urls": [magnet_of(h) for h in chunk],
+                                        "includeFiles": True})
+            for h, item in zip(chunk, res if isinstance(res, list) else []):
+                if isinstance(item, dict) and item.get("cached"):
+                    out[h.lower()] = [
+                        CachedFile(None, f.get("filename"), None)
+                        for f in item.get("files") or [] if isinstance(f, dict)]
         return out
 
     async def resolve(self, client, info_hash, file_idx, season, episode):
-        try:
-            r = await client.post(f"{_BASE}/api/cloud",
-                                  json={"url": f"magnet:?xt=urn:btih:{info_hash}"},
-                                  headers=self._h())
-            res = r.json()
-            rid = res.get("requestId") or (res.get("result") or {}).get("requestId")
-            ready = res.get("status") == "downloaded"
-        except (httpx.HTTPError, ValueError):
-            return None
+        res = await self._api(client, "POST", "/cloud",
+                              json={"url": magnet_of(info_hash)})
+        rid = res.get("requestId") if isinstance(res, dict) else None
         if not rid:
             return None
-        if not ready:
-            try:
-                r = await client.post(f"{_BASE}/api/cloud/status",
-                                      json={"requestId": rid}, headers=self._h())
-                st = r.json().get("status") or r.json().get("result") or {}
-                ready = str(st.get("status", "")).lower() in (
-                    "downloaded", "finished")
-            except (httpx.HTTPError, ValueError):
+        status = res.get("status")
+        for wait in (1, 2, 0):
+            if status == "downloaded":
+                break
+            if status in ("error", "canceled") or not wait:
                 return None
-        if not ready:
-            return None
-        try:
-            r = await bounded_get(client, f"{_BASE}/api/cloud/explore/{rid}",
-                                 headers=self._h())
-            body = r.json()
-            res = body if isinstance(body, list) else (body.get("result") or [])
-        except (httpx.HTTPError, ValueError):
-            return None
+            await asyncio.sleep(wait)
+            st = await self._api(client, "POST", "/cloud/status",
+                                 json={"requestId": rid})
+            st = st.get("status") if isinstance(st, dict) else None
+            status = st.get("status") if isinstance(st, dict) else st
+        res = await self._api(client, "GET", f"/cloud/explore/{rid}",
+                              params={"format": "detailed"})
+        rows = res.get("files") if isinstance(res, dict) else res
         files = []
-        for i, f in enumerate(res):
+        for f in rows or []:
             if isinstance(f, str):
-                files.append(CachedFile(None, f.rsplit("/", 1)[-1], None, f))
-            elif isinstance(f, dict) and (f.get("link") or f.get("url")):
-                files.append(CachedFile(None, f.get("name") or "", f.get("size"),
-                                        f.get("link") or f.get("url")))
+                files.append(CachedFile(None, base_name(f), None, f))
+            elif isinstance(f, dict) and f.get("url"):
+                files.append(CachedFile(None, base_name(f.get("path") or f.get("name")),
+                                        f.get("size"), f["url"]))
         target = pick_file(files, file_idx, season, episode)
         return target.link if target else None

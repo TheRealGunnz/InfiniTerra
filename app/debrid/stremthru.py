@@ -1,14 +1,18 @@
-
-import httpx
+import asyncio
+from urllib.parse import quote, urlparse
 
 from ..settings import get_settings
-from .base import CachedFile, DebridService, pick_file
-from ..urlvalidate import bounded_get
+from ..urlvalidate import url_allowed
+from .base import CachedFile, DebridService, api_json, magnet_of, pick_file
 
 _STORE_BADGES = {
     "torbox": "TB", "realdebrid": "RD", "alldebrid": "AD", "premiumize": "PM",
-    "debridlink": "DL", "offcloud": "OC", "pikpak": "PK",
+    "debridlink": "DL", "offcloud": "OC", "pikpak": "PK", "easydebrid": "ED",
+    "debrider": "DR", "torrin": "TR",
 }
+_READY = ("cached", "downloaded")
+_FAILED = ("failed", "invalid")
+
 
 class StremThruService(DebridService):
     name = "stremthru"
@@ -16,27 +20,18 @@ class StremThruService(DebridService):
     supports_cache_check = True
     cache_chunk = 100
 
-    def __init__(self, api_key: str, store_name: str = "torbox",
-                 base_url: str | None = None):
+    def __init__(self, api_key: str, store_name: str | None = None,
+                 base_url: str | None = None, trusted_url: str | None = None):
         super().__init__(api_key)
         self.store_name = store_name or "torbox"
         self.short = _STORE_BADGES.get(self.store_name, "ST")
-        self.base_url = (base_url or get_settings().stremthru_url).rstrip("/")
-        if base_url:
-            import ipaddress
-            from urllib.parse import urlparse
-            u = urlparse(self.base_url)
-            if u.scheme not in ("http", "https") or u.username or u.password \
-                    or not u.hostname:
-                raise ValueError("bad service URL")
-            try:
-                ip = ipaddress.ip_address(u.hostname)
-                if ip.is_private or ip.is_loopback or ip.is_link_local \
-                        or ip.is_reserved or ip.is_multicast:
-                    raise ValueError("service URL host blocked")
-            except ValueError as e:
-                if "blocked" in str(e):
-                    raise
+        self._trusted = not base_url
+        self.base_url = (base_url or trusted_url
+                         or get_settings().stremthru_url).rstrip("/")
+        u = urlparse(self.base_url)
+        if u.scheme not in ("http", "https") or not u.hostname \
+                or u.username or u.password:
+            raise ValueError("bad service URL")
 
     def _h(self) -> dict:
         return {
@@ -44,108 +39,76 @@ class StremThruService(DebridService):
             "X-StremThru-Store-Authorization": f"Bearer {self.api_key}",
         }
 
+    async def _api(self, client, method, path, **kw) -> dict:
+        if not self._trusted and not await url_allowed(self.base_url):
+            raise ValueError("stremthru URL blocked")
+        status, d = await api_json(client, method,
+                                   f"{self.base_url}/v0/store{path}",
+                                   headers=self._h(), **kw)
+        data = d.get("data") if 200 <= status < 300 and isinstance(d, dict) \
+            else None
+        return data if isinstance(data, dict) else {}
+
     async def validate_key(self, client) -> bool:
-        await self._guard()
-        try:
-            r = await bounded_get(client, f"{self.base_url}/v0/store/user", headers=self._h())
-            return r.status_code == 200 and bool((r.json().get("data") or {}).get("id") or
-                                                 (r.json().get("data") or {}).get("email"))
-        except (httpx.HTTPError, ValueError):
-            return False
+        user = await self._api(client, "GET", "/user")
+        return bool(user.get("id") or user.get("email"))
 
     async def check_cached(self, client, hashes):
-        await self._guard()
         out = {}
         for i in range(0, len(hashes), self.cache_chunk):
             chunk = hashes[i:i + self.cache_chunk]
-            data = await self._get(
-                client, "/magnets/check",
-                {"magnet": ",".join(f"btih:{h}" for h in chunk)},
-            )
-            for item in (data.get("items") or []):
-                if item.get("status") != "cached":
-                    continue
-                h = item.get("hash") or item.get("magnet_hash")
-                if h and h.startswith("btih:"):
-                    h = h[5:]
-                files = [
-                    CachedFile(f.get("index"), f.get("name"), f.get("size"))
-                    for f in (item.get("files") or [])
-                    if isinstance(f, dict)
-                ]
-                if h:
-                    out[h.lower()] = files
+            data = await self._api(client, "GET", "/magnets/check",
+                                   params={"magnet": ",".join(chunk)})
+            for item in data.get("items") or []:
+                if item.get("status") == "cached" and item.get("hash"):
+                    out[item["hash"].lower()] = _files(item)
         return out
 
     async def resolve(self, client, info_hash, file_idx, season, episode):
-        await self._guard()
-        magnet_id = await self._find_magnet(client, info_hash)
-        if not magnet_id:
-            magnet_id = await self._add_magnet(client, info_hash)
-        if not magnet_id:
+        magnet = None
+        mid = await self._find_magnet(client, info_hash)
+        if not mid:
+            magnet = await self._api(client, "POST", "/magnets",
+                                     json={"magnet": magnet_of(info_hash)})
+            mid = magnet.get("id")
+        if not mid:
             return None
-        info = await self._get(client, f"/magnets/{magnet_id}")
-        items = (info or {}).get("items") or ([info] if isinstance(info, dict) else [])
-        magnet = items[0] if items else None
-        if not magnet or magnet.get("status") not in ("cached", "downloaded"):
-            return None
-        files = [
-            CachedFile(f.get("index"), f.get("name"), f.get("size"), f.get("link"))
-            for f in (magnet.get("files") or [])
-            if isinstance(f, dict)
-        ]
-        target = pick_file(files, file_idx, season, episode)
+        for wait in (1, 2, 2, 0):
+            if not (magnet and magnet.get("status") in _READY
+                    and magnet.get("files")):
+                magnet = await self._api(client, "GET",
+                                         f"/magnets/{quote(str(mid), safe='')}")
+            if magnet.get("status") in _READY and magnet.get("files"):
+                break
+            if magnet.get("status") in _FAILED or not wait:
+                return None
+            await asyncio.sleep(wait)
+        target = pick_file(_files(magnet), file_idx, season, episode)
         if not target or not target.link:
             return None
-        gen = await self._post(client, "/link/generate", {"link": target.link})
-        link = (gen.get("data") or {}).get("link") if gen else None
-        return link or (target.link if str(target.link).startswith("http") else None)
+        gen = await self._api(client, "POST", "/link/generate",
+                              json={"link": target.link})
+        return gen.get("link")
 
     async def _find_magnet(self, client, info_hash) -> str | None:
-        await self._guard()
-        data = await self._get(client, "/magnets", {"limit": 100, "offset": 0})
-        for m in (data or {}).get("items") or []:
-            if (m.get("hash") or "").lower() == info_hash.lower():
+        data = await self._api(client, "GET", "/magnets",
+                               params={"limit": 500, "offset": 0})
+        for m in data.get("items") or []:
+            if (m.get("hash") or "").lower() == info_hash.lower() \
+                    and m.get("status") not in _FAILED:
                 return m.get("id")
         return None
 
-    async def _add_magnet(self, client, info_hash) -> str | None:
-        await self._guard()
-        from ..pipeline import _TRACKERS
-        magnet = (f"magnet:?xt=urn:btih:{info_hash}&"
-                  + "&".join(f"tr={t}" for t in _TRACKERS))
-        data = await self._post(client, "/magnets", {"magnet": magnet})
-        item = ((data or {}).get("items") or [None])[0] or (data or {})
-        return item.get("id") or item.get("magnet_id")
 
-    _url_checked: bool | None = None
+class PikPakService(StremThruService):
+    name = "pikpak"
 
-    async def _guard(self) -> None:
-        if self._url_checked is None:
-            from ..urlvalidate import url_allowed
-            self._url_checked = await url_allowed(self.base_url)
-        if not self._url_checked:
-            raise ValueError("stremthru URL blocked")
+    def __init__(self, api_key: str, base_url: str | None = None):
+        super().__init__(api_key, store_name="pikpak", base_url=base_url)
 
-    async def _get(self, client, path, params=None):
-        await self._guard()
-        try:
-            r = await bounded_get(client, f"{self.base_url}/v0/store{path}",
-                                 params=params, headers=self._h(),
-                                 follow_redirects=False)
-            r.raise_for_status()
-            return r.json().get("data") if isinstance(r.json(), dict) else r.json()
-        except (httpx.HTTPError, ValueError):
-            return None
 
-    async def _post(self, client, path, payload):
-        await self._guard()
-        try:
-            r = await client.post(f"{self.base_url}/v0/store{path}",
-                                  json=payload, headers=self._h(),
-                                  follow_redirects=False)
-            if r.status_code >= 400:
-                return None
-            return r.json()
-        except (httpx.HTTPError, ValueError):
-            return None
+def _files(item: dict) -> list[CachedFile]:
+    return [CachedFile(f["index"] if (f.get("index") or 0) >= 0
+                       and f.get("index") is not None else None,
+                       f.get("name"), f.get("size"), f.get("link"))
+            for f in item.get("files") or [] if isinstance(f, dict)]

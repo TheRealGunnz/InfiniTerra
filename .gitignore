@@ -10,5 +10,3 @@ build/
 .infiniterra-secret
 
 data/
-
-*.env-backup

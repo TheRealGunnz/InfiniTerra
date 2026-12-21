@@ -1,4 +1,3 @@
-
 import xml.etree.ElementTree as ET
 
 import httpx
@@ -8,12 +7,14 @@ from ..urlvalidate import bounded_get, safe_xml
 
 _NSS = ("https://nyaa.si/xmlns/nyaa", "https://sukebei.nyaa.si/xmlns/nyaa")
 
+
 def _nyaa_field(item, field):
     for ns in _NSS:
         v = item.findtext(f"{{{ns}}}{field}")
         if v is not None:
             return v
     return None
+
 
 class NyaaScraper(Scraper):
     name = "nyaa"
@@ -52,5 +53,6 @@ class NyaaScraper(Scraper):
                 size=parse_size(_nyaa_field(item, "size")),
                 seeders=seeders,
                 tracker="nyaa",
+                posted=item.findtext("pubDate"),
             ))
         return out

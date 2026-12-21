@@ -1,25 +1,32 @@
-
 import asyncio
 import time
 import base64
 import json
+import logging
 import re
 
 import httpx
 
-from .config_model import UserConfig
+from .config_model import DEFAULT_PRECACHE_SELECTOR, DEFAULT_PRELOAD_SELECTOR, UserConfig
 from .metadata import MetaInfo, get_meta
 from .metadata.kitsu import get_kitsu_meta
 from .metadata.anilist import get_anilist_meta
 from .parsing import parse_title
 from .parsing.anime import parse_anime
 from .parsing.release_score import release_score
-from .formatting import render as frender
+from .formatting import build_value, render as frender
 from .parsing.matching import episode_matches, movie_matches, title_matches
-from .cache import stream_cache
+from .filtering import engine, lookups, sync
+from .filtering.attrs import parse_file
+from .filtering.config import FilterConfig
+from .filtering.stream import Stream
+from .cache import TTLCache, stream_cache
+from . import playmode
 from .crypto import cache_key
 from .debrid import build_service
-from .debrid.base import pick_file
+from .debrid.base import base_name, pick_file
+from .debrid.library import library, wanted
+from .nzb_services import build_nzb_service
 from .usenet import EasynewsSource
 from .scrapers.newznab import NewznabScraper
 from .scrapers import Torrent
@@ -64,7 +71,7 @@ _TRACKERS = [
     "udp://tracker.dler.org:6969/announce",
 ]
 
-_RES_ORDER = {"2160p": 0, "1440p": 1, "1080p": 2, "720p": 3, "576p": 4, "480p": 5, "360p": 6, "unknown": 7}
+log = logging.getLogger("infiniterra.pipeline")
 
 _RE_VIDEO_ID = re.compile(
     r"^(tt\d+|kitsu:\d+|anilist:\d+)(?::(\d+)(?::(\d+))?)?$")
@@ -73,6 +80,10 @@ _SEASON_HINT = re.compile(
     r"\b(?:season|cour|part|s\d+|\d+(?:st|nd|rd|th)|ii|iii|iv|v|vi)\b|\s\d+$",
     re.IGNORECASE)
 _LONG_ENTRY = 30
+_MAX_CHECKED = 200
+_EXEMPT = ("kimcartoon", "wcotv", "anipm")
+_DIRECT = (*_EXEMPT, "hdhub")
+
 
 def _build_scrapers(config: UserConfig):
     s = get_settings()
@@ -140,6 +151,7 @@ def _build_scrapers(config: UserConfig):
         scrapers.append(d)
     return scrapers
 
+
 def _queries(meta: MetaInfo, season: int | None, episode: int | None) -> list[str]:
     if meta.type == "movie":
         qs = [meta.name]
@@ -152,12 +164,88 @@ def _queries(meta: MetaInfo, season: int | None, episode: int | None) -> list[st
         qs.insert(1, f"{meta.name} S{season:02d}")
     return qs
 
-def _needed_candidates(config: UserConfig) -> int:
-    per_res = config.maxReturnPerQuality or 5
-    need = per_res * max(1, len(config.resolutions))
-    if config.totalResults:
-        need = min(need, config.totalResults + 10)
+
+def _needed_candidates(fc: FilterConfig) -> int:
+    if not fc.resultLimits.resolution and not fc.resultLimits.global_:
+        return 300
+    per_res = fc.resultLimits.resolution or 5
+    need = per_res * max(1, len(fc.requiredResolutions) or 7)
+    if fc.resultLimits.global_:
+        need = min(need, fc.resultLimits.global_ + 10)
+    if fc.excludeUncached:
+        need *= 4
     return max(8, min(need, 80))
+
+
+_NO_STATE = {
+    "excludeUncached": False, "excludeCached": False, "excludeUncachedFromAddons": [],
+    "excludeUncachedFromServices": [], "excludeUncachedFromStreamTypes": [],
+    "excludeCachedFromAddons": [], "excludeCachedFromServices": [],
+    "excludeCachedFromStreamTypes": [], "excludedStreamTypes": [], "requiredStreamTypes": [],
+    "excludedServices": [], "requiredServices": [],
+}
+
+
+def _matched(s: Stream) -> dict:
+    return {
+        "folderName": s.folder, "age": s.age, "bitrate": s.bitrate, "duration": s.duration,
+        "library": s.library, "private": s.private, "network": s.file.network,
+        "editions": s.file.editions, "episodeTitle": s.file.episode_title,
+        "keywordMatched": s.keyword_matched, "regexScore": s.regex_score,
+        "regexMatched": s.regex_matched[1] if s.regex_matched else None,
+        "rankedRegexMatched": s.ranked_regexes, "seScore": s.expr_score,
+        "seMatched": s.expr_matched[1] if s.expr_matched else None,
+        "rseMatched": s.ranked_exprs, "seadex": bool(s.seadex),
+        "seadexBest": bool(s.seadex and s.seadex[0]),
+    }
+
+
+class _Prefilter:
+    def __init__(self, fc: FilterConfig, req):
+        off = {k: getattr(fc, k).model_copy(update={"enabled": False})
+               for k in ("titleMatching", "episodeTitleMatching", "digitalReleaseFilter")}
+        ranges = {k: None for k in ("requiredSeederRange", "excludeSeederRange")
+                  if fc.seederRangeTypes}
+        self.all = fc.enableMediaInfo or any(e.enabled for e in fc.includedStreamExpressions) \
+            or bool(fc.includedServices or fc.includedStreamTypes) \
+            or bool(fc.includeSeederRange and fc.seederRangeTypes)
+        self.test = engine.Filterer(fc.model_copy(update={
+            **_NO_STATE, **off, **ranges, "size": fc.size.__class__(),
+            "bitrate": fc.bitrate.__class__()}), req)
+        self.seen: dict[tuple, bool] = {}
+
+    def ok(self, t: Torrent) -> bool:
+        if self.all:
+            return True
+        key = (t.provider, t.info_hash, t.file_idx, t.title)
+        if key not in self.seen:
+            s = _candidate(t, "x", "debrid")
+            self.test._tag([s])
+            self.seen[key] = self.test._keep(s, None)
+        return self.seen[key]
+
+
+def _candidate(t: Torrent, sid: str, kind: str, service: str | None = None,
+               cached: bool | None = None, inside=None, payload=None) -> Stream:
+    name, folder, size, folder_size = t.filename or t.title, t.folder, t.size, None
+    if t.filename and t.title != t.filename:
+        folder = folder or t.title
+    if inside and inside.name:
+        real = base_name(inside.name)
+        if real != name:
+            name, folder = real, folder or t.title
+        if inside.size:
+            size, folder_size = inside.size, t.size if t.size != inside.size else None
+    indexer = (t.tracker or "").split("|")[-1].strip() or None
+    return Stream(
+        id=sid, type=kind, addon_id=t.provider or t.tracker or "", addon=t.provider or "",
+        service=service, cached=cached, filename=name, folder=folder, size=size,
+        folder_size=folder_size, age=t.age, seeders=t.seeders,
+        info_hash=t.info_hash if kind in ("debrid", "p2p") else None, file_idx=t.file_idx,
+        indexer=indexer, id_matched=t.trusted, release_score=release_score(t.title),
+        exempt=t.tracker in _EXEMPT,
+        file=parse_file(name, folder, size, folder_size, t.languages), payload=payload)
+
 
 def _fmt_size(size: int | None) -> str:
     if not size:
@@ -168,11 +256,13 @@ def _fmt_size(size: int | None) -> str:
         size /= 1024
     return f"{size} B"
 
+
 _SCRAPE_SEM = asyncio.Semaphore(24)
 
 _PARSE_CACHE: dict[str, object] = {}
 _INDEX_CACHE: dict[tuple, tuple] = {}
 _INDEX_TTL = 600.0
+
 
 def _parse_cached(kind: str, title: str):
     key = f"{kind}:{title[:300]}"
@@ -188,183 +278,6 @@ def _parse_cached(kind: str, title: str):
     _PARSE_CACHE[key] = out
     return out
 
-def _rx_search(pattern: str, text: str) -> bool:
-    if len(pattern) > 200:
-        return False
-    try:
-        import regex as _rx
-        return bool(_rx.search(pattern, text[:512], timeout=0.05))
-    except Exception:
-        return False
-
-def _cat_values(cat: str, t, p) -> set[str]:
-    match cat:
-        case "resolution":   return {p.resolution}
-        case "quality":
-            q = getattr(p, "quality", None) or getattr(p, "trash_tag", None)
-            return {q} if q else set()
-        case "encode":       return {p.codec} if getattr(p, "codec", None) else set()
-        case "visualTags":
-            v = set(getattr(p, "visual", []) or [])
-            if "dv" in v and "hdr" not in v and not {"hdr10", "hdr10+"} & v:
-                v.add("dv only")
-            elif "hdr" in v and "dv" not in v:
-                v.add("hdr only")
-            if {"hdr", "hdr10", "hdr10+"} & v and "dv" in v:
-                v.add("hdr+dv")
-            return v
-        case "audioTags":    return set(getattr(p, "audio", []) or [])
-        case "audioChannels": return set(getattr(p, "channels", []) or [])
-        case "language":     return set(getattr(p, "languages", []) or [])
-        case "subtitles":    return set(getattr(p, "subtitles", []) or [])
-        case "releaseGroup": return {p.group.lower()} if getattr(p, "group", None) else set()
-        case "indexer":      return {t.tracker.lower()} if t.tracker else set()
-        case "network":      return {p.network} if getattr(p, "network", None) else set()
-        case "editions":     return set(getattr(p, "editions", []) or [])
-    return set()
-
-def _apply_filters(kept: list, config) -> tuple[list, dict]:
-    F = config.filters or {}
-    if not kept:
-        return kept, {}
-
-    def included_hit(t, p) -> bool:
-        for cat, lists in F.items():
-            if cat == "resolution":
-                continue
-            inc = {v.lower() for v in lists.get("included", [])}
-            if inc and _cat_values(cat, t, p) & inc:
-                return True
-        for kw in (F.get("keyword", {}).get("included", []) or []):
-            if kw.lower() in t.title.lower():
-                return True
-        for rx in (F.get("regex", {}).get("included", []) or []):
-            try:
-                if _rx_search(rx, t.title):
-                    return True
-            except re.error:
-                continue
-        return False
-
-    survivors, pref = [], {}
-    for t, p in kept:
-        if not included_hit(t, p):
-            drop = False
-            for cat, lists in F.items():
-                vals = _cat_values(cat, t, p)
-                exc = {v.lower() for v in lists.get("excluded", [])}
-                if vals & exc:
-                    drop = True
-                    break
-                req = {v.lower() for v in lists.get("required", [])}
-                if req:
-                    if not (vals & req) and not (not vals and "unknown" in req):
-                        drop = True
-                        break
-            if not drop:
-                for kw in (F.get("keyword", {}).get("excluded", []) or []):
-                    if kw.lower() in t.title.lower():
-                        drop = True
-                        break
-            if not drop:
-                req_kw = {k.lower() for k in
-                          (F.get("keyword", {}).get("required", []) or [])}
-                if req_kw and not any(k in t.title.lower() for k in req_kw):
-                    drop = True
-            if not drop:
-                for rx in (F.get("regex", {}).get("excluded", []) or []):
-                    try:
-                        if _rx_search(rx, t.title):
-                            drop = True
-                            break
-                    except re.error:
-                        continue
-            if not drop:
-                req_rx = (F.get("regex", {}).get("required", []) or [])
-                if req_rx:
-                    ok = False
-                    for rx in req_rx:
-                        try:
-                            if _rx_search(rx, t.title):
-                                ok = True
-                                break
-                        except re.error:
-                            continue
-                    if not ok:
-                        drop = True
-            if not drop:
-                sr = (config.ranges or {}).get("seeders") or {}
-                lo, hi = sr.get("min"), sr.get("max")
-                s = t.seeders if t.seeders is not None else 0
-                if lo is not None and s < lo or hi is not None and s > hi:
-                    drop = True
-                gz = (config.ranges or {}).get("sizeGB") or {}
-                lo, hi = gz.get("min"), gz.get("max")
-                if t.size is not None:
-                    g = t.size / 1e9
-                    if lo is not None and g < lo or hi is not None and g > hi:
-                        drop = True
-            if drop:
-                continue
-        survivors.append((t, p))
-        score = 0
-        for cat, lists in F.items():
-            pf = [v.lower() for v in lists.get("preferred", [])]
-            vals = _cat_values(cat, t, p)
-            score += sum(len(pf) - i for i, v in enumerate(pf) if v in vals)
-        score += sum(1 for kw in
-                     (F.get("keyword", {}).get("preferred", []) or [])
-                     if kw.lower() in t.title.lower())
-        pref[t.info_hash] = score
-
-    dd = config.dedup or {}
-    if dd.get("mode") == "single" or dd.get("enabled") is not False and \
-            dd.get("mode") != "per-provider":
-        seen_keys: set = set()
-        deduped = []
-        prov_rank = {n: i for i, n in enumerate(config.providers or [])}
-        for t, p in survivors:
-            if dd.get("smart") and t.size:
-                sizeb = round(t.size / max(t.size * 0.05, 1))
-            else:
-                sizeb = t.size or 0
-            sig = (p.resolution, getattr(p, "codec", None), getattr(p, "quality", None),
-                   (getattr(p, "group", None) or "").lower(), sizeb, t.file_idx)
-            if sig in seen_keys and t.tracker in prov_rank:
-                continue
-            seen_keys.add(sig)
-            deduped.append((t, p))
-        survivors = deduped
-
-    L = config.limitsBy or {}
-    if any(L.get(k) for k in ("indexer", "group", "quality", "language")):
-        cnt_idx: dict[str, int] = {}
-        cnt_grp: dict[str, int] = {}
-        cnt_q: dict[str, int] = {}
-        cnt_l: dict[str, int] = {}
-        out = []
-        for t, p in survivors:
-            idx = (t.tracker or "").lower()
-            grp = (getattr(p, "group", None) or "").lower()
-            ql = (getattr(p, "quality", None) or "").lower()
-            langs = set(getattr(p, "languages", []) or []) or {"unknown"}
-            if L.get("indexer") and idx and cnt_idx.get(idx, 0) >= L["indexer"]:
-                continue
-            if L.get("group") and grp and cnt_grp.get(grp, 0) >= L["group"]:
-                continue
-            if L.get("quality") and ql and cnt_q.get(ql, 0) >= L["quality"]:
-                continue
-            if L.get("language") and all(cnt_l.get(l, 0) >= L["language"] for l in langs):
-                continue
-            out.append((t, p))
-            cnt_idx[idx] = cnt_idx.get(idx, 0) + 1
-            cnt_grp[grp] = cnt_grp.get(grp, 0) + 1
-            cnt_q[ql] = cnt_q.get(ql, 0) + 1
-            for l in langs:
-                cnt_l[l] = cnt_l.get(l, 0) + 1
-        survivors = out
-
-    return survivors, pref
 
 async def _filter_available(client, config, nzb_kept, usenet_urls, kept_usenet):
     from .nntp import fetch_nzb, pick_video
@@ -409,12 +322,61 @@ async def _filter_available(client, config, nzb_kept, usenet_urls, kept_usenet):
         kept_usenet[:] = [(t, p) for t, p in kept_usenet
                           if t.info_hash not in dead]
 
+
+def _result_key(config: UserConfig, media_type: str, video_id: str, secret: str) -> str:
+    return cache_key(secret or "default", media_type, video_id, config.model_dump_json(
+        exclude={"prepareNextEpisode", "forceCacheNextEpisode"}))
+
+
+_RUNS = TTLCache(ttl=15 * 60, maxsize=512)
+_FORCED = TTLCache(ttl=3600, maxsize=4096)
+
+
+_DIRECT_MAKERS = {
+    "kimcartoon": (lambda s: KimCartoonScraper(s.kimcartoon_url), "KC"),
+    "wcotv": (lambda s: WCOTvScraper(s.wcotv_url), "WCO"),
+    "anipm": (lambda s: AniPMScraper(s.anipm_url), "APM"),
+    "hdhub": (lambda s: DirectAddonScraper("hdhub", hdhub_url(s.hdhub_url), reads_kitsu=False),
+              "HDH"),
+}
+_DIRECT_SOURCES = tuple(_DIRECT_MAKERS)
+_SOON = 2.0
+_DIRECT_TASKS = TTLCache(ttl=600, maxsize=512)
+
+
+def _direct_search(src_key, make, query, media_type, imdb_id, season, episode,
+                   timeout, headers) -> asyncio.Task:
+    key = (src_key, query, media_type, imdb_id, season, episode)
+    task = _DIRECT_TASKS.get(key)
+    if task is None or (task.done() and (task.cancelled() or task.exception())):
+        async def run():
+            async with httpx.AsyncClient(timeout=timeout, headers=headers,
+                                         follow_redirects=False) as c:
+                return await asyncio.wait_for(make(get_settings()).search(
+                    c, query, media_type, imdb_id, season, episode), 8.0)
+        task = asyncio.ensure_future(run())
+        task.add_done_callback(lambda t: t.cancelled() or t.exception())
+        _DIRECT_TASKS.put(key, task)
+    return task
+
+
 async def get_streams(config: UserConfig, media_type: str, video_id: str,
-                      secret: str = "") -> list[dict]:
-    ck = cache_key(secret or "default", media_type, video_id)
+                      secret: str = "", ttl: float | None = None,
+                      direct: bool = False) -> list[dict]:
+    ck = _result_key(config, media_type, video_id, secret)
     cached = stream_cache.get(ck)
     if cached is not None:
         return cached
+    t_start = time.monotonic()
+    problems: list[tuple[str, str]] = []
+    src_time: dict[str, float] = {}
+    src_failed: set[str] = set()
+    src_cut: set[str] = set()
+    stop_reason = ""
+    direct_ran = False
+    found_hashes: set = set()
+    unmatched = 0
+    early = None
 
     m = _RE_VIDEO_ID.match(video_id)
     if not m:
@@ -453,12 +415,22 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
         entry_is_long = not meta.episodes or len(meta.episodes) > _LONG_ENTRY
         entry_names_season = any(_SEASON_HINT.search(n) for n in names)
 
+        fc = await sync.resolve(client, config.filter_config())
+        req = lookups.basic_request(meta, media_type, season, episode, is_anime)
+        looking = asyncio.ensure_future(lookups.complete(
+            client, fc, meta, lookups.basic_request(meta, media_type, season, episode, is_anime)))
+        probing = asyncio.ensure_future(
+            lookups.media_versions(client, meta, season, episode)) if fc.enableMediaInfo else None
+        early = _Prefilter(fc, req)
+        year = fc.yearMatching
+        year_tolerance = max(1, year.tolerance if year.enabled else 1)
+
         def _filter(torrents: list[Torrent]) -> list[tuple[Torrent, object]]:
-            dedup: dict[str, Torrent] = {}
+            dedup: dict[tuple, Torrent] = {}
             for t in torrents:
                 if not t.info_hash:
                     continue
-                key = f"{t.info_hash}:{t.file_idx}" if t.file_idx is not None else t.info_hash
+                key = (t.provider, t.info_hash, t.file_idx)
                 cur = dedup.get(key)
                 if not cur or (t.seeders or 0) > (cur.seeders or 0):
                     dedup[key] = t
@@ -479,43 +451,44 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
                             ok = False
                 else:
                     p = _parse_cached('title', t.title)
-                    m = config.matching or {}
                     ok = t.trusted or (
                         movie_matches(p, meta.name, meta.year,
-                                      tol=int(m.get("yearTolerance") or 1),
-                                      drop_no_year=bool(m.get("dropNoYear")))
+                                      tol=year_tolerance)
                         if media_type == "movie"
                         else episode_matches(p, meta.name, season or 1, episode or 1)
                     )
-                    if ok and media_type != "movie" and m.get("strictEpisode") \
-                            and not (p.seasons or p.episodes):
-                        ok = False
                     if ok and media_type != "movie" and meta.year and p.year \
                             and not (p.seasons or p.episodes) \
                             and abs(p.year - meta.year) > 1:
                         ok = False
                 if not ok:
                     continue
-                if p.resolution not in config.resolutions \
-                        and t.tracker not in ("kimcartoon", "wcotv", "anipm"):
-                    continue
-                if getattr(p, "is_trash", False) and any(
-                    q in t.title.lower() for q in config.excludedQualities
-                ):
-                    continue
-                if config.maxSizeGB and t.size and t.size > config.maxSizeGB * 1024**3:
-                    continue
                 kept.append((t, p))
             return kept
 
-        need = _needed_candidates(config)
-        import logging as _log
+        need = _needed_candidates(fc)
         _t_meta_done = time.monotonic()
 
         per_scraper_timeout = get_settings().http_timeout
         overall_deadline = get_settings().scrape_deadline
+        if direct:
+            overall_deadline = min(overall_deadline, 0.5)
 
         async def _bounded(sc, q):
+            name = getattr(sc, "provider", "") or sc.name
+            began = time.monotonic()
+            try:
+                return await _search(sc, q)
+            except asyncio.CancelledError:
+                src_cut.add(name)
+                raise
+            except Exception:
+                src_failed.add(name)
+                raise
+            finally:
+                src_time[name] = max(src_time.get(name, 0.0), time.monotonic() - began)
+
+        async def _search(sc, q):
             ck = (sc.name, q, media_type, imdb_id, season, episode)
             hit = _INDEX_CACHE.get(ck)
             if hit is not None and time.monotonic() - hit[0] < _INDEX_TTL:
@@ -525,66 +498,76 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
                     sc.search(client, q, media_type, imdb_id, season, episode),
                     timeout=per_scraper_timeout)
             if isinstance(res, list):
+                for t in res:
+                    t.provider = t.provider or getattr(sc, "provider", "") or sc.name
                 if len(_INDEX_CACHE) > 4000:
                     _INDEX_CACHE.clear()
                 _INDEX_CACHE[ck] = (time.monotonic(), res)
             return res
 
-        pending = {
-            asyncio.ensure_future(_bounded(sc, q))
-            for sc in scrapers for q in queries
-        }
+        from .source_status import statuses as _statuses
+        took = {r["id"]: r.get("took") or 9999 for r in _statuses()}
+        jobs = []
+        for sc in scrapers:
+            name = getattr(sc, "provider", "") or sc.name
+            by = getattr(sc, "by_id", False)
+            qs = queries[:1] if by is True or by == "imdb" and imdb_id else queries
+            jobs += [(i, took.get(name, 5000), n, sc, q) for i, q in enumerate(qs)
+                     for n in [len(jobs) + i]]
+        jobs.sort(key=lambda j: j[:3])
+        if fc.resultLimits.global_ and not config.emitRawStreams and not direct:
+            for src_key, (mk, _badge) in _DIRECT_MAKERS.items():
+                if src_key in config.providers:
+                    _direct_search(src_key, mk, queries[-1], media_type, imdb_id,
+                                   season, episode, timeout, headers)
+        pending = {asyncio.ensure_future(_bounded(sc, q)) for *_, sc, q in jobs}
         torrents: list[Torrent] = []
         kept: list[tuple[Torrent, object]] = []
         t0 = time.monotonic()
-        seen_hashes: set[str] = set()
+        soon_at, enough_soon = _SOON, min(need, max(8, fc.resultLimits.global_ or need // 4))
         while pending:
-            remaining = overall_deadline - (time.monotonic() - t0)
+            elapsed = time.monotonic() - t0
+            remaining = overall_deadline - elapsed
             if remaining <= 0:
+                stop_reason = "no answer in time"
                 for p in pending:
                     p.cancel()
                 break
+            if elapsed >= soon_at and len({t.info_hash for t, _ in kept}) >= enough_soon:
+                stop_reason = "not needed, enough found"
+                for p in pending:
+                    p.cancel()
+                break
+            wait = remaining if elapsed >= soon_at else min(remaining, soon_at - elapsed)
             done, pending = await asyncio.wait(
-                pending, timeout=remaining,
+                pending, timeout=wait,
                 return_when=asyncio.FIRST_COMPLETED
             )
             if not done:
-                for p in pending:
-                    p.cancel()
-                break
+                continue
             for d in done:
                 if d.cancelled():
                     continue
                 res = d.result() if not d.exception() else []
                 if isinstance(res, list):
                     torrents += res
-            kept = _filter(torrents)
-            if len(kept) >= need:
+            kept = [tp for tp in _filter(torrents) if early.ok(tp[0])]
+            if len({t.info_hash for t, _ in kept}) >= need:
+                stop_reason = "not needed, enough found"
                 for p in pending:
                     p.cancel()
                 break
 
-        res_order = config.resolutionOrder or list(_RES_ORDER)
-        res_rank = {r: i for i, r in enumerate(res_order)}
-        kept.sort(key=lambda tp: (res_rank.get(tp[1].resolution, 99),
+        place = {r.lower(): i for i, r in enumerate(fc.preferredResolutions)}
+        kept.sort(key=lambda tp: (place.get(tp[1].resolution, 99),
                                   -release_score(tp[0].title),
                                   -(tp[0].seeders or 0)))
-        pretrim_count = len(kept)
-        if config.maxReturnPerQuality:
-            per_res: dict[str, int] = {}
-            trimmed = []
-            for t, p in kept:
-                c = per_res.get(p.resolution, 0)
-                if c >= config.maxReturnPerQuality:
-                    continue
-                per_res[p.resolution] = c + 1
-                trimmed.append((t, p))
-            kept = trimmed
-
-        kept, pref_score = _apply_filters(kept, config)
+        found_enough = len(kept) >= need
 
         if kept:
-            from .cometnet import get_node
+            from .cometnet import get_node, remote
+            if remote.remote_url():
+                remote.share(imdb_id, kept, season, episode)
             node = get_node()
             if node and node.mode in ("full", "source") and node.connections:
                 from .cometnet.messages import TorrentMetadata
@@ -605,12 +588,16 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
                 asyncio.create_task(node.announce(batch))
 
         _t_scrape_done = time.monotonic()
+        found_hashes = {t.info_hash or t.title for t in torrents}
+        unmatched = len(found_hashes - {t.info_hash or t.title for t, _ in _filter(torrents)})
 
         use_debrid = bool(config.debridServices) and not config.emitRawStreams
+        check_seconds = 0.0
         cache_hits: dict[str, dict[str, list | None]] = {}
         svc_objs: list = []
+        owned: dict[str, set[str]] = {}
         if use_debrid:
-            hashes = [t.info_hash for t, _ in kept]
+            hashes = list(dict.fromkeys(t.info_hash for t, _ in kept))[:_MAX_CHECKED]
             for entry in config.debridServices:
                 try:
                     svc = build_service(entry.service, entry.apiKey, entry)
@@ -628,14 +615,20 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
                     )
                 except Exception:
                     res = {}
-                import logging
                 logging.getLogger("infiniterra.perf").warning(
                     "perf cachecheck %s: %.1fs hashes=%d",
                     name, time.monotonic() - _tcc, len(hashes))
                 return name, res
 
+            owning = asyncio.ensure_future(library(client, svc_objs)) if wanted(fc) else None
+            keys = asyncio.ensure_future(playmode.key_problems(client, config, build_service))
+            _t_check = time.monotonic()
             checks = await asyncio.gather(*(
                 _check(n, s) for n, s in svc_objs if s.supports_cache_check))
+            check_seconds = time.monotonic() - _t_check
+            problems += await keys
+            if owning:
+                owned = await owning
             for name, res in checks:
                 for h, files in res.items():
                     cache_hits.setdefault(h, {})[name] = files
@@ -643,6 +636,9 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
         usenet_urls: dict[str, tuple[str, str, int]] = {}
         direct_headers: dict[str, dict] = {}
         kept_usenet: list[tuple[Torrent, object]] = []
+        nzb_services: list = []
+        nzb_cached: dict[str, set[str]] = {}
+        native_dead: set[str] = set()
         if not config.emitRawStreams:
             uitems: dict[str, object] = {}
             usrc: list = []
@@ -651,6 +647,14 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
                     continue
                 src = EasynewsSource(e.username, e.password)
                 usrc += [src.search(client, q) for q in queries]
+            for e in config.usenetServices:
+                try:
+                    nsvc = build_nzb_service(e)
+                except ValueError as err:
+                    problems.append((e.service, str(err)))
+                    continue
+                if nsvc is not None:
+                    nzb_services.append(nsvc)
             for idx in config.newznabIndexers:
                 if not idx.get("url") or not idx.get("apiKey"):
                     continue
@@ -662,30 +666,21 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
                     return await f
             kc_results = []
             ds_tasks = []
-            ds_needed = pretrim_count < need
-            for src_key, mk, badge in (
-                    ("kimcartoon",
-                     lambda s: KimCartoonScraper(s.kimcartoon_url), "KC"),
-                    ("wcotv",
-                     lambda s: WCOTvScraper(s.wcotv_url), "WCO"),
-                    ("anipm",
-                     lambda s: AniPMScraper(s.anipm_url), "APM"),
-                    ("hdhub",
-                     lambda s: DirectAddonScraper(
-                         "hdhub", hdhub_url(s.hdhub_url), reads_kitsu=False),
-                     "HDH")):
+            ds_needed = direct or not found_enough
+            direct_ran = ds_needed and any(k in config.providers for k in _DIRECT_SOURCES)
+            for src_key, (mk, badge) in _DIRECT_MAKERS.items():
                 if src_key not in config.providers or not ds_needed:
                     continue
-                dcs = mk(get_settings())
-                for q in queries:
-                    ds_tasks.append((badge, _b(dcs.search(
-                        client, q, media_type, imdb_id, season, episode))))
+                task = _direct_search(src_key, mk, queries[-1], media_type, imdb_id,
+                                      season, episode, timeout, headers)
+                ds_tasks.append((badge, _b(asyncio.wait_for(asyncio.shield(task), 3.0))))
             ds_results = await asyncio.gather(
                 *(c for _, c in ds_tasks), return_exceptions=True)
             for (badge, _c), res in zip(ds_tasks, ds_results):
                 for res in [res]:
                     if isinstance(res, list):
                         for t in res:
+                            t.provider = t.provider or t.tracker
                             if t.magnet:
                                 h = t.info_hash
                                 usenet_urls[h] = (badge, t.magnet, 0)
@@ -695,7 +690,7 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
             for res in await asyncio.gather(*(_b(f) for f in usrc),
                                             return_exceptions=True):
                 for it in res if isinstance(res, list) else []:
-                    uitems[it.title] = it
+                    uitems[(it.source, it.title)] = it
             if uitems:
                 import hashlib
                 pseudo = []
@@ -705,7 +700,8 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
                     usenet_urls[h] = (badge, it.url, 0)
                     pseudo.append(Torrent(info_hash=h, title=it.title,
                                           size=it.size, seeders=None,
-                                          tracker=it.source))
+                                          tracker=it.source, provider=it.source,
+                                          posted=it.posted))
                 pseudo = [t for t in pseudo if t.info_hash]
                 kept_usenet = _filter(pseudo + kc_results)
             elif kc_results:
@@ -713,8 +709,26 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
             if config.nntpProviders and kept_usenet:
                 nzb_kept = [(t, p) for t, p in kept_usenet
                             if usenet_urls.get(t.info_hash, ("", "", 0))[0] == "NZB"]
+                everything = list(kept_usenet)
                 await _filter_available(client, config, nzb_kept, usenet_urls,
                                         kept_usenet)
+                if nzb_services:
+                    native_dead = {t.info_hash for t, _ in everything} - {
+                        t.info_hash for t, _ in kept_usenet}
+                    kept_usenet = everything
+            nzb_links = [usenet_urls[t.info_hash][1] for t, _ in kept_usenet
+                         if usenet_urls[t.info_hash][0] == "NZB"]
+
+            async def _nzb_check(nsvc):
+                try:
+                    return await asyncio.wait_for(
+                        nsvc.cached(client, nzb_links), timeout=5.0)
+                except Exception:
+                    return set()
+            if nzb_links and nzb_services:
+                for nsvc, hit in zip(nzb_services, await asyncio.gather(
+                        *(_nzb_check(x) for x in nzb_services))):
+                    nzb_cached[nsvc.name] = hit
 
     base = get_settings().base_url.rstrip("/")
     qp = []
@@ -730,8 +744,6 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
     def sigv(svc_name, h, idx, s, e, v):
         return _csig(cache_key(secret)[:16], svc_name, h,
                      str(idx), str(s), str(e), str(v))
-    streams = []
-    total = 0
 
     def _meta(t, p):
         d = f"👤 {t.seeders if t.seeders is not None else 'Unknown'} 💾 {_fmt_size(t.size)} ⚙️ {t.tracker}"
@@ -742,228 +754,263 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
         }
         return d, h
 
-    def fmt(t, p, stype, svc_short="", svc_name="", cached=False):
+    top = {}
+
+    def fmt(t, p, stype, svc_short="", svc_name="", cached=False, s=None):
         if not (config.formatName or config.formatTitle):
             return None
-        res = p.resolution
-        if res == "unknown" and t.tracker in ("kimcartoon", "wcotv", "anipm", "hdhub"):
-            res = "DS"
-        ctx = {"stream": {
-            "type": stype, "title": t.title, "filename": t.title,
-            "resolution": res, "quality": getattr(p, "quality", None),
-            "encode": getattr(p, "codec", None), "year": getattr(p, "year", None),
-            "releaseGroup": getattr(p, "group", None),
-            "visualTags": getattr(p, "visual", []) or [],
-            "audioTags": getattr(p, "audio", []) or [],
-            "audioChannels": getattr(p, "channels", []) or [],
-            "languages": getattr(p, "languages", []) or [],
-            "seeders": t.seeders, "size": t.size, "indexer": t.tracker,
-            "seasonEpisode": ([f"S{season:02d}E{episode:02d}"]
-                              if season and episode else []),
-        }, "service": {"shortName": svc_short, "name": svc_name,
-                       "id": svc_name or None, "cached": cached},
-           "addon": {"name": "InfiniTerra", "id": "infiniterra"},
-           "metadata": {"queryType": media_type},
-           "user": {"languages": config.languages or [],
-                    "subtitles": []}}
-        return (frender(config.formatName, ctx),
-                frender(config.formatTitle, ctx))
+        if s is None:
+            s = _candidate(t, "x", stype)
+        over = {"addon": {"name": "InfiniTerra"},
+                **({"stream": {"preloading": True}} if s.id in preload_ids else {})}
+        if not s.file.resolution and t.tracker in ("kimcartoon", "wcotv", "anipm", "hdhub"):
+            over["stream"] = {**over.get("stream", {}), "resolution": "DS"}
+        sid = s.service or (svc_name if svc_name not in ("", "usenet") else None)
+        pv = build_value(s, req=req, cfg=fc, overrides=over,
+                         service={"id": sid, "shortName": svc_short, "name": svc_name,
+                                  "cached": cached} if sid else None,
+                         max_regex=top.get("regex"), max_se=top.get("se"))
+        return (frender(config.formatName, pv),
+                frender(config.formatTitle, pv))
 
-    buckets: dict[str, list] = {}
-    for tp in kept:
-        buckets.setdefault(tp[1].resolution, []).append(tp)
+    def _nzb_service_stream(nsvc, t, p, link, ready, s):
+        from .crypto import encrypt_config
+        tok = base64.urlsafe_b64encode(json.dumps({
+            "eu": encrypt_config(link), "n": nsvc.name, "t": t.title,
+            "s": season, "e": episode,
+            "sig": _csig(cache_key(secret)[:16], "nzbsvc", nsvc.name, link,
+                         t.title, season, episode),
+        }).encode()).decode().rstrip("=")
+        detail, hints = _meta(t, p)
+        f = fmt(t, p, "usenet", nsvc.short, nsvc.name, ready, s) or (None, None)
+        mark = "⚡" if ready else "⏳"
+        return {
+            "name": f[0] or f"InfiniTerra\n[{mark}{nsvc.short} NZB] {p.resolution}",
+            "title": f[1] or f"{t.title}\n{detail}",
+            "url": f"{base}/{secret}/playback/nzbsvc/{tok}",
+            "behaviorHints": hints,
+        }
 
-    _QR = {"remux": 0, "bluray": 1, "bdrip": 1, "brrip": 1, "uhdrip": 1,
-           "webdl": 2, "web": 2, "webrip": 3, "hdtv": 4, "hdrip": 4,
-           "dvdrip": 5, "dvd": 5, "cam": 8, "ts": 8, "scr": 8, "r5": 8}
-    _ENC = {"av1": 0, "hevc": 1, "avc": 2, "vc-1": 3, "mpeg2": 4}
-    svc_rank = {e.service: i for i, e in enumerate(config.debridServices or [])}
-    prov_rank = {n: i for i, n in enumerate(config.providers or [])}
+    candidates: list[Stream] = []
 
-    def _sort_key(tp):
-        t, p = tp
-        hits = cache_hits.get(t.info_hash) or {}
-        out = []
-        for k in (config.sortKeys or []):
-            if k == "cached":      out.append(-len(hits))
-            elif k == "service":   out.append(min((svc_rank.get(s, 99) for s in hits), default=99))
-            elif k == "provider":  out.append(prov_rank.get(t.tracker, 99))
-            elif k == "resolution": out.append(res_rank.get(p.resolution, 99))
-            elif k == "quality":   out.append(_QR.get(getattr(p, "quality", None), 9))
-            elif k == "encode":    out.append(_ENC.get(getattr(p, "codec", None), 9))
-            elif k == "group":     out.append(-release_score(t.title))
-            elif k == "seeders":   out.append(-(t.seeders or 0))
-            elif k == "size":      out.append(-(t.size or 0))
-            elif k == "preferred": out.append(-pref_score.get(t.info_hash, 0))
+    def add(t, p, kind, service=None, cached=None, inside=None, **payload):
+        candidates.append(_candidate(
+            t, f"{len(candidates)}", kind, service, cached, inside,
+            {"t": t, "p": p, "inside": inside, **payload}))
+
+    checked = set(hashes) if use_debrid else set()
+    for svc_name, svc in svc_objs:
+        for t, p in kept:
+            hits = cache_hits.get(t.info_hash) or {}
+            if svc.supports_cache_check and t.info_hash not in checked:
+                continue
+            ready = svc_name in hits
+            inside = None
+            if ready and hits[svc_name]:
+                inside = pick_file(hits[svc_name], t.file_idx, season, episode)
+            mine = t.info_hash in owned.get(svc_name, ())
+            add(t, p, "debrid", svc_name,
+                ready or mine if svc.supports_cache_check else mine or None, inside, svc=svc)
+            candidates[-1].library = mine
+    for t, p in kept_usenet:
+        source, link, _ = usenet_urls[t.info_hash]
+        if source == "NZB":
+            for nsvc in nzb_services:
+                add(t, p, "usenet", nsvc.name, link in nzb_cached.get(nsvc.name, ()), nsvc=nsvc)
+            if config.nntpProviders and t.info_hash not in native_dead:
+                add(t, p, "usenet", "nntp", True)
+            elif not config.nntpProviders and not nzb_services:
+                add(t, p, "stremio-usenet")
+        elif source == "EN":
+            add(t, p, "usenet", "easynews", True)
+        else:
+            add(t, p, "http")
+        for s in candidates[-len(nzb_services) - 1:]:
+            if s.payload["t"] is t and source == "NZB":
+                s.nzb_url = link
+    if config.emitRawStreams or config.enableTorrent or not use_debrid:
+        for t, p in kept:
+            add(t, p, "p2p")
+
+    req = await looking
+    if probing:
+        lookups.apply_media_info(candidates, await probing)
+    service_order = [e.service for e in config.debridServices] + [
+        e.service for e in config.usenetServices if e.service != "easynews"] + [
+        "nntp", "easynews"]
+    source_order = [*fc.sourceOrder, *config.providers, *(a.get("name") for a in config.addonSources),
+                    *([config.indexerManager.type] if config.indexerManager else []),
+                    *(i.get("name") or "newznab" for i in config.newznabIndexers), "easynews"]
+    from .source_status import statuses
+    health = {r["id"]: bool(r.get("ok")) for r in statuses()}
+    _t_engine = time.monotonic()
+    chosen, judge = await asyncio.to_thread(
+        engine.run, fc, req, candidates, service_order, source_order, health)
+    engine_seconds = time.monotonic() - _t_engine
+    if not direct and not direct_ran and not config.emitRawStreams \
+            and fc.resultLimits.global_ and len(chosen) < fc.resultLimits.global_ \
+            and any(k in config.providers for k in _DIRECT_SOURCES):
+        return await get_streams(config, media_type, video_id, secret, ttl, direct=True)
+
+    preloading: list[Stream] = []
+    pre = config.preloadStreams
+    if pre.enabled and chosen:
+        try:
+            picked = judge.selector().select(chosen, pre.selector or DEFAULT_PRELOAD_SELECTOR)
+        except Exception as err:
+            picked = []
+            problems.append(("Preload", f"the selector didn't work: {err}"))
+        preloading = [x for x in picked if x.type == "debrid" and x.service][
+            :1 if pre.singleStream else 5]
+    preload_ids = {x.id for x in preloading}
+
+    def _debrid_stream(s: Stream, t, p, svc, inside) -> dict:
+        idx = "auto"
+        if t.file_idx is not None:
+            idx = str(t.file_idx)
+        elif s.cached and inside and inside.file_id is not None:
+            idx = str(inside.file_id)
+        detail, hints = _meta(t, p)
+        mark, suffix = ("⚡", "+") if s.cached else ("⏳", "")
+        f = fmt(t, p, "debrid", svc.short, s.service, bool(s.cached), s) or (None, None)
+        return {
+            "name": f[0] or f"InfiniTerra\n[{mark}{svc.short}{suffix}] {p.resolution}",
+            "title": f[1] or f"{t.title}\n{detail}",
+            "url": f"{base}/{secret}/playback/{s.service}/{t.info_hash}/{idx}{qs}"
+                   f"&sig={sigv(s.service, t.info_hash, idx, season, episode, video_id)}",
+            "behaviorHints": hints,
+        }
+
+    def _token(**values) -> str:
+        return base64.urlsafe_b64encode(json.dumps(values).encode()).decode().rstrip("=")
+
+    def _direct_stream(s: Stream, t, p) -> dict:
+        from .crypto import encrypt_config
+        source, link, pidx = usenet_urls[t.info_hash]
+        detail, hints = _meta(t, p)
+        url = link
+        if s.service == "nntp":
+            url = f"{base}/{secret}/playback/nzb/" + _token(
+                eu=encrypt_config(link), p=pidx, f=None, s=season, e=episode,
+                sig=sigv("nzb", link, pidx, season, episode, None))
+        elif source in ("KC", "WCO", "APM"):
+            url = f"{base}/{secret}/playback/direct/" + _token(
+                eu=encrypt_config(link), sig=_csig(cache_key(secret)[:16], "direct", link))
+        elif source == "EN":
+            url = f"{base}/{secret}/playback/easy/" + _token(
+                eu=encrypt_config(link), sig=_csig(cache_key(secret)[:16], "easy", link))
+        f = fmt(t, p, "usenet", source, "usenet", True, s) or (None, None)
+        res = "DS" if p.resolution == "unknown" and s.type == "http" else p.resolution
+        out = {"name": f[0] or f"InfiniTerra\n[⚡{source}] {res}",
+               "title": f[1] or f"{t.title}\n{detail}", "url": url, "behaviorHints": hints}
+        if source == "NZB":
+            out["nzbUrl"] = link
+        headers = direct_headers.get(t.info_hash) if source == "HDH" else None
+        if source in ("KC", "WCO"):
+            headers = {"Referer": "https://embed.wcostream.com/" if source == "WCO"
+                       else "https://megaplay.buzz/",
+                       "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Firefox/140"}
+        if headers:
+            out["behaviorHints"] = {**hints, "proxyHeaders": {"request": headers}}
         return out
 
-    for b in buckets.values():
-        b.sort(key=_sort_key)
+    def _p2p_stream(s: Stream, t, p) -> dict:
+        detail, hints = _meta(t, p)
+        f = fmt(t, p, "p2p", s=s) or (None, None)
+        return {
+            "name": f[0] or f"InfiniTerra\n{p.resolution}",
+            "title": f[1] or f"{t.title}\n{detail}",
+            "infoHash": t.info_hash,
+            **({"fileIdx": t.file_idx} if t.file_idx is not None else {}),
+            "sources": [f"dht:{t.info_hash}"] + [f"tracker:{tr}" for tr in _TRACKERS],
+            "behaviorHints": {**hints, "notWebReady": True, "seeders": t.seeders,
+                              "indexer": t.tracker or ""},
+        }
 
-    def _emit_ok(stype: str, svc_name: str = "") -> bool:
-        for cat, val in (("streamTypes", stype), ("service", svc_name)):
-            lists = (config.filters or {}).get(cat) or {}
-            exc = {v.lower() for v in lists.get("excluded", [])}
-            if val and val in exc:
-                return False
-            req = {v.lower() for v in lists.get("required", [])}
-            if req and val not in req:
-                return False
-        return True
+    streams = []
+    if judge.blocked and fc.digitalReleaseFilter.showInfoOnFilter:
+        streams.append({"name": "InfiniTerra\nNot out yet", "title": judge.blocked,
+                        "externalUrl": base})
+    top["regex"] = max((x.regex_score for x in chosen if x.regex_score is not None), default=None)
+    top["se"] = max((x.expr_score for x in chosen if x.expr_score is not None), default=None)
+    shown = 0
+    for s in chosen:
+        t, p = s.payload["t"], s.payload["p"]
+        if s.type == "debrid":
+            st = _debrid_stream(s, t, p, s.payload["svc"], s.payload["inside"])
+        elif "nsvc" in s.payload:
+            st = _nzb_service_stream(
+                s.payload["nsvc"], t, p, usenet_urls[t.info_hash][1], s.cached, s)
+        elif s.type == "p2p":
+            st = _p2p_stream(s, t, p)
+        else:
+            st = _direct_stream(s, t, p)
+        hints = st.setdefault("behaviorHints", {})
+        group = playmode.binge_group(s, shown, config.autoPlay)
+        if group:
+            hints["bingeGroup"] = group
+        else:
+            hints.pop("bingeGroup", None)
+        streams.append(st)
+        shown += 1
+        if config.externalDownloads:
+            dl = playmode.download_stream(st)
+            if dl:
+                streams.append(dl)
 
-    _t_emit_start = time.monotonic()
-    for res_name in res_order + [r for r in buckets if r not in res_rank]:
-        bucket = buckets.get(res_name) or []
-        if not bucket and not any(x[1].resolution == res_name for x in kept_usenet):
-            continue
-        res_count = 0
-        fam: dict[str, list[dict]] = {"debrid": [], "usenet": [], "p2p": []}
+    sources: dict[str, dict] = {}
+    seen_found: set[tuple] = set()
+    for c in candidates:
+        key = (c.addon_id, c.info_hash or c.filename)
+        if key not in seen_found:
+            seen_found.add(key)
+            sources.setdefault(c.addon_id or "?", {})["found"] = \
+                sources.get(c.addon_id or "?", {}).get("found", 0) + 1
+    for c in chosen:
+        v = sources.setdefault(c.addon_id or "?", {})
+        v["shown"] = v.get("shown", 0) + 1
+    for name in set(src_time) | src_failed | src_cut:
+        v = sources.setdefault(name, {})
+        v["seconds"] = src_time.get(name)
+        v["failed"] = name in src_failed
+        v["late"] = name in src_cut and stop_reason == "no answer in time"
+    removed = dict(judge.removed)
+    if early is not None:
+        for k, n in early.test.removed.items():
+            removed[k] = removed.get(k, 0) + n
+    finished = time.monotonic()
+    timing = {"📝 Title details": _t_meta_done - t_start,
+              "📥 Sources": _t_scrape_done - _t_meta_done,
+              "⚡ Debrid cache check": check_seconds,
+              "🔍 Filter, sort and limit": engine_seconds,
+              "Total": finished - t_start}
+    stats, forced = playmode.statistics(
+        config.statistics, kept=len(chosen), removed=removed, sources=sources,
+        timing=timing, unmatched=unmatched)
+    stat_streams = [playmode.info_stream(title, text, f"{base}/configure") for title, text in stats]
+    if not found_hashes and not candidates and config.statistics.showFilterStatsOnNoStreams:
+        stat_streams.append(playmode.info_stream(
+            "🔍 No results", "None of your sources found anything for this title."
+            + (f"\nSome sources gave {stop_reason}." if stop_reason == "no answer in time" else ""),
+            f"{base}/configure"))
+    if config.statistics.position == "top":
+        streams[:0] = stat_streams
+    else:
+        streams += stat_streams
+    if problems and not config.hideErrors:
+        streams += [playmode.error_stream(name, text, f"{base}/configure") for name, text in problems]
 
-        if use_debrid:
-            for svc_name, svc in svc_objs:
-                svc_count = 0
-                for t, p in bucket:
-                    if config.totalResults and total >= config.totalResults:
-                        break
-                    if config.maxReturnPerQuality and res_count >= config.maxReturnPerQuality:
-                        break
-                    if config.resultsPerProvider and svc_count >= config.resultsPerProvider:
-                        break
-                    svc_hits = cache_hits.get(t.info_hash) or {}
-                    cached = svc_name in svc_hits
-                    if not cached and svc.supports_cache_check and config.disableUncached:
-                        continue
-                    if not _emit_ok("debrid", svc_name):
-                        continue
-
-                    idx = "auto"
-                    if t.file_idx is not None:
-                        idx = str(t.file_idx)
-                    elif cached and svc_hits[svc_name]:
-                        target = pick_file(svc_hits[svc_name], None, season, episode)
-                        if target and target.file_id is not None:
-                            idx = str(target.file_id)
-                    detail, hints = _meta(t, p)
-                    mark = "⚡" if cached else "⏳"
-                    suffix = "+" if cached else ""
-                    f = fmt(t, p, "debrid", svc.short, svc_name, cached)
-                    fam["debrid"].append({
-                        "name": (f[0] or f"InfiniTerra\n[{mark}{svc.short}{suffix}] {p.resolution}") if f else f"InfiniTerra\n[{mark}{svc.short}{suffix}] {p.resolution}",
-                        "title": (f[1] or f"{t.title}\n{detail}") if f else f"{t.title}\n{detail}",
-                        "url": f"{base}/{secret}/playback/{svc_name}/{t.info_hash}/{idx}{qs}"
-                               f"&sig={sigv(svc_name, t.info_hash, idx, season, episode, video_id)}",
-                        "behaviorHints": hints,
-                    })
-                    svc_count += 1
-                    res_count += 1
-                    total += 1
-                if (config.totalResults and total >= config.totalResults) or (
-                    config.maxReturnPerQuality and res_count >= config.maxReturnPerQuality
-                ):
-                    break
-
-        for ut, up in (x for x in kept_usenet if x[1].resolution == res_name):
-            if config.totalResults and total >= config.totalResults:
-                break
-            if config.maxReturnPerQuality and res_count >= config.maxReturnPerQuality:
-                break
-            src_name, link, pidx = usenet_urls[ut.info_hash]
-            if not _emit_ok("usenet", src_name.lower()):
-                continue
-            detail, hints = _meta(ut, up)
-            url = link
-            if src_name == "NZB" and config.nntpProviders:
-                from .crypto import encrypt_config
-                tok = base64.urlsafe_b64encode(json.dumps(
-                    {"eu": encrypt_config(link), "p": pidx, "f": None,
-                     "s": season, "e": episode,
-                     "sig": sigv("nzb", link, pidx, season, episode,
-                                 None)}).encode()).decode().rstrip("=")
-                url = f"{base}/{secret}/playback/nzb/{tok}"
-            elif src_name in ("KC", "WCO", "APM"):
-                from .crypto import encrypt_config
-                tok = base64.urlsafe_b64encode(json.dumps(
-                    {"eu": encrypt_config(link),
-                     "sig": _csig(cache_key(secret)[:16], "direct",
-                                 link)}).encode()).decode().rstrip("=")
-                url = f"{base}/{secret}/playback/direct/{tok}"
-            elif src_name == "HDH":
-                url = link
-            elif src_name in ("EN", "easynews"):
-                from .crypto import encrypt_config
-                tok = base64.urlsafe_b64encode(json.dumps(
-                    {"eu": encrypt_config(link),
-                     "sig": _csig(cache_key(secret)[:16], "easy",
-                                 link)}).encode()).decode().rstrip("=")
-                url = f"{base}/{secret}/playback/easy/{tok}"
-            fu = fmt(ut, up, "usenet", src_name, "usenet", True)
-            upres = "DS" if (up.resolution == "unknown"
-                             and src_name in ("KC", "WCO", "APM", "HDH")) else up.resolution
-            stream = {
-                "name": (fu[0] or f"InfiniTerra\n[⚡{src_name}] {upres}") if fu else f"InfiniTerra\n[⚡{src_name}] {upres}",
-                "title": (fu[1] or f"{ut.title}\n{detail}") if fu else f"{ut.title}\n{detail}",
-                "url": url,
-                "behaviorHints": hints,
-            }
-            if src_name == "NZB":
-                stream["nzbUrl"] = link
-            if src_name == "HDH" and direct_headers.get(ut.info_hash):
-                stream["behaviorHints"] = {**hints,
-                    "proxyHeaders": {"request": direct_headers[ut.info_hash]}}
-            if src_name in ("KC", "WCO", "APM"):
-                ref = ("https://embed.wcostream.com/" if src_name == "WCO"
-                       else "https://embed.settlar.io/" if src_name == "APM"
-                       else "https://megaplay.buzz/")
-                if src_name != "APM":
-                    ph = {"Referer": ref,
-                          "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Firefox/140"}
-                    stream["behaviorHints"] = {**hints,
-                        "proxyHeaders": {"request": ph}}
-            fam["usenet"].append(stream)
-            res_count += 1
-            total += 1
-
-        if config.emitRawStreams or config.enableTorrent or not use_debrid:
-            for t, p in bucket:
-                if config.totalResults and total >= config.totalResults:
-                    break
-                if config.maxReturnPerQuality and res_count >= config.maxReturnPerQuality:
-                    break
-                if not _emit_ok("p2p"):
-                    continue
-                detail, hints = _meta(t, p)
-                fr = fmt(t, p, "p2p")
-                fam["p2p"].append({
-                    "name": (fr[0] or f"InfiniTerra\n{p.resolution}") if fr else f"InfiniTerra\n{p.resolution}",
-                    "title": (fr[1] or f"{t.title}\n{detail}") if fr else f"{t.title}\n{detail}",
-                    "infoHash": t.info_hash,
-                    "sources": [f"dht:{t.info_hash}"] + [f"tracker:{tr}" for tr in _TRACKERS],
-                    "behaviorHints": {**hints, "notWebReady": True,
-                                      "seeders": t.seeders,
-                                      "indexer": t.tracker or ""},
-                })
-                res_count += 1
-                total += 1
-
-        for f in config.modeOrder or ["debrid", "usenet", "p2p"]:
-            streams.extend(fam.get(f) or [])
-
-        if config.totalResults and total >= config.totalResults:
-            break
-    try:
-        import logging
-        logging.getLogger("infiniterra.perf").info(
-            "perf %s %s: scrape=%.1fs cachecheck+fmt=%.1fs streams=%d",
-            media_type, video_id,
-            _t_scrape_done - _t_meta_done,
-            time.monotonic() - _t_scrape_done, len(streams))
-        logging.getLogger("infiniterra.perf").warning(
-            "perf-emit %s: pre-emit=%.1fs emitloop=%.1fs",
-            video_id, _t_emit_start - _t_scrape_done,
-            time.monotonic() - _t_emit_start)
-    except Exception:
-        pass
-    stream_cache[ck] = streams
+    if preloading:
+        asyncio.create_task(playmode.preload(config, secret, [
+            (x.service, x.payload["t"].info_hash,
+             x.payload["t"].file_idx if x.payload["t"].file_idx is not None else None,
+             season, episode) for x in preloading]))
+    logging.getLogger("infiniterra.perf").info(
+        "perf %s %s: scrape=%.1fs rest=%.1fs candidates=%d streams=%d", media_type, video_id,
+        _t_scrape_done - _t_meta_done, time.monotonic() - _t_scrape_done, len(candidates),
+        len(streams))
+    stream_cache.put(ck, streams, ttl)
+    _RUNS.put(ck, (chosen, fc, req), ttl)
 
     if media_type == "series" and config.prepareNextEpisode:
         nxt = _next_video_id(meta, imdb_id, season, episode, is_anime)
@@ -971,9 +1018,10 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
             cfg = config.model_copy(
                 update={"prepareNextEpisode": False, "forceCacheNextEpisode": False}
             )
-            asyncio.create_task(get_streams(cfg, media_type, nxt, secret))
+            asyncio.create_task(get_streams(cfg, media_type, nxt, secret, ttl=3 * 3600))
 
     return streams
+
 
 def _next_video_id(meta: MetaInfo, raw_id: str, season, episode, is_anime) -> str | None:
     if is_anime:
@@ -991,6 +1039,7 @@ def _next_video_id(meta: MetaInfo, raw_id: str, season, episode, is_anime) -> st
     ns, ne = meta.episodes[idx + 1]
     return f"{raw_id}:{ns}:{ne}"
 
+
 async def force_next_episode(client, config: UserConfig, media_type: str,
                              video_id: str, secret: str):
     try:
@@ -998,46 +1047,52 @@ async def force_next_episode(client, config: UserConfig, media_type: str,
         if not m:
             return
         raw_id = m.group(1)
-        is_anime = raw_id.startswith("kitsu:")
-        if is_anime:
+        is_anime = not raw_id.startswith("tt")
+        if raw_id.startswith("anilist:"):
+            meta = await get_anilist_meta(client, int(raw_id.split(":")[1]))
+        elif is_anime:
             meta = await get_kitsu_meta(client, int(raw_id.split(":")[1]))
-            season, episode = None, int(m.group(2)) if m.group(2) else None
         else:
             meta = await get_meta(client, media_type, raw_id)
+        if is_anime:
+            season, episode = None, int(m.group(2)) if m.group(2) else None
+        else:
             season = int(m.group(2)) if m.group(2) else None
             episode = int(m.group(3)) if m.group(3) else None
         if not meta:
             return
         nxt = _next_video_id(meta, raw_id, season, episode, is_anime)
-        if not nxt:
+        if not nxt or _FORCED.get((secret, nxt)):
             return
-        cfg = config.model_copy(
-            update={"prepareNextEpisode": False, "forceCacheNextEpisode": False}
-        )
-        streams = await get_streams(cfg, media_type, nxt, secret)
-        if any("⚡" in s["name"] for s in streams):
+        _FORCED[(secret, nxt)] = True
+        fc = config.filter_config().model_copy(update={
+            "excludeUncached": False, "excludeUncachedFromAddons": [],
+            "excludeUncachedFromServices": [], "excludeUncachedFromStreamTypes": []})
+        cfg = config.model_copy(update={"prepareNextEpisode": False,
+                                        "forceCacheNextEpisode": False, "filtering": fc})
+        await get_streams(cfg, media_type, nxt, secret, ttl=3 * 3600)
+        run = _RUNS.get(_result_key(cfg, media_type, nxt, secret))
+        if not run:
             return
-        url = next((s["url"] for s in streams if "url" in s), None)
-        if not url:
-            return
-        parts = url.split("/playback/")[1].split("/") if "/playback/" in url else []
-        if len(parts) < 2:
-            return
-        svc_name, info_hash = parts[0], parts[1]
-        entry = next((e for e in config.debridServices if e.service == svc_name), None)
-        try:
-            svc = build_service(svc_name, entry.apiKey, entry) if entry else None
-        except Exception:
-            svc = None
-        if svc:
-            nm = _RE_VIDEO_ID.match(nxt)
-            if is_anime:
-                await svc.resolve(client, info_hash, None, None,
-                                  int(nm.group(2)) if nm else None)
-            else:
-                await svc.resolve(client, info_hash, None,
-                                  int(nm.group(2)) if nm else None,
-                                  int(nm.group(3)) if nm else None)
-    except Exception:
+        chosen, rfc, rreq = run
+        picked = engine.Filterer(rfc, rreq).selector().select(
+            chosen, config.precacheSelector or DEFAULT_PRECACHE_SELECTOR)
+        picked = [x for x in picked if x.type == "debrid" and x.service and not x.cached]
+        nm = _RE_VIDEO_ID.match(nxt)
+        if is_anime:
+            ns, ne = None, int(nm.group(2)) if nm and nm.group(2) else None
+        else:
+            ns = int(nm.group(2)) if nm and nm.group(2) else None
+            ne = int(nm.group(3)) if nm and nm.group(3) else None
+        for x in picked[:1 if config.precacheSingleStream else 3]:
+            entry = next((e for e in config.debridServices if e.service == x.service), None)
+            svc = build_service(x.service, entry.apiKey, entry) if entry else None
+            if svc:
+                t = x.payload["t"]
+                log.info("caching the next episode %s on %s", nxt, x.service)
+                await svc.resolve(client, t.info_hash, t.file_idx, ns, ne)
+    except Exception as e:
+        log.debug("force next episode: %s", e)
         return
+
 

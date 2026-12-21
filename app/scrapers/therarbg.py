@@ -1,8 +1,8 @@
-
 import httpx
 
 from .base import Scraper, Torrent, hash_from_magnet, parse_size
 from ..urlvalidate import bounded_get
+
 
 class TheRarBgScraper(Scraper):
     name = "therarbg"
@@ -46,6 +46,7 @@ class TheRarBgScraper(Scraper):
                     seeders=seeders,
                     tracker="therarbg",
                     magnet=magnet,
+                    posted=it.get("timestamp") or it.get("added") or it.get("date"),
                 ))
             if out:
                 break

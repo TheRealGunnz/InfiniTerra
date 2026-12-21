@@ -1,4 +1,3 @@
-
 import re
 from dataclasses import dataclass
 
@@ -8,6 +7,7 @@ RAR4_MARK = b"\x52\x61\x72\x21\x1a\x07\x00"
 RAR5_MARK = b"\x52\x61\x72\x21\x1a\x07\x01\x00"
 VIDEO_EXT = re.compile(r"\.(mkv|mp4|m4v|avi|mov|webm)$", re.I)
 
+
 @dataclass
 class RarEntry:
     name: str
@@ -15,6 +15,7 @@ class RarEntry:
     data_size: int
     file_size: int
     stored: bool
+
 
 def volume_sort_key(name: str) -> tuple:
     n = name.lower()
@@ -31,6 +32,7 @@ def volume_sort_key(name: str) -> tuple:
         return (2, int(m.group(1)))
     return (9, 0)
 
+
 def rar_volumes(files: list[NzbFile]) -> list[NzbFile] | None:
     vols = [f for f in files
             if re.search(r"(\.part\d+\.r|\.r(ar|\d+)?$|\.\d{3}$)",
@@ -42,6 +44,7 @@ def rar_volumes(files: list[NzbFile]) -> list[NzbFile] | None:
     vols.sort(key=lambda f: volume_sort_key(f.name))
     return vols if len(vols) >= 1 else None
 
+
 def merge_volumes(vols: list[NzbFile]) -> tuple[NzbFile, list[int]]:
     merged = NzbFile(name=vols[0].name, subject="merged-volumes")
     vol_idx = []
@@ -51,12 +54,14 @@ def merge_volumes(vols: list[NzbFile]) -> tuple[NzbFile, list[int]]:
             vol_idx.append(vi)
     return merged, vol_idx
 
+
 def parse_rar_heads(data: bytes) -> tuple[str, list[RarEntry]]:
     if data[:7] == RAR4_MARK:
         return "rar4", _parse_rar4(data)
     if data[:8] == RAR5_MARK:
         return "rar5", _parse_rar5(data)
     return "", []
+
 
 def _parse_rar4(data: bytes) -> list[RarEntry]:
     out = []
@@ -101,6 +106,7 @@ def _parse_rar4(data: bytes) -> list[RarEntry]:
             break
     return out
 
+
 def _varint(data: bytes, pos: int) -> tuple[int, int]:
     val = shift = 0
     while pos < len(data):
@@ -111,6 +117,7 @@ def _varint(data: bytes, pos: int) -> tuple[int, int]:
             break
         shift += 7
     return val, pos
+
 
 def _parse_rar5(data: bytes) -> list[RarEntry]:
     out = []
@@ -146,6 +153,7 @@ def _parse_rar5(data: bytes) -> list[RarEntry]:
             file_size=file_sz, stored=(data_sz == file_sz)))
         pos = data_off + data_sz
     return out
+
 
 def pick_rar_video(entries: list[RarEntry],
                    season: int | None = None,

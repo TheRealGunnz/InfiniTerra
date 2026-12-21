@@ -1,7 +1,7 @@
-
 import asyncio
 import re
 import ssl as _ssl
+
 
 class _Conn:
     __slots__ = ("r", "w")
@@ -9,6 +9,7 @@ class _Conn:
     def __init__(self, r, w):
         self.r = r
         self.w = w
+
 
 class NNTPPool:
     def __init__(self, host: str, port: int = 563, username: str = "",
@@ -186,7 +187,9 @@ class NNTPPool:
         finally:
             self._sem.release()
 
+
 _POOLS: dict[tuple, "NNTPPool"] = {}
+
 
 async def get_pool(prov: dict, maxsize: int = 32) -> "NNTPPool":
     import hashlib

@@ -1,10 +1,10 @@
-
 import json
 import re
 from functools import lru_cache
 from pathlib import Path
 
 _DATA = Path(__file__).parent.parent / "data" / "ranked_regex.json"
+
 
 @lru_cache(maxsize=1)
 def _patterns() -> list[tuple[re.Pattern, int]]:
@@ -26,6 +26,8 @@ def _patterns() -> list[tuple[re.Pattern, int]]:
     out.sort(key=lambda t: -t[1])
     return out
 
+
+@lru_cache(maxsize=20000)
 def release_score(title: str | None) -> int:
     if not title:
         return 0

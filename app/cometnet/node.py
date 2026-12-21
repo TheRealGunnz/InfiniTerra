@@ -1,4 +1,3 @@
-
 import asyncio
 import hashlib
 import ipaddress
@@ -29,6 +28,7 @@ PING_INTERVAL = 30.0
 CONNECT_BACKOFF_MAX = 300.0
 MAX_FAILURES = 5
 
+
 class PeerConnection:
     def __init__(self, ws, node_id: str, public_key_hex: str,
                  is_outbound: bool, alias: str | None = None):
@@ -54,6 +54,7 @@ class PeerConnection:
             return True
         except Exception:
             return False
+
 
 class CometNetNode:
     def __init__(self, identity: NodeIdentity, peers: list[str],
@@ -210,6 +211,7 @@ class CometNetNode:
                 self._pending_joins.append((pool, code, node))
             except Exception:
                 continue
+
 
     @staticmethod
     def _manifest_sig_ok(m, sig_hex: str) -> bool:
@@ -695,10 +697,13 @@ class CometNetNode:
                 "peer_list": sorted({c.alias or nid[:8]
                                      for nid, c in self.connections.items()})}
 
+
 _node: CometNetNode | None = None
+
 
 def get_node() -> CometNetNode | None:
     return _node
+
 
 async def start_node(settings) -> CometNetNode:
     global _node

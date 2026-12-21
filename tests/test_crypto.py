@@ -1,6 +1,7 @@
 from app.config_model import UserConfig, load_config
 from app.crypto import decrypt_config, encrypt_config
 
+
 def test_config_codec_roundtrip():
     cfg = UserConfig(
         debridServices=[{"service": "torbox", "apiKey": "k"}],
@@ -10,6 +11,7 @@ def test_config_codec_roundtrip():
     loaded = load_config(token)
     assert loaded.debridServices[0].service == "torbox"
     assert loaded.totalResults == 10
+
 
 def test_invalid_token():
     assert decrypt_config("not-a-real-token") is None

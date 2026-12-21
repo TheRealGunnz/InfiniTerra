@@ -16,8 +16,10 @@ _SHOW_LINK = re.compile(r'href="(https://www\.wco\.tv/anime/([^"]+))"')
 _EMBED_IFRAME = re.compile(
     r'iframe\s+id="frameNewcizgifilmuploads0"\s+src="([^"]+)"')
 
+
 async def _fetch(client, url):
     return await cloudscrape.fetch(client, url)
+
 
 async def resolve_wco(client, page_url: str) -> str | None:
     try:
@@ -77,6 +79,7 @@ async def resolve_wco(client, page_url: str) -> str | None:
     except Exception:
         return None
     return None
+
 
 class WCOTvScraper(Scraper):
     name = "wcotv"

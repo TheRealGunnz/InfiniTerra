@@ -1,4 +1,3 @@
-
 import re
 import urllib.parse
 
@@ -8,6 +7,7 @@ from .base import Scraper, Torrent, hash_from_magnet, parse_size
 from ..urlvalidate import bounded_get
 
 _MIRRORS = ("https://tpb.party", "https://thepiratebay.foundation")
+
 
 class TPBScraper(Scraper):
     name = "tpb"

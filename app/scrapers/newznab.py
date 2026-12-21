@@ -1,10 +1,10 @@
-
 import xml.etree.ElementTree as ET
 
 import httpx
 
 from ..usenet import UsenetItem
 from ..urlvalidate import revalidated_get, url_allowed, safe_xml
+
 
 class NewznabScraper:
     name = "newznab"
@@ -33,6 +33,7 @@ class NewznabScraper:
         except (httpx.HTTPError, ValueError, ET.ParseError):
             return []
 
+
 def _parse_json(res: dict, source: str) -> list[UsenetItem]:
     items = (res.get("channel", {}) or {}).get("item") or res.get("item") or []
     out = []
@@ -46,14 +47,17 @@ def _parse_json(res: dict, source: str) -> list[UsenetItem]:
             or enc.get("_length") or enc.get("length") or item.get("size") \
             or _attr(item, "size")
         out.append(_item(title=item.get("title") or "",
-                         nzb_url=url, size=size, source=source))
+                         nzb_url=url, size=size, source=source,
+                         posted=_attr(item, "usenetdate") or item.get("pubDate")))
     return [x for x in out if x and x.url]
+
 
 def _attr(item: dict, name: str):
     for a in item.get("newznab:attr") or []:
         if isinstance(a, dict) and a.get("_name") == name:
             return a.get("_value")
     return None
+
 
 def _parse_xml(text: str, source: str) -> list[UsenetItem]:
     out = []
@@ -62,14 +66,18 @@ def _parse_xml(text: str, source: str) -> list[UsenetItem]:
         enc = item.find("enclosure")
         url = enc.get("url") if enc is not None else None
         size = enc.get("length") if enc is not None else None
-        out.append(_item(title=title, nzb_url=url, size=size, source=source))
+        when = next((a.get("value") for a in item.iter()
+                     if a.tag.endswith("attr") and a.get("name") == "usenetdate"), None)
+        out.append(_item(title=title, nzb_url=url, size=size, source=source,
+                         posted=when or item.findtext("pubDate")))
     return [x for x in out if x and x.url]
 
-def _item(title, nzb_url, size, source) -> UsenetItem | None:
+
+def _item(title, nzb_url, size, source, posted=None) -> UsenetItem | None:
     if not title or not nzb_url:
         return None
     try:
         size = int(size) if size else None
     except (TypeError, ValueError):
         size = None
-    return UsenetItem(title=title, size=size, url=nzb_url, source=source)
+    return UsenetItem(title=title, size=size, url=nzb_url, source=source, posted=posted)

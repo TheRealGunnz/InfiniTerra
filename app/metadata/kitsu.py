@@ -1,4 +1,3 @@
-
 import httpx
 
 from ..cache import meta_cache
@@ -6,6 +5,7 @@ from .cinemeta import MetaInfo
 from ..urlvalidate import bounded_get
 
 _API = "https://kitsu.app/api/edge"
+
 
 async def get_kitsu_meta(client: httpx.AsyncClient, kitsu_id: int) -> MetaInfo | None:
     ck = f"kitsu:{kitsu_id}"
@@ -42,6 +42,8 @@ async def get_kitsu_meta(client: httpx.AsyncClient, kitsu_id: int) -> MetaInfo |
     count = a.get("episodeCount") or 0
     info = MetaInfo(imdb_id=f"kitsu:{kitsu_id}", name=aliases[0], year=year,
                     type=mtype, aliases=aliases,
-                    episodes=[(1, i) for i in range(1, min(int(count or 0), 5000) + 1)])
+                    episodes=[(1, i) for i in range(1, min(int(count or 0), 5000) + 1)],
+                    runtime=a.get("episodeLength") or None, released=a.get("startDate"),
+                    genres=["Animation"], country="Japan")
     meta_cache[ck] = info
     return info

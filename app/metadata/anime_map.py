@@ -1,4 +1,3 @@
-
 import time
 
 import httpx
@@ -10,7 +9,8 @@ _TTL = 7 * 86400
 _loaded_at = 0.0
 _kitsu_to_anilist: dict[int, int] = {}
 _kitsu_to_imdb: dict[int, str] = {}
-_imdb_to_anilist: dict[str, int] = {}
+_imdb_to_anilist: dict[str, dict[int | None, list[tuple[int, int]]]] = {}
+
 
 async def ensure_loaded(client: httpx.AsyncClient):
     global _loaded_at
@@ -38,11 +38,27 @@ async def ensure_loaded(client: httpx.AsyncClient):
         if kitsu and imdb:
             _kitsu_to_imdb[kitsu] = f"tt{imdb}" if isinstance(imdb, int) else str(imdb)
         if anilist and imdb:
-            _imdb_to_anilist[str(imdb)] = anilist
+            season = (item.get("season") or {}).get("tvdb")
+            skipped = (item.get("episode_offset") or {}).get("tvdb") or 0
+            parts = _imdb_to_anilist.setdefault(str(imdb), {}).setdefault(season, [])
+            if (skipped, anilist) not in parts:
+                parts.append((skipped, anilist))
     _loaded_at = time.time()
+
 
 def kitsu_to_anilist(kitsu_id: int) -> int | None:
     return _kitsu_to_anilist.get(kitsu_id)
 
-def imdb_to_anilist(imdb_id: str) -> int | None:
-    return _imdb_to_anilist.get(imdb_id)
+
+def imdb_to_anilist(imdb_id: str, season: int | None = None,
+                    episode: int | None = None) -> int | None:
+    seasons = _imdb_to_anilist.get(imdb_id) or {}
+    parts = seasons.get(season) or seasons.get(None) or []
+    if not parts and len(seasons) == 1:
+        parts = next(iter(seasons.values()))
+    begun = [p for p in parts if p[0] < (episode or 1)]
+    return max(begun)[1] if len({p[0] for p in begun}) > 1 else begun[0][1] if begun else None
+
+
+def is_known_imdb(imdb_id: str) -> bool:
+    return imdb_id in _imdb_to_anilist

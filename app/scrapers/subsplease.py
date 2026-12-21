@@ -1,9 +1,9 @@
-
 import httpx
 from urllib.parse import urlparse, parse_qs
 
 from .base import Scraper, Torrent, hash_from_magnet
 from ..urlvalidate import bounded_get
+
 
 class SubsPleaseScraper(Scraper):
     name = "subsplease"
@@ -41,6 +41,7 @@ class SubsPleaseScraper(Scraper):
                     magnet=magnet,
                 ))
         return out
+
 
 def _xl(magnet: str) -> int | None:
     try:

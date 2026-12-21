@@ -1,0 +1,219 @@
+import asyncio
+import time
+
+import httpx
+import pytest
+
+from app import source_check as sc
+from app import source_status as ss
+from app.config_model import UserConfig
+
+
+@pytest.fixture
+def net(monkeypatch):
+    seen, hosts = [], {}
+
+    def h(req):
+        seen.append(req)
+        return hosts[req.url.host](req)
+    monkeypatch.setattr(sc, "_client", lambda: httpx.AsyncClient(
+        transport=httpx.MockTransport(h)))
+
+    async def allowed(url, **k):
+        return "10.0.0" not in url
+    monkeypatch.setattr(sc, "url_allowed", allowed)
+    monkeypatch.setattr("app.urlvalidate.url_allowed", allowed)
+    real = asyncio.sleep
+    monkeypatch.setattr(asyncio, "sleep", lambda s: real(0))
+    monkeypatch.setattr(sc, "_direct", asyncio.Semaphore(8))
+    sc._recent.clear()
+    return seen, hosts
+
+
+def run(**cfg):
+    return asyncio.run(sc.check(UserConfig(**cfg)))
+
+
+class Fake:
+    def __init__(self, n):
+        self.n = n
+
+    async def search(self, client, *a):
+        if self.n == "boom":
+            await client.get("https://site.x/secret?key=1")
+        return list(range(self.n)) if isinstance(self.n, int) else []
+
+
+def status(ok, age=60, took=900, slow=False, detail=""):
+    return {"ok": ok, "checkedAt": (time.time() - age) * 1000, "took": took,
+            "slow": slow, "detail": detail}
+
+
+@pytest.fixture
+def store(monkeypatch, tmp_path):
+    monkeypatch.setattr(ss, "_FILE", tmp_path / "s.json")
+    monkeypatch.setattr(ss, "_rows", {})
+    monkeypatch.setattr(ss, "_limit", asyncio.Semaphore(6))
+    made = []
+    answers = {}
+
+    def scraper(name):
+        made.append(name)
+        return Fake(answers.get(name, 1))
+    monkeypatch.setattr(ss, "_scraper", scraper)
+    return ss._rows, made, answers
+
+
+def test_recent_results_are_shown_without_a_search(net, store):
+    rows, made, _ = store
+    rows.update(tpb=status(True), x1337x=status(False, detail="HTTP 403"),
+                yts=status(True, slow=True), zilean=status(True))
+    got = run(providers=["tpb", "x1337x", "yts", "zilean"])["results"]
+    assert {k: v["state"] for k, v in got.items()} == {
+        "tpb": "up", "x1337x": "down", "yts": "slow", "zilean": "up"}
+    assert got["x1337x"]["detail"] == "HTTP 403" and not made and not net[0]
+
+
+def test_only_missing_and_old_results_are_checked(net, store):
+    rows, made, answers = store
+    rows.update(yts=status(True), bt4g=status(True, age=7200))
+    answers["eztv"] = 0
+    got = run(providers=["yts", "bt4g", "eztv"])["results"]
+    assert sorted(made) == ["bt4g", "eztv"]
+    assert [got[n]["state"] for n in ("yts", "bt4g", "eztv")] == ["up", "up", "down"]
+    assert got["eztv"]["detail"] == "The search found nothing"
+
+
+def test_rest_between_checks_whoever_asks(store):
+    rows, made, _ = store
+    rows.update(yts=status(True, age=500), tpb=status(False, age=200),
+                bt4g=status(False, age=300), nyaa=status(True, age=900))
+
+    async def go():
+        tasks = ss.start(["yts", "tpb", "bt4g", "nyaa", "orion", "nope", "nyaa"])
+        assert ss.start(["bt4g"]) == [tasks[0]], "a running check is shared"
+        await asyncio.gather(*tasks)
+    asyncio.run(go())
+    assert sorted(made) == ["bt4g", "nyaa"]
+    assert ss.json.loads(ss._FILE.read_text())["bt4g"]["ok"] is True
+
+
+def test_the_reason_is_kept_without_the_address(store, monkeypatch):
+    _, _, answers = store
+    answers.update(yts="boom")
+
+    async def forbidden(self, request):
+        return httpx.Response(403)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", forbidden)
+
+    async def go():
+        await asyncio.gather(*ss.start(["yts"]))
+    asyncio.run(go())
+    assert ss.row("yts")["detail"] == "HTTP 403"
+
+
+def test_board_endpoints_and_member_key(store, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+    s = sc.get_settings()
+    monkeypatch.setattr(s, "admin_token", "admin")
+    monkeypatch.setattr(s, "member_key", "member")
+    c = TestClient(create_app())
+    listed = {x["id"]: x for x in c.get("/api/sources").json()["sources"]}
+    assert listed["tpb"]["label"] == "The Pirate Bay" and listed["orion"]["needsKey"]
+    assert c.post("/api/sources/check", json={"sources": ["orion"]}).json() == {"started": 0}
+
+    def codes(key):
+        h = {"Authorization": f"Bearer {key}"}
+        return (c.post("/api/validate-key", json={}, headers=h).status_code != 401,
+                c.get("/cometnet/store-sample", headers=h).status_code)
+    assert codes("member") == (True, 401)
+    assert codes("admin") == (True, 200)
+    assert codes("wrong") == (False, 401)
+    assert c.post("/api/format-preview", json={}).status_code == 200
+
+
+def test_every_provider_on_the_page_is_known():
+    import re
+    from pathlib import Path
+    page = (Path(sc.__file__).parent / "webapp" / "configure.html").read_text()
+    part = page[page.index("const PROVIDER_GROUPS"):page.index("const PROVIDERS =")]
+    assert set(re.findall(r'"([a-z0-9_]+)"', part)) == set(ss.SOURCES)
+
+
+def test_own_zilean_is_tested_instead_of_the_standard_one(net):
+    seen, hosts = net
+    hosts["my.zilean"] = lambda r: httpx.Response(200, json=[{"info_hash": "a" * 40}])
+    got = run(providers=["zilean"], zileanUrl="https://my.zilean/")["results"]["zilean"]
+    assert (got["state"], got["own"]) == ("up", True)
+    assert [str(r.url) for r in seen] == ["https://my.zilean/dmm/search"]
+    run(providers=["zilean"], zileanUrl="https://my.zilean/")
+    assert len(seen) == 1, "a second click must not test again"
+    hosts["my.zilean"] = lambda r: httpx.Response(200, text="<html>")
+    sc._recent.clear()
+    assert run(providers=["zilean"], zileanUrl="https://my.zilean/")[
+        "results"]["zilean"]["state"] == "down"
+    got = run(providers=["zilean"], zileanUrl="http://10.0.0.5:8181")["results"]["zilean"]
+    assert got["state"] == "down" and "Private" in got["detail"]
+
+
+@pytest.mark.parametrize("title,state,words", [
+    ("Film 1080p", "up", "works"),
+    ("⚠️ ERROR! \nInvalid User API Key\nThe key is invalid.", "down", "Invalid User API Key"),
+    ("ERROR! \nDaily limit reached", "up", "limit")])
+def test_orion(net, title, state, words):
+    net[1]["5a0d1888fa64-orion.baby-beamup.club"] = lambda r: httpx.Response(
+        200, json={"streams": [{"title": title}]})
+    got = run(providers=["orion"], orionApiKey="K")["results"]["orion"]
+    assert got["state"] == state and words in got["detail"]
+    assert len(net[0]) == 1
+
+
+def test_torrentclaw_needs_hashes_not_just_results(net):
+    t = {"rawTitle": "x"}
+    net[1]["torrentclaw.to"] = lambda r: httpx.Response(
+        200, json={"results": [{"torrents": [t]}]})
+    cfg = {"providers": ["torrentclaw"], "torrentclawApiKey": "K"}
+    assert run(**cfg)["results"]["torrentclaw"]["state"] == "down"
+    t["infoHash"] = "a" * 40
+    assert run(**cfg)["results"]["torrentclaw"]["state"] == "up"
+
+
+def test_missing_keys_ask_for_one_without_a_request(net):
+    got = run(providers=["orion", "torrentclaw"])["results"]
+    assert {v["state"] for v in got.values()} == {"setup"} and not net[0]
+
+
+def test_extras(net):
+    seen, hosts = net
+    hosts["addon.x"] = lambda r: httpx.Response(200, json={"streams": [{"infoHash": "a"}]})
+    hosts["prowlarr.x"] = lambda r: httpx.Response(
+        200 if r.headers["x-api-key"] == "P" else 401, json=[{"enable": True}, {"enable": False}])
+    hosts["jackett.x"] = lambda r: httpx.Response(
+        200, text='<error code="100" description="Invalid API Key"/>')
+    hosts["nzb.x"] = lambda r: httpx.Response(200, text="<rss><channel><item/></channel></rss>")
+    cfg = {"providers": [], "addonSources": [
+        {"name": "mine", "url": "https://addon.x/cfg/manifest.json"}],
+        "newznabIndexers": [{"name": "geek", "url": "https://nzb.x", "apiKey": "k"}]}
+    got = run(**cfg, indexerManager={"type": "prowlarr", "url": "https://prowlarr.x", "apiKey": "P"})
+    assert [(v["name"], v["state"]) for v in got["extras"]] == [
+        ("Prowlarr", "up"), ("mine", "up"), ("geek", "up")]
+    assert "/cfg/stream/movie/tt0111161.json" in {r.url.path for r in seen}
+    got = run(providers=[], indexerManager={"type": "prowlarr", "url": "https://prowlarr.x", "apiKey": "bad"})
+    assert "check the key" in got["extras"][0]["detail"]
+    got = run(providers=[], indexerManager={"type": "jackett", "url": "https://jackett.x", "apiKey": "bad"})
+    assert got["extras"][0]["detail"] == "Invalid API Key"
+
+
+def test_endpoint_is_public_and_limited(net, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+    from app.routes import api
+    monkeypatch.setattr(sc.get_settings(), "admin_token", "t", raising=False)
+    api._TEST_BUCKET.clear()
+    c = TestClient(create_app())
+    codes = [c.post("/api/indexer-test", json={"providers": []}).status_code for _ in range(11)]
+    assert codes == [200] * 10 + [429]
+    assert c.get("/api/server-info").status_code == 200

@@ -1,8 +1,13 @@
+import asyncio
 
 import httpx
 
-from .base import CachedFile, DebridService, pick_file
+from .base import CachedFile, DebridService, jdict, pick_file
 from ..urlvalidate import bounded_get
+
+
+_DEAD = ("error", "magnet_error", "virus", "dead")
+
 
 class RealDebridService(DebridService):
     name = "realdebrid"
@@ -16,7 +21,7 @@ class RealDebridService(DebridService):
     async def validate_key(self, client) -> bool:
         try:
             r = await bounded_get(client, f"{self.API}/user", headers=self._h())
-            return r.status_code == 200 and bool(r.json().get("id"))
+            return r.status_code == 200 and bool(jdict(r).get("id"))
         except (httpx.HTTPError, ValueError):
             return False
 
@@ -30,29 +35,36 @@ class RealDebridService(DebridService):
         if not tid:
             return None
 
-        ok = await self._post(
-            client, f"{self.API}/torrents/selectFiles/{tid}", {"files": "all"}
-        )
-        if ok is None:
-            return None
-
-        info = await self._get(client, f"{self.API}/torrents/info/{tid}")
-        if not info:
-            return None
-        if info.get("status") != "downloaded":
-            return None
+        info, chosen = None, False
+        for wait in (0.5, 1, 1.5, 2, 0):
+            info = await self._get(client, f"{self.API}/torrents/info/{tid}")
+            if not isinstance(info, dict) or not info:
+                return None
+            status = info.get("status")
+            if status == "downloaded":
+                break
+            if status in _DEAD or not wait:
+                return None
+            if status == "waiting_files_selection" and not chosen:
+                if await self._post(
+                        client, f"{self.API}/torrents/selectFiles/{tid}",
+                        {"files": "all"}) is None:
+                    return None
+                chosen = True
+            await asyncio.sleep(wait)
 
         selected = [f for f in (info.get("files") or []) if f.get("selected")]
         links = info.get("links") or []
         if not selected or not links:
             return None
 
-        cfiles = [CachedFile(f.get("id"), f.get("path"), f.get("bytes")) for f in selected]
+        cfiles = [CachedFile((f.get("id") or 0) - 1, f.get("path"), f.get("bytes"))
+                  for f in selected]
         target = pick_file(cfiles, file_idx, season, episode)
         if not target:
             return None
         pos = cfiles.index(target)
-        if pos >= len(links):
+        if len(links) != len(selected):
             return None
 
         dl = await self._post(client, f"{self.API}/unrestrict/link", {"link": links[pos]})
@@ -65,7 +77,8 @@ class RealDebridService(DebridService):
         if not isinstance(data, list):
             return None
         for t in data:
-            if (t.get("hash") or "").lower() == info_hash.lower():
+            if (t.get("hash") or "").lower() == info_hash.lower() \
+                    and t.get("status") not in _DEAD:
                 return t.get("id")
         return None
 
@@ -89,7 +102,7 @@ class RealDebridService(DebridService):
             r = await client.post(url, data=form, headers=self._h())
             if r.status_code >= 400:
                 return None
-            data = r.json() if r.content else {}
+            data = jdict(r) if r.content else {}
             if data.get("error_code") == 31:
                 return {}
             return None if data.get("error") else data

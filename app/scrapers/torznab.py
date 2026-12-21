@@ -1,4 +1,3 @@
-
 import xml.etree.ElementTree as ET
 
 import httpx
@@ -7,6 +6,7 @@ from ..urlvalidate import revalidated_get, url_allowed, safe_xml
 from .base import Scraper, Torrent, hash_from_magnet, parse_size
 
 _TZ_NS = "http://torznab.com/schemas/2015/feed"
+
 
 class TorznabScraper(Scraper):
     name = "torznab"
@@ -67,6 +67,7 @@ class TorznabScraper(Scraper):
                 seeders=seeders,
                 tracker=attrs.get("jackettindexer") or attrs.get("indexer") or "jackett",
                 magnet=magnet,
+                posted=item.findtext("pubDate"),
             ))
         return out
 
@@ -97,5 +98,6 @@ class TorznabScraper(Scraper):
                 seeders=it.get("seeders"),
                 tracker=it.get("indexer") or "prowlarr",
                 magnet=magnet,
+                posted=it.get("publishDate"),
             ))
         return out

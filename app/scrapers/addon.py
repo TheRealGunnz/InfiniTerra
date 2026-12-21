@@ -1,4 +1,3 @@
-
 import asyncio
 import base64
 import json
@@ -6,6 +5,7 @@ import re
 
 import httpx
 
+from ..filtering.attrs import languages_from_flags
 from .base import Scraper, Torrent, parse_size
 
 _SEEDERS = re.compile(r"👤\s*(\d+)")
@@ -14,11 +14,13 @@ _TRACKER = re.compile(r"(?:⚙️|🔍|🔎)\s*([^\n|•]+)")
 _FILE_LINE = re.compile(r"^(?:📄|📁|📂)\s*(.+)$", re.MULTILINE)
 _LEADING_ICONS = re.compile(r"^[^\w\[(]+")
 
+
 def b64_config(config: dict, url_safe: bool = False) -> str:
     raw = json.dumps(config, separators=(",", ":")).encode()
     if url_safe:
         return base64.urlsafe_b64encode(raw).decode().rstrip("=")
     return base64.b64encode(raw).decode()
+
 
 def comet_url(base: str) -> str:
     return f"{base.rstrip('/')}/" + b64_config({
@@ -33,15 +35,18 @@ def comet_url(base: str) -> str:
                     "remove_unknown_languages": False},
     })
 
+
 def stremthru_torz_url(base: str) -> str:
     base = base.rstrip("/")
     if not base.endswith("/stremio/torz"):
         base += "/stremio/torz"
     return f"{base}/" + b64_config({"stores": [{"c": "p2p", "t": ""}]})
 
+
 def cauldron_url(base: str) -> str:
     return f"{base.rstrip('/')}/" + b64_config(
         {"providers": [], "stream_mode": "all"}, url_safe=True)
+
 
 def orion_url(base: str, api_key: str, link_limit: int = 10) -> str:
     return f"{base.rstrip('/')}/" + b64_config({
@@ -52,10 +57,12 @@ def orion_url(base: str, api_key: str, link_limit: int = 10) -> str:
         "additionalParameters": "",
     })
 
+
 def hdhub_url(base: str) -> str:
     return f"{base.rstrip('/')}/" + b64_config({
         "torbox": "unset", "qualities": "2160p,1080p,720p,480p",
         "sort": "desc", "tb_only": False}, url_safe=True)
+
 
 def stream_title(s: dict) -> str:
     hints = s.get("behaviorHints") or {}
@@ -68,6 +75,7 @@ def stream_title(s: dict) -> str:
         if candidate and str(candidate).strip():
             return str(candidate).strip()
     return _LEADING_ICONS.sub("", first).strip()
+
 
 def addon_video_id(imdb_id: str | None, media_type: str, season, episode,
                    reads_kitsu: bool) -> str | None:
@@ -83,10 +91,13 @@ def addon_video_id(imdb_id: str | None, media_type: str, season, episode,
         return f"{imdb_id}:{season}:{episode or 1}"
     return imdb_id
 
+
 class AddonScraper(Scraper):
+    by_id = True
     def __init__(self, name: str, base_url: str, reads_kitsu: bool = True):
         self.name = name
-        self.base_url = base_url.rstrip("/")
+        self.base_url = re.sub(r"^stremio://", "https://", base_url.strip()) \
+            .removesuffix("/manifest.json").rstrip("/")
         self.reads_kitsu = reads_kitsu
         self._pending: dict[str, asyncio.Future] = {}
 
@@ -131,8 +142,16 @@ class AddonScraper(Scraper):
                 tracker=f"{self.name}|{tracker.group(1).strip()}" if tracker else self.name,
                 file_idx=s.get("fileIdx"),
                 trusted=True,
+                filename=_text(hints.get("filename")),
+                folder=_text(hints.get("folderName")),
+                languages=languages_from_flags(text),
             ))
         return out
+
+
+def _text(v) -> str | None:
+    return v.strip()[:512] or None if isinstance(v, str) else None
+
 
 async def _is_dead(client, url: str, headers: dict | None) -> bool:
     try:
@@ -146,8 +165,8 @@ async def _is_dead(client, url: str, headers: dict | None) -> bool:
         return page
     return r.status_code in (400, 404, 410) or (r.status_code == 403 and not page)
 
-class DirectAddonScraper(AddonScraper):
 
+class DirectAddonScraper(AddonScraper):
     async def search(self, client, query, media_type, imdb_id=None, season=None, episode=None):
         import hashlib
         from ..urlvalidate import url_allowed

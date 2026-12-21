@@ -22,6 +22,7 @@ _DATAID = re.compile(r'data-mediaid="(\d+)"')
 _MP_KEY = b"i?LMTAx0Q6,:}50U".ljust(32, b"\x00")
 _MP_IV = b"W0;27ToaUpl_P%'c".ljust(16, b"\x00")
 
+
 def _decrypt_sources(enc: str) -> dict | None:
     try:
         ct = base64.urlsafe_b64decode(enc + "=" * (-len(enc) % 4))
@@ -31,6 +32,7 @@ def _decrypt_sources(enc: str) -> dict | None:
         return json.loads(pt)
     except Exception:
         return None
+
 
 async def resolve_direct(client, page_url: str) -> str | None:
     try:
@@ -75,6 +77,7 @@ async def resolve_direct(client, page_url: str) -> str | None:
             "kc resolve exc: %s %s", type(exc).__name__, str(exc)[:150])
         return None
     return None
+
 
 class KimCartoonScraper(Scraper):
     name = "kimcartoon"

@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, WebSocket
@@ -9,13 +10,19 @@ from .routes import (api_pub_router, api_router, configure_router, nzbp_router,
                      playback_router, stremio_router)
 from .settings import get_settings
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     node = None
     s = get_settings()
+    sync_task = None
     if s.cometnet_enabled:
-        from .cometnet import start_node
-        node = await start_node(s)
+        from .cometnet import remote, start_node
+        if remote.remote_url():
+            import asyncio
+            sync_task = asyncio.create_task(remote.sync_loop())
+        else:
+            node = await start_node(s)
     auth_warn()
     dmm_task = None
     if s.dmm_enabled:
@@ -35,6 +42,8 @@ async def lifespan(app: FastAPI):
     yield
     if dmm_task:
         dmm_task.cancel()
+    if sync_task:
+        sync_task.cancel()
     if node:
         await node.stop()
     from .nntp.pool import _POOLS
@@ -42,10 +51,11 @@ async def lifespan(app: FastAPI):
     await _a.gather(*(p.close() for p in _POOLS.values()),
                     return_exceptions=True)
 
+
 MAX_BODY = 256 * 1024
 
-class BodyLimit:
 
+class BodyLimit:
     def __init__(self, app):
         self.app = app
 
@@ -72,15 +82,29 @@ class BodyLimit:
         except _TooLarge:
             await _too_large(send)
 
+
 class _TooLarge(Exception):
     pass
+
 
 async def _too_large(send):
     await send({"type": "http.response.start", "status": 413,
                 "headers": [(b"content-type", b"text/plain")]})
     await send({"type": "http.response.body", "body": b"request too large"})
 
+
+def _show_own_messages() -> None:
+    log = logging.getLogger("infiniterra")
+    log.setLevel(logging.INFO)
+    if not log.handlers:
+        out = logging.StreamHandler()
+        out.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
+        log.addHandler(out)
+        log.propagate = False
+
+
 def create_app() -> FastAPI:
+    _show_own_messages()
     from .netguard import install as install_netguard
     install_netguard()
     app = FastAPI(title="InfiniTerra", version=__version__, lifespan=lifespan,
@@ -134,9 +158,10 @@ def create_app() -> FastAPI:
 
         await node.handle_ws(WSAdapter())
 
-    @app.get("/")
+    @app.get("/", include_in_schema=False)
     async def root():
-        return {"name": "InfiniTerra", "version": __version__, "configure": "/configure"}
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse("/configure", status_code=302)
 
     @app.get("/healthz")
     async def healthz():
@@ -144,13 +169,22 @@ def create_app() -> FastAPI:
 
     @app.get("/cometnet/stats", dependencies=[Depends(require_admin)])
     async def cometnet_stats():
-        from .cometnet import get_node
+        from .cometnet import get_node, remote
+        if remote.remote_url():
+            import httpx
+            async with httpx.AsyncClient() as client:
+                return await remote.stats(client)
         node = get_node()
         return node.stats() if node else {"enabled": False}
 
     @app.get("/cometnet/search", dependencies=[Depends(require_admin)])
     async def cometnet_search(q: str, limit: int = 50):
-        from .cometnet import get_node
+        from .cometnet import get_node, remote
+        if remote.remote_url():
+            import httpx
+            async with httpx.AsyncClient() as client:
+                return {"results": await remote.search(
+                    client, title=q, limit=max(1, min(limit, 200)))}
         node = get_node()
         if not node:
             return {"enabled": False}
@@ -185,5 +219,6 @@ def create_app() -> FastAPI:
                            for t in items[: min(n, 30)]]}
 
     return app
+
 
 app = create_app()

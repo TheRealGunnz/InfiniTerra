@@ -1,8 +1,8 @@
-
 import httpx
 
-from .base import CachedFile, DebridService, pick_file
+from .base import CachedFile, DebridService, jdict, pick_file
 from ..urlvalidate import bounded_get
+
 
 class TorboxService(DebridService):
     name = "torbox"
@@ -16,7 +16,7 @@ class TorboxService(DebridService):
     async def validate_key(self, client) -> bool:
         try:
             r = await bounded_get(client, f"{self.API}/user/me", headers=self._h())
-            return bool(r.json().get("success"))
+            return bool(jdict(r).get("success"))
         except (httpx.HTTPError, ValueError):
             return False
 
@@ -31,7 +31,7 @@ class TorboxService(DebridService):
                     headers=self._h(),
                 )
                 r.raise_for_status()
-                data = r.json().get("data") or {}
+                data = jdict(r).get("data") or {}
             except (httpx.HTTPError, ValueError):
                 continue
 
@@ -101,7 +101,7 @@ class TorboxService(DebridService):
                 params["id"] = torrent_id
             r = await bounded_get(client, f"{self.API}/torrents/mylist", params=params, headers=self._h())
             r.raise_for_status()
-            data = r.json().get("data") or []
+            data = jdict(r).get("data") or []
         except (httpx.HTTPError, ValueError):
             return None
         if isinstance(data, dict):
@@ -113,6 +113,15 @@ class TorboxService(DebridService):
                 return t
         return None
 
+    async def listing(self, client) -> list:
+        try:
+            r = await bounded_get(client, f"{self.API}/torrents/mylist", headers=self._h())
+            r.raise_for_status()
+            data = jdict(r).get("data")
+        except (httpx.HTTPError, ValueError):
+            return []
+        return data if isinstance(data, list) else []
+
     async def _add_magnet(self, client, info_hash) -> str | None:
         magnet = f"magnet:?xt=urn:btih:{info_hash}"
         try:
@@ -122,7 +131,7 @@ class TorboxService(DebridService):
                 files={"magnet": (None, magnet)},
             )
             r.raise_for_status()
-            data = r.json().get("data") or {}
+            data = jdict(r).get("data") or {}
             return data.get("torrent_id") or data.get("id")
         except (httpx.HTTPError, ValueError):
             return None
@@ -140,7 +149,7 @@ class TorboxService(DebridService):
                 headers=self._h(),
             )
             r.raise_for_status()
-            data = r.json().get("data")
+            data = jdict(r).get("data")
         except (httpx.HTTPError, ValueError):
             return None
         if isinstance(data, str):

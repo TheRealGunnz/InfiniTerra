@@ -1,4 +1,3 @@
-
 import hashlib
 import re
 
@@ -8,6 +7,7 @@ from .kwik import resolve_kwik
 
 _API = "https://animepahe.pw/api"
 _KWIK = re.compile(r'(?:data-src|href|src)="(https?://kwik\.[a-z]+/[ef]/[^"]+)"')
+
 
 async def _api(client, params: str):
     url = f"{_API}?{params}"
@@ -27,6 +27,7 @@ async def _api(client, params: str):
     except ValueError:
         return None
 
+
 async def resolve_animepahe(client, play_url: str) -> str | None:
     html = await cloudscrape.fetch(client, play_url)
     if not html:
@@ -37,6 +38,7 @@ async def resolve_animepahe(client, play_url: str) -> str | None:
         if out:
             return out
     return None
+
 
 class AnimePaheScraper(Scraper):
     name = "animepahe"

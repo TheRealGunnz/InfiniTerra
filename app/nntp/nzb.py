@@ -1,4 +1,3 @@
-
 import re
 from dataclasses import dataclass, field
 
@@ -6,14 +5,17 @@ from ..urlvalidate import safe_xml
 
 import httpx
 
+
 VIDEO_EXT = re.compile(r"\.(mkv|mp4|m4v|avi|mov|webm)$", re.I)
 RAR_EXT = re.compile(r"\.(rar|r\d\d|par2|rev)$", re.I)
+
 
 @dataclass
 class NzbSegment:
     msg_id: str
     enc_size: int
     num: int = 0
+
 
 @dataclass
 class NzbFile:
@@ -25,6 +27,7 @@ class NzbFile:
     def enc_total(self) -> int:
         return sum(s.enc_size for s in self.segments)
 
+
 async def fetch_nzb(client: httpx.AsyncClient, url: str) -> list[NzbFile]:
     from ..urlvalidate import revalidated_get, url_allowed
     if not await url_allowed(url):
@@ -34,6 +37,7 @@ async def fetch_nzb(client: httpx.AsyncClient, url: str) -> list[NzbFile]:
     if len(r.content) > 20_000_000:
         raise RuntimeError("nzb too large")
     return parse_nzb(r.text)
+
 
 def parse_nzb(text: str) -> list[NzbFile]:
     root = safe_xml(text)
@@ -58,6 +62,7 @@ def parse_nzb(text: str) -> list[NzbFile]:
         out.append(NzbFile(name=name, subject=subject, segments=segs))
     return out
 
+
 def pick_video(files: list[NzbFile], file_idx: int | None = None,
                season: int | None = None,
                episode: int | None = None) -> NzbFile | None:
@@ -81,11 +86,14 @@ def pick_video(files: list[NzbFile], file_idx: int | None = None,
                 return f
     return max(video, key=lambda f: f.enc_total)
 
+
 _RE_BARE_EP = re.compile(r"(?<![a-zA-Z0-9])e(\d{1,3})(?![a-zA-Z0-9])", re.I)
+
 
 def ep_match(name: str, episode: int) -> bool:
     m = _RE_BARE_EP.search(name)
     return bool(m) and int(m.group(1)) == episode
+
 
 def _name_from_subject(subject: str) -> str:
     m = re.search(r'"([^"]+)"', subject)
@@ -94,6 +102,7 @@ def _name_from_subject(subject: str) -> str:
     m = re.search(r"([\w.\-]+\.(?:mkv|mp4|m4v|avi|mov|webm|rar|r\d\d|par2))",
                   subject, re.I)
     return m.group(1) if m else subject
+
 
 def _segnum(msg_id: str) -> int:
     return int(re.sub(r"\D", "", msg_id) or 0)

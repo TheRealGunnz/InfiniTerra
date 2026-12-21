@@ -1,4 +1,3 @@
-
 import re
 from dataclasses import dataclass
 from urllib.parse import quote
@@ -8,12 +7,15 @@ import httpx
 _SEARCH = "https://members.easynews.com/2.0/search/solr-search/advanced"
 _FEX = "m4v,3gp,mov,divx,xvid,wmv,avi,mpg,mpeg,mp4,mkv,avc,flv,webm"
 
+
 @dataclass
 class UsenetItem:
     title: str
     size: int | None
     url: str
     source: str = "easynews"
+    posted: object = None
+
 
 class EasynewsSource:
     name = "easynews"
@@ -69,8 +71,10 @@ class EasynewsSource:
                 title=fname,
                 size=_size(item.get("rawSize") or item.get("4")),
                 url=url,
+                posted=item.get("ts") or item.get("timestamp") or item.get("5"),
             ))
         return out
+
 
 def _dl_url(base, down_url, dl_farm, dl_port, fid, title, ext, sig):
     ext = f".{ext.lstrip('.')}" if ext and not ext.startswith(".") else ext
@@ -81,9 +85,11 @@ def _dl_url(base, down_url, dl_farm, dl_port, fid, title, ext, sig):
     url = f"{base}/dl/{fid}/{quote(title + ext)}"
     return f"{url}?sig={sig}" if sig else url
 
+
 def quote_for_url(base: str) -> str:
     m = re.match(r"https://(.+?@)", base)
     return m.group(1) if m else ""
+
 
 def _params(query, pby):
     return {
@@ -92,6 +98,7 @@ def _params(query, pby):
         "s2": "dsize", "s2d": "-", "s3": "dtime", "s3d": "-",
         "pby": str(pby), "safeO": "0", "gps": query, "fty[]": "VIDEO",
     }
+
 
 def _size(v) -> int | None:
     try:

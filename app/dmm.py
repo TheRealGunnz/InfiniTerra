@@ -1,4 +1,3 @@
-
 import asyncio
 import json
 import logging
@@ -26,8 +25,10 @@ BLOB_PATH = Path("data/dmm.blobs")
 MAX_AGE_HOURS = 24
 _FRAG = re.compile(r'hashlist#([^"<]+)')
 
+
 def _norm(title: str) -> str:
     return " ".join(re.findall(r"[a-z0-9]+", title.lower()))
+
 
 def _db() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -42,6 +43,7 @@ def _db() -> sqlite3.Connection:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_dmm_file ON dmm(file)")
     return conn
 
+
 def decode_fragment(frag: str) -> list[dict]:
     out = LZString.decompressFromEncodedURIComponent(frag.replace(" ", "+"))
     if not out:
@@ -50,6 +52,7 @@ def decode_fragment(frag: str) -> list[dict]:
         return json.loads(out)
     except ValueError:
         return []
+
 
 def _iter_zip_entries(zip_path: str):
     with zipfile.ZipFile(zip_path) as z:
@@ -64,6 +67,7 @@ def _iter_zip_entries(zip_path: str):
             if m:
                 yield m.group(1)
 
+
 def upsert_rows(rows: list[tuple]) -> int:
     if not rows:
         return 0
@@ -77,6 +81,7 @@ def upsert_rows(rows: list[tuple]) -> int:
         return conn.total_changes - before
     finally:
         conn.close()
+
 
 def import_hashlists(zip_path: str | None = None) -> int:
     from .settings import get_settings
@@ -136,17 +141,20 @@ def import_hashlists(zip_path: str | None = None) -> int:
         if not local:
             os.unlink(tmp_path)
 
+
 def stale() -> bool:
     try:
         return time.time() - float(STAMP_PATH.read_text()) > MAX_AGE_HOURS * 3600
     except Exception:
         return True
 
+
 def count() -> int:
     try:
         return _db().execute("SELECT COUNT(*) FROM dmm").fetchone()[0]
     except Exception:
         return 0
+
 
 def _git(*args: str) -> str:
     out = subprocess.run(
@@ -156,12 +164,14 @@ def _git(*args: str) -> str:
         raise RuntimeError(f"git {' '.join(args)}: {out.stderr[:200]}")
     return out.stdout.strip()
 
+
 def _ensure_repo() -> None:
     if (REPO_DIR / ".git").exists():
         return
     REPO_DIR.mkdir(parents=True, exist_ok=True)
     subprocess.run(["git", "init", "-q", str(REPO_DIR)], check=True)
     _git("remote", "add", "origin", REPO_URL)
+
 
 def _decode_file(path: Path) -> list[tuple]:
     try:
@@ -180,6 +190,7 @@ def _decode_file(path: Path) -> list[tuple]:
     except Exception:
         return []
 
+
 def _import_files(conn: sqlite3.Connection, names: list[str]) -> int:
     total = 0
     for name in names:
@@ -192,6 +203,7 @@ def _import_files(conn: sqlite3.Connection, names: list[str]) -> int:
                 "VALUES (?,?,?,?,?)", rows)
             total += len(rows)
     return total
+
 
 def import_git() -> dict:
     _ensure_repo()
@@ -242,6 +254,7 @@ def import_git() -> dict:
     finally:
         conn.close()
 
+
 def search(title: str, limit: int = 60) -> list[tuple]:
     words = [w for w in _norm(title).split() if len(w) > 1]
     if not words:
@@ -257,6 +270,7 @@ def search(title: str, limit: int = 60) -> list[tuple]:
         return rows
     except Exception:
         return []
+
 
 async def ensure_fresh() -> None:
     if not stale() and count() > 0:

@@ -1,10 +1,11 @@
-
 import httpx
 
 from .base import Scraper, Torrent, parse_size
 from ..urlvalidate import bounded_get
 
+
 class YTSScraper(Scraper):
+    by_id = "imdb"
     name = "yts"
     supports = {"movie"}
 
@@ -51,5 +52,6 @@ class YTSScraper(Scraper):
                     seeders=t.get("seeds"),
                     tracker="yts",
                     magnet=t.get("url"),
+                    posted=t.get("date_uploaded_unix"),
                 ))
         return out

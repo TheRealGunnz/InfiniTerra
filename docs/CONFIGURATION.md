@@ -1,80 +1,76 @@
-# InfiniTerra — Configuration Reference
+# InfiniTerra settings
 
-Every variable the app reads. `INFINITERRA_ADMIN_TOKEN` is required for
-any non-localhost deployment.
+Settings go in `.env` next to `docker-compose.yml` (copy `.env.example`).
+Each one starts with `INFINITERRA_`. Restart the server after changing them:
+`docker compose up -d`.
 
-## Environment variables (.env)
+Everything a user picks on the configure page (services, keys, sources,
+filters, formatter, playback) is saved with their configuration, not here.
 
-| Variable | Required | Default | What it does |
-|---|---|---|---|
-| `INFINITERRA_ADMIN_TOKEN` | **YES (public)** | unset | Bearer gate on admin `/api/*` routes (validate-key, server-info, uptime, indexer-test, format-preview) and `/cometnet/stats`. `/api/config` is intentionally public — it is what the Configure page uses to mint manifest URLs for your users. Generate with `openssl rand -base64 32`. Without it + non-localhost base_url → admin API returns 503 (fail-closed). |
-| `INFINITERRA_BASE_URL` | YES | `http://localhost:8000` | Public URL of this instance — manifests + playback URLs are built from it. Must match what clients resolve. |
-| `INFINITERRA_SECRET_KEY` | no | `.infiniterra-secret` file | Fernet key for config-token encryption. Prefer the file: multi-line file supports key rotation (line 1 encrypts, all lines decrypt). |
-| `INFINITERRA_CONFIG_TTL` | no | `0` | Seconds until emitted config tokens expire. `0` = never. Rotation via multiple secret lines. |
-| `INFINITERRA_ACCESS_TEAM_URL` | no | unset | Cloudflare Access team URL — when set, Access JWTs are verified (`iss` must match). Pair with bearer (belt + suspenders). |
-| `INFINITERRA_ACCESS_AUD_TAG` | required if team URL set | unset | Access application AUD tag — JWT `aud` claim must match. |
-| `INFINITERRA_ZILEAN_URL` | no | `http://localhost:8181` | Zilean metadata-search endpoint. User-overridable per-config too. |
-| `INFINITERRA_KNABEN_URL` | no | `https://api.knaben.org` | Knaben API base. |
-| `INFINITERRA_COMET_URL` | no | `https://comet.feels.legal` | Comet instance used as a torrent source. |
-| `INFINITERRA_STREMTHRU_TORZ_URL` | no | `https://stremthru.13377001.xyz/stremio/torz` | StremThru Torz instance used as a torrent source. |
-| `INFINITERRA_CAULDRON_URL` | no | `https://cauldron.forthewizards.uk` | Cauldron instance used as a torrent source. |
-| `INFINITERRA_ORION_URL` | no | `https://5a0d1888fa64-orion.baby-beamup.club` | Orion addon used as a torrent source. Each user supplies their own Orion key. |
-| `INFINITERRA_HDHUB_URL` | no | `https://hdhub.thevolecitor.qzz.io` | HdHub addon used as a direct-stream source. |
-| `INFINITERRA_TSUKIHIME_URL` | no | `https://api.tsukihime.org` | TsukiHime API used as an anime torrent source. |
-| `INFINITERRA_STREMTHRU_URL` | no | official | Default StremThru endpoint. Per-config services can point elsewhere; private-IP targets rejected unless `allow_private_upstreams`. |
-| `INFINITERRA_DMM_ENABLED` | no | `false` | Enable the DMM hashlist for P2P discovery (git-incremental updates). |
-| `INFINITERRA_DMM_ZIP` | no | unset | Seed DMM from a local zip instead of git clone (one-time import). |
-| `INFINITERRA_FLARESOLVERR_URL` | no | unset | FlareSolverr endpoint (e.g. `http://flaresolverr:8191`) — solves Cloudflare-blocked indexers. Env-only, never user-configurable. |
-| `INFINITERRA_CF_COOKIES` | no | unset | Manual `domain=ua|cookie` lines for Cloudflare-bypassed indexers (alternative to FlareSolverr). |
-| `INFINITERRA_CF_BROWSER` | no | unset | Read `cf_clearance` from a local Firefox profile's cookies.sqlite (read-only access). |
-| `INFINITERRA_STAGING_DIR` | no | `~/infiniterra-staging` | Disk dir for NZB/RAR extraction staging. Docker: `/app/rar-tmp`. Must NOT be tmpfs for large archives. |
-| `INFINITERRA_UPSTREAM_TIMEOUT` | no | `15` | Per-upstream HTTP timeout (seconds). |
-| `INFINITERRA_HTTP_USER_AGENT` | no | `InfiniTerra/<ver>` | Outbound UA for scraper/metadata calls. |
-| `INFINITERRA_PROXY_URL` | no | unset | Route outbound HTTP through a proxy. |
-| `INFINITERRA_ALLOW_PRIVATE_UPSTREAMS` | no | `false` | Dev escape-hatch: permits private/loopback upstream URLs (disable SSRF guard). **Never enable in production.** |
+## The ones you need
 
-## Files the app needs
+| Setting | What it does |
+|---|---|
+| `INFINITERRA_BASE_URL` | The address people reach the server at. Install links are built from it. `http://localhost:8000` for this computer only, `https://your.domain` when public. |
+| `INFINITERRA_ADMIN_TOKEN` | Your own password for the admin API. With it unset, the server only answers admin requests from itself, and refuses them entirely when `BASE_URL` isn't local. |
+| `INFINITERRA_MEMBER_KEY` | The access key for the configure page. It is needed to make a new configuration and to check service keys. Change it whenever you like: existing installs keep working. |
 
-| Path | Purpose | Permissions |
-|---|---|---|
-| `.infiniterra-secret` | Fernet key material (auto-generated on first run if absent) | `600` |
-| `deploy/.env` | All variables above | `600` |
-| `data/` | DMM db, runtime state | uid-1000 writable |
-| `deploy/rar-tmp` | Extraction staging | uid-1000 writable |
+## Going public
 
-## Per-user config (the `/configure` page)
+| Setting | What it does |
+|---|---|
+| `TUNNEL_TOKEN` | The Cloudflare Tunnel token, for `docker compose --profile tunnel`. (No `INFINITERRA_` in front.) |
+| `INFINITERRA_PORT` | Docker only: the address and port the server listens on. Default `127.0.0.1:8000` (this computer only). |
+| `INFINITERRA_ACCESS_TEAM_URL` | Optional: a Cloudflare Access team address. Access logins then also count as admin. |
+| `INFINITERRA_ACCESS_AUD_TAG` | The Access application's AUD tag, needed with the team address. |
 
-Everything else is per-config-token, not per-server: scraper sources, debrid
-services + keys, NNTP providers, indexers (Torznab/Newznab), filters, result
-limits, resolution orders, formatters, device presets, Easynews. Configs are
-encrypted into the manifest URL itself — no server-side user accounts.
+## Sources
 
-## FlareSolverr (optional companion)
+| Setting | What it does |
+|---|---|
+| `INFINITERRA_FLARESOLVERR_URL` | A FlareSolverr or Byparr address, for the sites behind Cloudflare checks. With Docker's `solver` profile: `http://flaresolverr:8191/v1`. |
+| `INFINITERRA_CF_BROWSER` | `firefox`: reuse the Cloudflare pass of a Firefox profile on the same computer instead. |
+| `INFINITERRA_CF_COOKIES` | Or paste Cloudflare passes yourself: `domain~useragent~cookie`, comma-separated. |
+| `INFINITERRA_TORRENTCLAW_API_KEY` | A TorrentClaw key for users who don't set their own. |
+| `INFINITERRA_TMDB_API_KEY` | A TMDB key for users who don't set their own. It lets title matching use titles in every language and find digital release dates. |
+| `INFINITERRA_LOOKUP_CONTACT` | A web or mail address. Wikidata only answers programs that name one; with it set, title matching also asks Wikidata. |
+| `INFINITERRA_ZILEAN_URL` | The Zilean server used when a user picks Zilean without their own address. |
+| `INFINITERRA_STREMTHRU_URL` | The default StremThru server. |
+| `INFINITERRA_DMM_ENABLED` | `true` to download and search the DMM hashlist (about 2 GB). |
+| `INFINITERRA_DMM_MAX_AGE_HOURS` | How often the hashlist is refreshed. Default `24`. |
+| `INFINITERRA_ALLOW_PRIVATE_UPSTREAMS` | `true` lets users point Zilean, Jackett/Prowlarr, NzbDAV, AltMount or StremThru at addresses on your home network. Only for a server nobody else uses. |
+| `INFINITERRA_<SOURCE>_URL` | Every source's address can be changed, for mirrors or blocked domains: `INFINITERRA_NYAA_URL`, `INFINITERRA_TPB_URL`, `INFINITERRA_TGX_URL`, `INFINITERRA_TORRENTIO_URL` and so on. |
+| `INFINITERRA_COWS_URL` | The Cows addon the Fan Favorite option passes through to. Default `https://cows.infiniterra.live`. |
 
-```yaml
-flaresolverr:
-  image: ghcr.io/flaresolverr/flaresolverr:v3.3.21
-  networks: [internal]
-  environment: { LOG_LEVEL: warning, CAPTCHA_SOLVER: none }
-  deploy: { resources: { limits: { memory: 1G } } }
-  security_opt: [ no-new-privileges ]
-  cap_drop: [ ALL ]
-```
+## CometNet
 
-Solves are cached per-domain and shared across all users — one solve serves
-everyone until Cloudflare rotates it.
+CometNet shares torrent details (never files) between Comet and InfiniTerra
+servers. It is off by default.
 
-## Manifest URLs + inline edits
+| Setting | What it does |
+|---|---|
+| `INFINITERRA_COMETNET_ENABLED` | `true` to take part. |
+| `INFINITERRA_COMETNET_URL` | The address of a CometNet node you run separately. When set, InfiniTerra uses it instead of its own node. |
+| `INFINITERRA_COMETNET_BOOTSTRAP_NODES` | Public nodes to join, as a JSON list: `["wss://node.example"]`. |
+| `INFINITERRA_COMETNET_PEERS` | Nodes you always connect to, as a JSON list. |
+| `INFINITERRA_COMETNET_ADVERTISE_URL` | Your public `wss://` address, to accept connections from others (they reach `/cometnet/ws`). |
+| `INFINITERRA_COMETNET_NODE_ALIAS` | A name shown to other nodes. |
+| `INFINITERRA_COMETNET_MAX_PEERS` | Default `50`. |
+| `INFINITERRA_COMETNET_MODE` | `full` (share and receive), `consumer` (receive and pass on), `source` (share only) or `leech` (receive only). |
+| `INFINITERRA_COMETNET_KEY_PASSWORD` | Encrypts the node's private key on disk. |
 
-`POST /api/config` mints a short config id — manifests look like
-`https://host/JqFMTeA6pkDe/manifest.json` (12 chars). Configs persist in
-`data/cfgs/` so the same URL survives restarts — **back up `data/cfgs/`**
-with the rest of `data/` when migrating hosts.
+## Other
 
-Stremio's Configure button opens `/{id}/configure`, which loads the stored
-config (API keys/passwords masked as `__it_keep__` — leaving them untouched
-preserves the stored values) and saves edits back to the **same** manifest
-URL. No reinstall needed after changes.
+| Setting | What it does |
+|---|---|
+| `INFINITERRA_SECRET_KEY` | The key that signs playback links. Normally made and kept for you (in the Docker volume, or `.infiniterra-secret`). |
+| `INFINITERRA_HTTP_TIMEOUT` | Seconds to wait for one service or site. Default `15`. |
+| `INFINITERRA_SCRAPE_DEADLINE` | Seconds a search waits for sources before answering. Default `6`. |
+| `INFINITERRA_STAGING_DIR` | Where RAR Usenet releases are unpacked. Must be on disk, not in memory. |
 
-Long encrypted-token manifests still resolve — anything minted before this
-feature or by third-party tools keeps working.
+## Where things are kept
+
+Configurations are saved in `data/cfgs/` (the `infiniterra-data` Docker
+volume), one file each. Back it up to keep everyone's install links working
+when you move servers. `data/` also holds the DMM hashlist and the CometNet
+identity.

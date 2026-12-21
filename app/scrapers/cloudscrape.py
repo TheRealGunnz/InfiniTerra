@@ -1,4 +1,3 @@
-
 import asyncio
 import configparser
 import re
@@ -12,6 +11,7 @@ import httpx
 from ..settings import get_settings
 from ..urlvalidate import bounded_get
 
+
 def _cf_cookies() -> dict[str, tuple[str, str]]:
     out = {}
     raw = get_settings().cf_cookies or ""
@@ -21,8 +21,10 @@ def _cf_cookies() -> dict[str, tuple[str, str]]:
             out[bits[0].lower()] = (bits[1], bits[2])
     return out
 
+
 def _host(url: str) -> str:
     return urllib.parse.urlparse(url).netloc.lower().removeprefix("www.")
+
 
 def _firefox_entry(domain: str) -> tuple[str, str] | None:
     for ff_dir in (Path.home() / ".config/mozilla/firefox",
@@ -61,6 +63,7 @@ def _firefox_entry(domain: str) -> tuple[str, str] | None:
             return (ua, f"cf_clearance={row[0]}")
     return None
 
+
 def _firefox_ua(ff_dir: Path, cfg: configparser.RawConfigParser) -> str | None:
     for sec in cfg.sections():
         if not sec.startswith("Profile"):
@@ -77,11 +80,14 @@ def _firefox_ua(ff_dir: Path, cfg: configparser.RawConfigParser) -> str | None:
                     f"Gecko/20100101 Firefox/{m.group(1)}.0")
     return None
 
+
 _COOKIE_CACHE: dict[str, tuple[float, tuple[str, str] | None]] = {}
 _COOKIE_TTL = 300.0
 
+
 _SOLVED: dict = {}
 _SOLVE_LOCKS: dict = {}
+
 
 def _solved_entry(domain: str):
     from ..cache import TTLCache
@@ -89,6 +95,7 @@ def _solved_entry(domain: str):
     if not isinstance(_SOLVED, TTLCache):
         _SOLVED = TTLCache(ttl=3600, maxsize=200)
     return _SOLVED.get(domain)
+
 
 def _remember_solution(domain: str, sol: dict):
     ua = sol.get("userAgent") or ""
@@ -98,8 +105,10 @@ def _remember_solution(domain: str, sol: dict):
         _solved_entry(domain)
         _SOLVED[domain] = (ua, cookies)
 
+
 def _solve_lock(domain: str):
     return _SOLVE_LOCKS.setdefault(domain, asyncio.Lock())
+
 
 def _cookie_entry(url: str) -> tuple[str, str] | None:
     domain = _host(url)
@@ -115,8 +124,10 @@ def _cookie_entry(url: str) -> tuple[str, str] | None:
     _COOKIE_CACHE[domain] = (now, entry)
     return entry
 
+
 _INSECURE_HOSTS: set[str] = set()
 _INSECURE_CLIENT: httpx.AsyncClient | None = None
+
 
 def _insecure_client(ref: httpx.AsyncClient) -> httpx.AsyncClient:
     global _INSECURE_CLIENT
@@ -125,11 +136,13 @@ def _insecure_client(ref: httpx.AsyncClient) -> httpx.AsyncClient:
             timeout=ref.timeout, follow_redirects=True, verify=False)
     return _INSECURE_CLIENT
 
+
 def _is_challenge_page(text: str) -> bool:
     head = text[:3000]
     return ("<title>Redirecting...</title>" in head
             or "ddos-guard" in head.lower()
             or "<title>Just a moment" in head)
+
 
 async def fetch(client: httpx.AsyncClient, url: str,
                 flaresolverr_url: str | None = None,

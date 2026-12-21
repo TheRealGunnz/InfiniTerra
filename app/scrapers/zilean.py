@@ -1,8 +1,8 @@
-
 import httpx
 
 from ..urlvalidate import revalidated_get, url_allowed
 from .base import Scraper, Torrent, parse_size
+
 
 class ZileanScraper(Scraper):
     name = "zilean"
