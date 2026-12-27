@@ -1,3 +1,8 @@
+"""Compressed-RAR staging — Phase 3b.
+The store-path handles uncompressed RAR entries; for compressed ones we
+debrid-style stage the volumes to disk via NNTP, then `unar` extracts the
+video entry. Slow on cold start (full download), instant on replay."""
+
 import asyncio
 import hashlib
 import logging
@@ -27,6 +32,8 @@ async def stage_and_extract(pools: list, vols: list, nzb_url: str,
                             par_files: list | None = None,
                             season: int | None = None,
                             episode: int | None = None) -> str | None:
+    """Download volumes (and PAR2 sets), repair via par2repair if available,
+    extract via unar, return path to the video file. Cached per nzb_url."""
     _MAX_STAGE = 10 * 1024**3
     if sum(v.enc_total for v in vols) > _MAX_STAGE:
         return None
@@ -108,6 +115,8 @@ async def stage_and_extract(pools: list, vols: list, nzb_url: str,
 
 def _find_video(root: str, season: int | None = None,
                 episode: int | None = None) -> str | None:
+    """Largest video file; when s/e given, prefer the matching episode in
+    multi-episode archives."""
     cands = []
     for dirpath, _, names in os.walk(root):
         for n in names:

@@ -1,3 +1,8 @@
+"""Debrider — https://debrider.app/api/v1 (Bearer apikey).
+Cache check: POST /link/dlookup {data: [magnets]} -> result[] in the same
+order, each {cached, hash, files: [{name, size, download_link}]}.
+Resolve: the lookup's download_link, else POST /tasks -> GET /tasks/{id}."""
+
 import asyncio
 
 from .base import (CachedFile, DebridService, api_json, base_name, magnet_of,

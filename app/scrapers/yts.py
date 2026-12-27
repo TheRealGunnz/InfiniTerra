@@ -1,3 +1,5 @@
+"""YTS — movies only. query_term accepts an imdb code directly."""
+
 import httpx
 
 from .base import Scraper, Torrent, parse_size
@@ -5,7 +7,7 @@ from ..urlvalidate import bounded_get
 
 
 class YTSScraper(Scraper):
-    by_id = "imdb"
+    by_id = "imdb"   # by IMDb ID when there is one, otherwise by the query
     name = "yts"
     supports = {"movie"}
 

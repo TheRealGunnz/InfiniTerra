@@ -1,3 +1,9 @@
+"""AllDebrid — https://docs.alldebrid.com (Bearer apikey).
+/magnet/instant was removed, so there is no cache check: streams show as
+uncached and a cached magnet is ready the moment it is uploaded.
+Resolve: POST /v4/magnet/upload -> POST /v4.1/magnet/status (statusCode 4 =
+Ready) -> POST /v4/magnet/files ({n,s,l,e} tree) -> POST /v4/link/unlock."""
+
 import asyncio
 
 from .base import CachedFile, DebridService, api_json, magnet_of, pick_file
@@ -13,6 +19,7 @@ class AllDebridService(DebridService):
     supports_cache_check = False
 
     async def _api(self, client, method, path, form=None) -> dict:
+        """The `data` object, or {} on any failure."""
         _, d = await api_json(
             client, method, f"{_BASE}{path}", params={"agent": _AGENT},
             data=form, headers={"Authorization": f"Bearer {self.api_key}"})
@@ -64,12 +71,14 @@ class AllDebridService(DebridService):
 
 
 def _first(magnets) -> dict:
+    """`magnets` is a list, or the object itself when one id was asked for."""
     if isinstance(magnets, list):
         magnets = magnets[0] if magnets else None
     return magnets if isinstance(magnets, dict) else {}
 
 
 def _flatten(nodes):
+    """AD file tree: [{n,s,l, e:[children]}] -> flat leaf file list."""
     out = []
     for n in nodes or []:
         if n.get("e"):

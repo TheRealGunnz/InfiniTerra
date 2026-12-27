@@ -1,3 +1,6 @@
+"""User-written regular expressions and keywords, run safely: each test is
+limited to a few milliseconds, and a whole request to a few seconds."""
+
 import time
 from functools import lru_cache
 
@@ -14,6 +17,7 @@ class PatternError(ValueError):
 
 
 def split_pattern(text: str) -> tuple[str, str]:
+    """`/body/flags` or a bare body. The flag `n` is ours: "does not match"."""
     m = regex.match(r"^/(.+)/([gimuyn]*)$", text)
     return (m[1], m[2]) if m else (text, "")
 
@@ -23,6 +27,7 @@ def compile_pattern(text: str) -> regex.Pattern:
     if len(text) > MAX_PATTERN:
         raise PatternError(f"longer than {MAX_PATTERN} characters")
     body, flags = split_pattern(text)
+    # JavaScript writes (?<name>…) and \u{1F600}, and lets [ stand in a set
     body = regex.sub(r"\\u\{([0-9a-fA-F]{1,6})\}",
                      lambda m: regex.escape(chr(min(int(m[1], 16), 0x10FFFF))), body)
     f = regex.V0 | (0 if "u" in flags else regex.ASCII)
@@ -45,6 +50,9 @@ def keyword_pattern(words: list[str]) -> str:
 
 
 class Matcher:
+    """Runs patterns for one request. A pattern that takes too long is dropped
+    for the rest of the request and counts as not matching."""
+
     def __init__(self):
         self.left = REQUEST_BUDGET
         self.expression_time = EXPRESSION_BUDGET

@@ -1,3 +1,8 @@
+"""ani.pm — open JSON api keyed by anilist id, settlar HLS playback.
+Chain: search -> playback-bootstrap -> settlar session -> embed session
+-> media.settlar.io m3u8. No js challenge; embed/media hosts need only
+Referer/Origin headers, applied via stremio proxyHeaders."""
+
 import hashlib
 import json
 import re
@@ -21,11 +26,13 @@ async def _json(client, url, **kw):
 
 
 def parse_play_url(url: str):
+    """anipm play pseudo-url: https://anipm.pk/play/{anilistId}/{episode}"""
     m = re.match(r"https?://anipm\.pk/play/(\d+)/(\d+)", url)
     return (int(m.group(1)), int(m.group(2))) if m else (None, None)
 
 
 async def resolve_anipm(client, play_url: str) -> str | None:
+    """play pseudo-url -> media.settlar.io m3u8 (fresh tokens each time)."""
     anilist_id, episode = parse_play_url(play_url)
     if not anilist_id:
         return None

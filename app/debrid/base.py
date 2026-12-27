@@ -8,6 +8,8 @@ import httpx
 
 @dataclass
 class CachedFile:
+    """A file inside a cached torrent, as reported by instant-availability."""
+
     file_id: int | str | None
     name: str
     size: int | None
@@ -34,7 +36,8 @@ class DebridService(ABC):
     async def check_cached(
         self, client: httpx.AsyncClient, hashes: list[str]
     ) -> dict[str, list[CachedFile] | None]:
-        pass
+        """hash -> file list if cached (may be None/unknown), absent key = not cached.
+        Never raise — return {} on failure."""
 
     @abstractmethod
     async def resolve(
@@ -45,9 +48,11 @@ class DebridService(ABC):
         season: int | None,
         episode: int | None,
     ) -> str | None:
-        pass
+        """Full resolve at click time: ensure torrent exists on the service,
+        pick the target file, unrestrict -> direct CDN URL. None on failure."""
 
     async def validate_key(self, client: httpx.AsyncClient) -> bool:
+        """Cheap auth probe for the configure page."""
         return False
 
 
@@ -56,6 +61,7 @@ def magnet_of(info_hash: str) -> str:
 
 
 def jdict(r: httpx.Response) -> dict:
+    """The JSON object of a response, {} when it is anything else."""
     d = r.json()
     return d if isinstance(d, dict) else {}
 
@@ -66,6 +72,9 @@ def base_name(path) -> str:
 
 async def api_json(client, method: str, url: str,
                    max_bytes: int = 25_000_000, **kw) -> tuple[int, object]:
+    """One provider API call -> (status, parsed JSON or None). Redirects are
+    not followed (an API key must not travel to another host) and the body is
+    capped. Network errors come back as (0, None)."""
     try:
         async with client.stream(method, url, follow_redirects=False, **kw) as r:
             body = b""
@@ -91,6 +100,8 @@ def _size(f: CachedFile) -> int:
 
 @lru_cache(maxsize=65536)
 def _numbers(name: str) -> tuple[frozenset, frozenset]:
+    """A file name's episodes and seasons. Season packs list hundreds of files
+    and the same packs come up again and again, so each name is read once."""
     from ..parsing import parse_title
     p = parse_title(name)
     return frozenset(p.episodes), frozenset(p.seasons)
@@ -119,6 +130,10 @@ def pick_file(
     season: int | None,
     episode: int | None,
 ) -> CachedFile | None:
+    """Season/episode filename match -> file with that torrent index ->
+    largest video. file_idx is the file's index in the torrent, so it is
+    compared with file_id where the service has ids, and otherwise used as a
+    position in the full file list (never in the video-only subset)."""
     if not files:
         return None
     pool = [f for f in files if f.name and is_video(f.name)] or files

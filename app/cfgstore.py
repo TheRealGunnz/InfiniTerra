@@ -17,8 +17,10 @@ _SECRET_PATHS = (
     ("usenetServices", "apiKey"),
 )
 
+# single settings that are keys
 _TOP_SECRETS = ("torrentclawApiKey", "orionApiKey")
 
+# what makes a list entry "the same one" when rows were moved or removed
 _IDENTITY = {
     "debridServices": ("service", "storeName"), "usenetServices": ("service",),
     "newznabIndexers": ("name", "url"), "nntpProviders": ("name", "host"),
@@ -67,6 +69,7 @@ _EDIT = "_edit"
 
 
 def new_edit_token() -> tuple[str, str]:
+    """(token for the owner's edit link, hash kept with the config)."""
     token = secrets.token_urlsafe(24)
     return token, hashlib.sha256(token.encode()).hexdigest()
 
@@ -76,6 +79,8 @@ def edit_hash(cfg: dict | None) -> str | None:
 
 
 def edit_ok(cfg: dict | None, token: str | None) -> bool:
+    """True when the token matches. Configs saved before edit tokens existed
+    have none: they may be loaded masked and saved once, which gives them one."""
     stored = edit_hash(cfg)
     if not stored:
         return False
@@ -97,6 +102,7 @@ def masked(cfg: dict) -> dict:
             cfg[key] = _MASK
     if (cfg.get("indexerManager") or {}).get("apiKey"):
         cfg["indexerManager"]["apiKey"] = _MASK
+    # addon URLs often carry the addon's own config, debrid keys included
     for item in cfg.get("addonSources") or []:
         if isinstance(item, dict) and item.get("url"):
             item["url"] = _MASK
@@ -105,6 +111,7 @@ def masked(cfg: dict) -> dict:
 
 def unmask(cfg: dict, stored: dict) -> dict:
     stored = stored or {}
+    # hidden addon URLs first: they are part of what identifies an addon row
     old_addons = [a for a in stored.get("addonSources") or [] if isinstance(a, dict)]
     for i, item in enumerate(cfg.get("addonSources") or []):
         if isinstance(item, dict) and item.get("url") == _MASK:
@@ -132,6 +139,9 @@ def unmask(cfg: dict, stored: dict) -> dict:
 
 
 def _match(key: str, new: list, old: list) -> list[dict]:
+    """The stored entry each new entry came from ({} when there is none), so a
+    masked key goes back to its own service after rows were moved or removed.
+    An entry that was edited in place is matched by its position."""
     def ident(item):
         return tuple((item or {}).get(f) or None for f in _IDENTITY[key])
     free = list(range(len(old)))

@@ -27,6 +27,9 @@ _HASH_OK = re.compile(r"^[a-fA-F0-9]{40}$|^[a-zA-Z2-7]{32}$")
 
 async def resolve_link(config, service: str, info_hash: str, idx: int | None,
                        s: int | None, e: int | None) -> str | None:
+    """The playable link for a debrid result, trying the person's other
+    services when this one fails; kept for 55 minutes. Used by playback and
+    by preloading."""
     entry = next((d for d in config.debridServices if d.service == service), None)
     if entry is None:
         return None
@@ -54,10 +57,13 @@ async def resolve_link(config, service: str, info_hash: str, idx: int | None,
                 try:
                     url = await svc.resolve(client, info_hash, idx, s, e)
                 except Exception:
+                    # service-level failure (network/auth/timeout) — back off
                     url = None
                     _DEAD[dk] = time.time() + _DEAD_TTL
                 if url:
                     break
+                # content miss (uncached/not-ready torrent) is NOT a service
+                # failure — the next request must be allowed to retry
         if url:
             _RESOLVED[ck] = url
         return url

@@ -1,3 +1,8 @@
+"""Async-native NNTP client + pool — stdlib nntplib is gone in 3.13 and was
+sync-only anyway. Protocol is simple: TLS socket, AUTHINFO login, then
+`BODY <msg-id>` returns a dot-stuffed multiline response ended by `.\r\n`.
+One connection = one in-flight command → pool of asyncio streams."""
+
 import asyncio
 import re
 import ssl as _ssl
@@ -92,6 +97,7 @@ class NNTPPool:
                 pass
 
     async def close(self) -> None:
+        """Drain idle connections gracefully — QUIT then close each writer."""
         while True:
             try:
                 conn = self._idle.get_nowait()
@@ -108,6 +114,8 @@ class NNTPPool:
                 pass
 
     async def stat(self, message_id: str) -> bool | None:
+        """Cheapest existence probe — STAT <msg-id> -> 223 yes / 430 no /
+        None on connection failure or provider lacking STAT-by-id."""
         mid = self._mid(message_id)
         if mid is None:
             return None
@@ -137,6 +145,8 @@ class NNTPPool:
 
     @classmethod
     def _mid(cls, message_id: str) -> str | None:
+        """Sanitize a message-id for interpolation into an NNTP command —
+        kills CRLF command injection from hostile NZB segment ids."""
         mid = message_id.strip()
         if mid.startswith("<") != mid.endswith(">"):
             return None
@@ -145,6 +155,7 @@ class NNTPPool:
         return mid if cls._MID_OK.fullmatch(mid) else None
 
     async def body(self, message_id: str) -> bytes | None:
+        """Fetch one article body by message-id (with or without <>)."""
         mid = self._mid(message_id)
         if mid is None:
             return None
@@ -188,10 +199,14 @@ class NNTPPool:
             self._sem.release()
 
 
+
 _POOLS: dict[tuple, "NNTPPool"] = {}
 
 
 async def get_pool(prov: dict, maxsize: int = 32) -> "NNTPPool":
+    """Shared NNTPPool lookup — one pool per (host,port,user,pw,ssl) across
+    the whole process, so availability probes don't burn TLS+AUTH handshakes.
+    """
     import hashlib
     from ..cache import TTLCache
     global _POOLS

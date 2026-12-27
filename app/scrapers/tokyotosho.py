@@ -1,3 +1,6 @@
+"""TokyoTosho — https://www.tokyotosho.info RSS; magnet is embedded in the
+item <description>, not the <link>."""
+
 import re
 import xml.etree.ElementTree as ET
 

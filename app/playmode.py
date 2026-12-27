@@ -1,3 +1,6 @@
+"""The Mode tab's playback extras, after AIOStreams: auto-play groups,
+"Are you still there?", external download links, error and statistic
+results, and the background preloading of chosen results."""
 from __future__ import annotations
 
 import asyncio
@@ -13,7 +16,10 @@ log = logging.getLogger("infiniterra.mode")
 ADDON_ID = "infiniterra"
 
 
+# ---------------------------------------------------------------- auto-play
+
 def _size_bucket(size) -> str | None:
+    """transformers/utils.ts generateBingeGroup's size groups."""
     if not size or not isinstance(size, (int, float)) or math.isnan(size):
         return None
     kb = 1024
@@ -62,6 +68,8 @@ def _text(v) -> str:
 
 
 def binge_group(s, index: int, auto) -> str | None:
+    """The group Stremio auto-plays the next episode from: AIOStreams'
+    generateBingeGroup."""
     if not auto.enabled:
         return None
     parts = []
@@ -83,6 +91,8 @@ _STILL = TTLCache(ttl=24 * 3600, maxsize=20000)
 
 
 def still_there(secret: str, video_id: str, cfg) -> bool:
+    """Count episodes asked for in a row; True when this one should stop
+    auto-play and wait for a click. AIOStreams' shouldStopAutoPlay."""
     if not cfg.enabled:
         return False
     series = video_id.split(":")[0] if video_id.startswith("tt") else ":".join(video_id.split(":")[:2])
@@ -108,7 +118,12 @@ def without_autoplay(streams: list[dict]) -> list[dict]:
     return out
 
 
+# ---------------------------------------------------------------- extra results
+
 def download_stream(st: dict) -> dict | None:
+    """A link the browser downloads, after each playable one (AIOStreams'
+    createDownloadableStream). Links that need extra headers can't be opened
+    in a browser, so they get none."""
     url = st.get("url")
     if not url or (st.get("behaviorHints") or {}).get("proxyHeaders"):
         return None
@@ -131,6 +146,8 @@ def _ms(seconds: float) -> str:
 
 def statistics(cfg, *, kept: int, removed: dict, sources: dict, timing: dict,
                unmatched: int) -> tuple[list[tuple[str, str]], bool]:
+    """The statistic results to show, and whether they are forced (shown
+    because nothing was found, even with statistics off)."""
     want = set(cfg.statsToShow) if cfg.enabled else set()
     forced = False
     out: list[tuple[str, str]] = []
@@ -160,10 +177,14 @@ def statistics(cfg, *, kept: int, removed: dict, sources: dict, timing: dict,
     return out, forced
 
 
+# ---------------------------------------------------------------- service checks
+
 _KEY_OK = TTLCache(ttl=3600, maxsize=4096)
 
 
 async def key_problems(client, config, build_service) -> list[tuple[str, str]]:
+    """(service, problem) for each debrid key the service turns down. Answers
+    are kept for an hour (ten minutes when bad), so this costs almost nothing."""
     async def one(e):
         k = f"{e.service}:{cache_key(e.apiKey or '')[:16]}"
         ok = _KEY_OK.get(k)
@@ -180,10 +201,14 @@ async def key_problems(client, config, build_service) -> list[tuple[str, str]]:
     return [x for x in got if x]
 
 
+# ---------------------------------------------------------------- preloading
+
 async def preload(config, secret: str, items: list[tuple]) -> None:
+    """Resolve chosen debrid results in the background, the way a play would:
+    a cached one has its link ready, an uncached one starts downloading."""
     from .routes.playback import resolve_link
     for service, info_hash, idx, season, episode in items:
         try:
             await resolve_link(config, service, info_hash, idx, season, episode)
-        except Exception as e:
+        except Exception as e:      # a warm-up never fails a request
             log.debug("preload %s %s: %s", service, info_hash, e)

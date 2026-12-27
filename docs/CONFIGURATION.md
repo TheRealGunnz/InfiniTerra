@@ -23,6 +23,8 @@ filters, formatter, playback) is saved with their configuration, not here.
 | `INFINITERRA_PORT` | Docker only: the address and port the server listens on. Default `127.0.0.1:8000` (this computer only). |
 | `INFINITERRA_ACCESS_TEAM_URL` | Optional: a Cloudflare Access team address. Access logins then also count as admin. |
 | `INFINITERRA_ACCESS_AUD_TAG` | The Access application's AUD tag, needed with the team address. |
+| `INFINITERRA_STREMIO_ADDONS_ISSUER` | For a listing on stremio-addons.net: the issuer it gives you (`https://stremio-addons.net`). |
+| `INFINITERRA_STREMIO_ADDONS_SIGNATURE` | The signature it gives you. Both are added to every manifest. |
 
 ## Sources
 

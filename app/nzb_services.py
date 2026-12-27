@@ -1,3 +1,11 @@
+"""Usenet services that play an NZB for us: TorBox, NzbDAV, AltMount and
+StremThru Newz. Newznab indexers supply the NZB links; a service turns one
+into a URL the player opens directly, so no video passes through this server.
+
+Self-hosted ones (NzbDAV, AltMount, StremThru) are user-supplied URLs: every
+call goes through url_allowed(), so LAN addresses need
+INFINITERRA_ALLOW_PRIVATE_UPSTREAMS=true."""
+
 import asyncio
 import hashlib
 import re
@@ -12,12 +20,14 @@ from .debrid.stremthru import StremThruService
 from .debrid.torbox import TorboxService
 from .urlvalidate import safe_xml, url_allowed
 
+# how long a click waits for an NZB to become playable
 MAX_WAIT = 75.0
 _BLOCKED = ("address not allowed: private addresses need "
             "INFINITERRA_ALLOW_PRIVATE_UPSTREAMS=true on the server")
 
 
 def _clean_url(url: str | None) -> str:
+    """Base URL without a trailing slash, or "" when it is not plain http(s)."""
     url = (url or "").strip().rstrip("/")
     try:
         u = urlparse(url)
@@ -31,9 +41,11 @@ def _clean_url(url: str | None) -> str:
 class NzbService:
     name = "base"
     short = "??"
+    # True when anything can be streamed at once, with no cache to ask about
     instant = True
 
     async def cached(self, client, urls: list[str]) -> set[str]:
+        """The subset of NZB links that play at once. Never raises."""
         return set(urls)
 
     async def validate(self, client) -> tuple[bool, str | None]:
@@ -44,7 +56,11 @@ class NzbService:
         raise NotImplementedError
 
 
+# ---------------------------------------------------------------- TorBox
+
 def torbox_hash(url: str) -> str:
+    """TorBox files an NZB under the md5 of its link, where links of the known
+    indexer shapes count only their identifying parameters."""
     try:
         u = urlsplit(url)
         q = dict(parse_qsl(u.query))
@@ -140,7 +156,12 @@ def _torbox_failed(job) -> bool:
     return any(w in state for w in ("fail", "error", "invalid", "missing"))
 
 
+# ------------------------------------------- NzbDAV / AltMount (SABnzbd+WebDAV)
+
 class _SabWebdav(NzbService):
+    """Adds the NZB through a SABnzbd-compatible API, then finds the mounted
+    video over WebDAV. The player gets the WebDAV URL itself, with the WebDAV
+    login in it, because that is the only login WebDAV has."""
     sab_path = ""
     dav_path = ""
     content = ""
@@ -177,6 +198,7 @@ class _SabWebdav(NzbService):
         return True, None
 
     async def _propfind(self, client, path) -> list[tuple] | None:
+        """[(path, is_dir, size)] of a folder's children, None on failure."""
         base = f"{self.url}{self.dav_path}"
         target = f"{base}{quote(path)}/"
         body = b""
@@ -263,11 +285,13 @@ class _SabWebdav(NzbService):
 
 
 def _job_name(title: str) -> str:
+    """One safe path segment."""
     name = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", title)
     return re.sub(r"\s+", " ", name).strip(" .")[:180] or "nzb"
 
 
 class NzbDav(_SabWebdav):
+    """https://github.com/nzbdav-dev/nzbdav"""
     name = "nzbdav"
     short = "ND"
     sab_path = "/api"
@@ -275,6 +299,9 @@ class NzbDav(_SabWebdav):
 
 
 class AltMount(_SabWebdav):
+    """https://github.com/javi11/altmount — its native endpoint answers with
+    ready stream URLs; versions without it (or with the Stremio integration
+    off) use SABnzbd+WebDAV."""
     name = "altmount"
     short = "AM"
     sab_path = "/sabnzbd/api"
@@ -286,6 +313,7 @@ class AltMount(_SabWebdav):
             raise ValueError(_BLOCKED)
         form = {"nzb_url": nzb_url, "timeout": str(int(MAX_WAIT))}
         if season is not None and episode is not None:
+            # it refuses to guess the episode of a season pack
             form.update(season=str(season), episode=str(episode))
         status, d = await api_json(
             client, "POST", f"{self.url}/api/nzb/streams", data=form,
@@ -309,7 +337,11 @@ def _is_http(link) -> bool:
     return str(link).startswith(("http://", "https://"))
 
 
+# ----------------------------------------------------------- StremThru Newz
+
 class StremThruNewz(NzbService):
+    """A StremThru with its own usenet engine; the key is an entry of its
+    STREMTHRU_AUTH (user:password)."""
     name = "stremthru_newz"
     short = "STN"
 
@@ -361,5 +393,6 @@ _REGISTRY = {c.name: c for c in (TorboxUsenet, NzbDav, AltMount, StremThruNewz)}
 
 
 def build_nzb_service(entry) -> NzbService | None:
+    """None for an unknown service; ValueError when a field is missing."""
     cls = _REGISTRY.get(entry.service)
     return cls(entry) if cls else None

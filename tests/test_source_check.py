@@ -11,6 +11,7 @@ from app.config_model import UserConfig
 
 @pytest.fixture
 def net(monkeypatch):
+    """Answers by host; keeps every request made."""
     seen, hosts = [], {}
 
     def h(req):
@@ -64,30 +65,20 @@ def store(monkeypatch, tmp_path):
     return ss._rows, made, answers
 
 
-def test_recent_results_are_shown_without_a_search(net, store):
+def test_the_button_leaves_standard_sources_alone(net, store):
+    """Their dots come from the status board on the page; the button
+    searches nothing for them however often it is pressed."""
     rows, made, _ = store
-    rows.update(tpb=status(True), x1337x=status(False, detail="HTTP 403"),
-                yts=status(True, slow=True), zilean=status(True))
-    got = run(providers=["tpb", "x1337x", "yts", "zilean"])["results"]
-    assert {k: v["state"] for k, v in got.items()} == {
-        "tpb": "up", "x1337x": "down", "yts": "slow", "zilean": "up"}
-    assert got["x1337x"]["detail"] == "HTTP 403" and not made and not net[0]
-
-
-def test_only_missing_and_old_results_are_checked(net, store):
-    rows, made, answers = store
-    rows.update(yts=status(True), bt4g=status(True, age=7200))
-    answers["eztv"] = 0
-    got = run(providers=["yts", "bt4g", "eztv"])["results"]
-    assert sorted(made) == ["bt4g", "eztv"]
-    assert [got[n]["state"] for n in ("yts", "bt4g", "eztv")] == ["up", "up", "down"]
-    assert got["eztv"]["detail"] == "The search found nothing"
+    rows.update(tpb=status(True), x1337x=status(False))
+    got = run(providers=["tpb", "x1337x", "eztv", "zilean", "dmm", "cometnet", "orion"])
+    assert not made and not net[0]
+    assert got == {"results": {"orion": {"state": "setup", "detail": "Add your key first"}}, "extras": []}
 
 
 def test_rest_between_checks_whoever_asks(store):
     rows, made, _ = store
-    rows.update(yts=status(True, age=500), tpb=status(False, age=200),
-                bt4g=status(False, age=300), nyaa=status(True, age=900))
+    rows.update(yts=status(True, age=2 * 3600), tpb=status(False, age=20 * 60),
+                bt4g=status(False, age=30 * 60), nyaa=status(True, age=3 * 3600))
 
     async def go():
         tasks = ss.start(["yts", "tpb", "bt4g", "nyaa", "orion", "nope", "nyaa"])
@@ -122,7 +113,12 @@ def test_board_endpoints_and_member_key(store, monkeypatch):
     c = TestClient(create_app())
     listed = {x["id"]: x for x in c.get("/api/sources").json()["sources"]}
     assert listed["tpb"]["label"] == "The Pirate Bay" and listed["orion"]["needsKey"]
-    assert c.post("/api/sources/check", json={"sources": ["orion"]}).json() == {"started": 0}
+    # only the status board, with its token, starts checks
+    ask = lambda **h: c.post("/api/sources/check", json={"sources": ["orion"]}, headers=h)
+    assert ask().status_code == 403
+    monkeypatch.setattr(s, "status_token", "board")
+    assert ask().status_code == 403 and ask(**{"X-Status-Token": "nope"}).status_code == 403
+    assert ask(**{"X-Status-Token": "board"}).json() == {"started": 0}
 
     def codes(key):
         h = {"Authorization": f"Bearer {key}"}
@@ -131,6 +127,7 @@ def test_board_endpoints_and_member_key(store, monkeypatch):
     assert codes("member") == (True, 401)
     assert codes("admin") == (True, 200)
     assert codes("wrong") == (False, 401)
+    # the formatter preview is open, like the sort example
     assert c.post("/api/format-preview", json={}).status_code == 200
 
 
@@ -217,3 +214,27 @@ def test_endpoint_is_public_and_limited(net, monkeypatch):
     codes = [c.post("/api/indexer-test", json={"providers": []}).status_code for _ in range(11)]
     assert codes == [200] * 10 + [429]
     assert c.get("/api/server-info").status_code == 200
+
+
+def test_usenet_validate(net, monkeypatch):
+    from app.nntp import pool
+
+    class W:
+        def write(self, b): pass
+        def close(self): pass
+
+    async def connect(self):
+        return pool._Conn(None, W()) if self.password == "right" else None
+    monkeypatch.setattr(pool.NNTPPool, "_connect", connect)
+    _, hosts = net
+    hosts["nz.x"] = lambda req: httpx.Response(200, text=(
+        "<rss><channel><item><title>x</title></item></channel></rss>"
+        if req.url.params["apikey"] == "good" else '<error code="100" description="Bad key"/>'))
+    got = asyncio.run(sc.usenet(UserConfig(
+        nntpProviders=[{"name": "a", "host": "news.a", "port": 563, "username": "u", "password": "right"},
+                       {"name": "b", "host": "news.b", "port": 563, "username": "u", "password": "wrong"}],
+        newznabIndexers=[{"name": "g", "url": "https://nz.x", "apiKey": "good"},
+                         {"name": "h", "url": "https://nz.x", "apiKey": "bad"}])))
+    assert [(r["kind"], r["name"], r["state"]) for r in got] == [
+        ("nntp", "a", "up"), ("nntp", "b", "down"), ("newznab", "g", "up"), ("newznab", "h", "down")]
+    assert got[3]["detail"] == "Bad key"

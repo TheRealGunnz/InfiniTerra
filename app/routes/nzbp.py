@@ -1,3 +1,7 @@
+"""NZB playback — streams usenet video over NNTP through our own engine.
+URL: /{secret}/playback/nzb/{token} where token is base64url JSON
+{u: nzb_url, p: provider_index, f: file_idx}."""
+
 import asyncio
 import base64
 import json
@@ -20,6 +24,7 @@ from ..urlvalidate import url_allowed
 
 
 def _vol_bases(merged, vol_idx) -> list[int]:
+    """Estimated decoded base per volume — refined as segments are fetched."""
     nvol = max(vol_idx) + 1
     est = []
     for vi in range(nvol):
@@ -150,6 +155,10 @@ async def direct_playback(secret: str, token: str, request: Request):
                                      follow_redirects=False) as client:
             target = await resolver(client, url)
             if target and (".m3u8" in target or "media.settlar.io" in target):
+                # relative URIs inside playlists resolve against whatever url
+                # the player thinks is the origin — a redirect here makes them
+                # boomerang back to us. serve a rewritten playlist instead:
+                # tiny server-side fetch, media bytes still flow cdn->client.
                 import re as _re
                 from urllib.parse import urljoin as _uj
                 ref = ("https://embed.settlar.io/" if "settlar" in target
@@ -190,6 +199,7 @@ _SVC_LOCKS = _TTL(ttl=3600, maxsize=2048)
 
 @router.get("/{secret}/playback/nzbsvc/{token}")
 async def nzb_service_playback(secret: str, token: str, request: Request):
+    """Hands the NZB to a usenet service and redirects to its stream URL."""
     from fastapi.responses import RedirectResponse
 
     from ..nzb_services import build_nzb_service
@@ -362,6 +372,7 @@ async def nzb_playback(secret: str, token: str, request: Request):
 
 
 def _parse_range(header, total):
+    """Returns (start, end) — end is exclusive. None start = whole file."""
     if not header or not total:
         return (0, total)
     if not header.startswith("bytes="):
@@ -385,4 +396,5 @@ def _parse_range(header, total):
 
 
 def _estimate_total(nzb_file) -> int:
+    """ybegin.size was unavailable — estimate decoded from encoded size."""
     return int(sum(s.enc_size for s in nzb_file.segments) * 0.75)

@@ -57,6 +57,7 @@ async def test_strict_real_public_domain():
     assert await url_allowed("https://feed.animetosho.net", allow_private=False) is True
 
 
+
 @pytest.mark.asyncio
 async def test_permissive_allows_lan():
     assert await url_allowed("http://192.168.1.50:8181", allow_private=True) is True

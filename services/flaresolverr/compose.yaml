@@ -1,0 +1,15 @@
+# FlareSolverr-compatible solver (Byparr) for InfiniTerra only; AIOS has its own.
+# InfiniTerra reaches it through INFINITERRA_FLARESOLVERR_URL=http://localhost:8191/v1
+name: infiniterra-flaresolverr
+services:
+  flaresolverr:
+    image: ghcr.io/thephaseless/byparr:latest
+    container_name: infiniterra-flaresolverr
+    restart: unless-stopped
+    ports:
+      - 127.0.0.1:8191:8191
+    shm_size: 512m
+    mem_limit: 3g
+    pids_limit: 1024
+    security_opt:
+      - no-new-privileges:true

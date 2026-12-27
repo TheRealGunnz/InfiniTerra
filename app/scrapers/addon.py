@@ -1,3 +1,9 @@
+"""Generic "Stremio addon as source" scraper (Comet pattern).
+Any addon endpoint serving /stream/{type}/{id}.json with infoHash streams
+becomes an indexer: Torrentio, TorrentsDB, Peerflix, MediaFusion, Comet,
+StremThru Torz, Cauldron, Orion, Jackettio, AIOStreams — even other
+InfiniTerra instances."""
+
 import asyncio
 import base64
 import json
@@ -92,10 +98,24 @@ def addon_video_id(imdb_id: str | None, media_type: str, season, episode,
     return imdb_id
 
 
+def _rest_429(name: str, r) -> None:
+    from .. import pacing
+    try:
+        asked = float(r.headers.get("retry-after") or 0)
+    except ValueError:
+        asked = 0.0
+    pacing.rest(name, asked)
+
+
 class AddonScraper(Scraper):
-    by_id = True
-    def __init__(self, name: str, base_url: str, reads_kitsu: bool = True):
+    by_id = True     # looks up by IMDb ID: the query text doesn't matter
+    def __init__(self, name: str, base_url: str, reads_kitsu: bool = True,
+                 local: bool = False):
         self.name = name
+        # our own provider runner on this machine: the only addon allowed a
+        # private address (a user's addon URL never sets this)
+        self.local = local
+        # people paste the install link as it is
         self.base_url = re.sub(r"^stremio://", "https://", base_url.strip()) \
             .removesuffix("/manifest.json").rstrip("/")
         self.reads_kitsu = reads_kitsu
@@ -104,14 +124,17 @@ class AddonScraper(Scraper):
     async def fetch_streams(self, client, media_type, imdb_id, season, episode) -> list[dict]:
         from ..urlvalidate import revalidated_get, url_allowed
         vid = addon_video_id(imdb_id, media_type, season, episode, self.reads_kitsu)
-        if vid is None or not await url_allowed(self.base_url):
+        if vid is None or not (self.local or await url_allowed(self.base_url)):
             return []
         url = f"{self.base_url}/stream/{media_type}/{vid}.json"
         task = self._pending.get(url)
         if task is None:
             async def get():
                 try:
-                    r = await revalidated_get(client, url)
+                    r = await (client.get(url, timeout=50) if self.local
+                               else revalidated_get(client, url))
+                    if r.status_code == 429:
+                        _rest_429(self.name, r)
                     r.raise_for_status()
                     data = r.json()
                 except (httpx.HTTPError, ValueError):
@@ -163,10 +186,21 @@ async def _is_dead(client, url: str, headers: dict | None) -> bool:
     page = r.headers.get("content-type", "").lower().startswith("text/html")
     if 200 <= r.status_code < 300:
         return page
+    if r.status_code == 403 and page and _GONE.search(r.text[:600]):
+        return True   # Google Drive mirrors: quota used up / file deleted
     return r.status_code in (400, 404, 410) or (r.status_code == 403 and not page)
 
 
+# a 403 page usually means a bot check aimed at this server, which the viewer's
+# player would not meet; these say the file itself can't be had right now
+# (seen on most 4KHDHub links, audit 2026-12-27)
+_GONE = re.compile(r"download quota for this file|File not found:|"
+                   r'"reason":\s*"(downloadQuotaExceeded|notFound)"', re.I)
+
+
 class DirectAddonScraper(AddonScraper):
+    """An addon whose streams are plain video links rather than torrents."""
+
     async def search(self, client, query, media_type, imdb_id=None, season=None, episode=None):
         import hashlib
         from ..urlvalidate import url_allowed
@@ -195,3 +229,61 @@ class DirectAddonScraper(AddonScraper):
             out.append(t)
         dead = await asyncio.gather(*(_is_dead(client, t.magnet, t.proxy_headers) for t in out))
         return [t for t, d in zip(out, dead) if not d]
+
+
+class MirroredAddonScraper(AddonScraper):
+    """One addon served by several mirrors that give the same answers
+    (Torrentio: strem.fun, notprod.fyi, stremio.ru returned identical lists in
+    the 2026-12-27 audit). Asked once, at the first mirror that answers; a
+    mirror that fails or says 429 waits its turn at the back for a while."""
+    _down: dict[str, float] = {}
+    _EACH = 8.0     # seconds one mirror gets before the next is tried
+
+    def __init__(self, name: str, base_urls: list[str], reads_kitsu: bool = True):
+        super().__init__(name, base_urls[0], reads_kitsu)
+        self.bases = list(dict.fromkeys(
+            AddonScraper(name, b, reads_kitsu).base_url for b in base_urls))
+
+    def _mark_down(self, base: str, seconds: float) -> None:
+        import time
+        self._down[base] = time.monotonic() + seconds
+
+    async def fetch_streams(self, client, media_type, imdb_id, season, episode) -> list[dict]:
+        import time
+        from ..urlvalidate import revalidated_get, url_allowed
+        vid = addon_video_id(imdb_id, media_type, season, episode, self.reads_kitsu)
+        if vid is None:
+            return []
+        key = f"{media_type}/{vid}"
+        task = self._pending.get(key)
+        if task is None:
+            now = time.monotonic()
+            # mirrors that are up first, in the order given
+            order = sorted(self.bases, key=lambda b: self._down.get(b, 0) > now)
+
+            async def get():
+                for base in order:
+                    if not await url_allowed(base):
+                        continue
+                    try:
+                        r = await asyncio.wait_for(revalidated_get(
+                            client, f"{base}/stream/{media_type}/{vid}.json"), self._EACH)
+                    except (httpx.HTTPError, asyncio.TimeoutError):
+                        self._mark_down(base, 300)
+                        continue
+                    if r.status_code != 200:
+                        self._mark_down(base, 900 if r.status_code == 429 else 300)
+                        continue
+                    try:
+                        data = r.json()
+                    except ValueError:
+                        self._mark_down(base, 300)
+                        continue
+                    streams = data.get("streams") if isinstance(data, dict) else None
+                    if not isinstance(streams, list):
+                        self._mark_down(base, 300)
+                        continue
+                    return [s for s in streams if isinstance(s, dict)]
+                return []
+            task = self._pending[key] = asyncio.ensure_future(get())
+        return await asyncio.shield(task)

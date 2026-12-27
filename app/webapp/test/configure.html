@@ -1,0 +1,2280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>
+(function () {
+  "use strict";
+  var TARGET = "https://letmegooglethat.com/?q=Get+Fucked+-+Gunnz";
+  var host = location.hostname;
+  if (!/^https?:$/.test(location.protocol)) return;
+  if (host === "localhost" || host === "127.0.0.1" || host === "[::1]" || /\.localhost$/.test(host)) return;
+  if (window.aiostreamsApp || window.jmpInfo || window.tizen || window.webOS || window.PalmSystem) return;
+
+  var gone = false;
+  function bounce() {
+    if (gone) return;
+    gone = true;
+    try { window.stop(); } catch (e) {}
+    try { document.documentElement.innerHTML = ""; } catch (e) {}
+    location.replace(TARGET);
+  }
+
+  var ua = navigator.userAgent || "";
+  if (
+    navigator.webdriver ||
+    /HeadlessChrome|PhantomJS|SlimerJS|Puppeteer|Playwright|Selenium|webdriver/i.test(ua) ||
+    window.callPhantom || window._phantom || window.__nightmare ||
+    window.domAutomation || window.domAutomationController ||
+    window._selenium || window.__webdriver_evaluate || window.__selenium_unwrapped ||
+    document.documentElement.getAttribute("webdriver") !== null
+  ) {
+    bounce();
+    return;
+  }
+
+  document.addEventListener("keydown", function (e) {
+    var code = e.code || "";
+    var mod = e.ctrlKey || e.metaKey;
+    if (
+      code === "F12" ||
+      (mod && e.shiftKey && (code === "KeyI" || code === "KeyJ" || code === "KeyC" || code === "KeyK")) ||
+      (e.metaKey && e.altKey && (code === "KeyI" || code === "KeyJ" || code === "KeyC" || code === "KeyU")) ||
+      (e.ctrlKey && !e.shiftKey && !e.altKey && code === "KeyU")
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
+      bounce();
+    }
+  }, true);
+
+  function probe() {
+    var start = performance.now();
+    debugger;
+    if (performance.now() - start > 200) bounce();
+  }
+  probe();
+  setInterval(probe, 1000);
+})();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InfiniTerra — Configure</title>
+<meta name="theme-color" content="#070818">
+<link rel="icon" href="/test/assets/icon-96.png" type="image/png" sizes="96x96">
+<link rel="apple-touch-icon" href="/test/assets/apple-touch-icon.png">
+<script src="/test/assets/sky.js?v=1" defer></script>
+<style>
+  :root {
+    --night-0:#070818; --night-1:#14153d; --night-2:#2b2a6b; --sea:#3fb4f0; --sea-light:#8fe3ff;
+    --grass:#46c46a; --dusk:#ff6f7d; --gold:#ffc861; --ice:#cdf1ff;
+    --fg:#eef1ff; --dim:#a9b0d6; --border:rgba(205,241,255,.14); --field:rgba(7,8,24,.62);
+    --panel:linear-gradient(180deg,rgba(33,33,86,.86),rgba(14,15,45,.92));
+    --acc:var(--sea); --ok:#4ade80; --err:#f87171; --warn:#fbbf24;
+  }
+  *, *::before, *::after { box-sizing:border-box; }
+  html { color-scheme:dark; -webkit-text-size-adjust:100%; }
+  body { margin:0; min-height:100vh; color:var(--fg); overflow-x:clip;
+    font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    background:
+      radial-gradient(1200px 700px at 18% 0%,rgba(63,180,240,.16),transparent 60%),
+      radial-gradient(1100px 700px at 85% 5%,rgba(255,111,125,.14),transparent 60%),
+      radial-gradient(ellipse at 50% 40%,var(--night-2) 0%,var(--night-1) 45%,var(--night-0) 100%) var(--night-0);
+    background-attachment:fixed; }
+
+  /* background, same as infiniterra.live */
+  #sky { position:fixed; inset:0; width:100%; height:100%; z-index:-2; pointer-events:none; }
+  .aurora { position:fixed; inset:-20% -10% auto; height:70vh; z-index:-3; pointer-events:none; filter:blur(60px); opacity:.55; }
+  .aurora span { position:absolute; border-radius:50%; mix-blend-mode:screen; animation:drift 26s ease-in-out infinite alternate; }
+  .aurora .a1 { width:46vw; height:34vh; left:4vw; top:12vh; background:radial-gradient(closest-side,rgba(70,196,106,.55),transparent); }
+  .aurora .a2 { width:50vw; height:38vh; left:28vw; top:4vh; background:radial-gradient(closest-side,rgba(63,180,240,.5),transparent); animation-duration:32s; animation-delay:-8s; }
+  .aurora .a3 { width:44vw; height:34vh; right:2vw; top:14vh; background:radial-gradient(closest-side,rgba(255,111,125,.5),transparent); animation-duration:29s; animation-delay:-15s; }
+  @keyframes drift { 0% { transform:translate3d(-4vw,0,0) scale(1); } 50% { transform:translate3d(3vw,3vh,0) scale(1.12); } 100% { transform:translate3d(5vw,-2vh,0) scale(.95); } }
+  .horizon { position:fixed; left:0; bottom:0; width:100%; height:22vh; min-height:120px; z-index:-1; pointer-events:none; }
+
+  /* header */
+  .wrap { width:min(900px,100% - 32px); margin:0 auto; padding-bottom:24px; }
+  .hero { text-align:center; padding:clamp(28px,6vh,64px) 0 22px; }
+  .logo { width:clamp(88px,14vw,120px); height:auto; border-radius:28%; animation:float 7s ease-in-out infinite;
+    box-shadow:0 0 0 1px var(--border),0 20px 60px -10px rgba(63,180,240,.45),0 10px 80px -20px rgba(255,111,125,.5); }
+  @keyframes float { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-8px); } }
+  h1 { margin:18px 0 4px; font-size:clamp(2.3rem,6.5vw,3.7rem); font-weight:800; letter-spacing:-.03em; line-height:1.1;
+    background:linear-gradient(100deg,var(--sea-light) 0%,var(--sea) 30%,#c9b8ff 52%,var(--dusk) 72%,var(--gold) 100%);
+    background-size:200% 100%; -webkit-background-clip:text; background-clip:text; color:transparent;
+    animation:shimmer 12s ease-in-out infinite alternate; }
+  @keyframes shimmer { from { background-position:0% 50%; } to { background-position:100% 50%; } }
+  .sub { margin:0 auto 20px; color:var(--dim); font-size:1.05rem; }
+  .links { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; }
+  .links a { display:inline-flex; align-items:center; gap:8px; min-height:42px; padding:8px 18px; border-radius:999px;
+    border:1px solid var(--border); background:rgba(20,21,61,.6); color:#fff; font-size:14px; font-weight:700;
+    text-decoration:none; transition:transform .2s,background .2s,border-color .2s; }
+  .links a:hover { transform:translateY(-2px); background:#24292f; border-color:#57606a; }
+  .links a.discord:hover { background:#5865f2; border-color:#5865f2; }
+  .links a.donate:hover { background:#ff5e5b; border-color:#ff5e5b; }
+  .links svg { width:18px; height:18px; fill:currentColor; flex:none; }
+
+  /* tabs */
+  .tabs { position:sticky; top:10px; z-index:5; display:flex; gap:4px; margin-bottom:18px; padding:5px; overflow-x:auto;
+    scrollbar-width:none; border:1px solid var(--border); border-radius:16px; background:rgba(14,15,45,.95);
+    -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); box-shadow:0 16px 40px -24px #000; }
+  .tabs::-webkit-scrollbar { display:none; }
+  .tabs button { flex:1 0 auto; min-height:42px; padding:8px 16px; border-radius:12px; background:transparent; color:var(--dim); box-shadow:none; }
+  .tabs button:hover { color:var(--fg); background:rgba(255,255,255,.06); transform:none; }
+  .tabs button.on { color:#0a0b25; background:linear-gradient(120deg,var(--sea),var(--sea-light)); }
+  .tab { display:none; }
+  .tab.on { display:block; animation:rise .25s ease-out; }
+  @keyframes rise { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+
+  /* panels */
+  fieldset, details.cat, #result { position:relative; min-width:0; margin:0 0 18px; border:1px solid var(--border); border-radius:20px;
+    background:var(--panel); box-shadow:0 24px 60px -34px #000; }
+  fieldset { padding:22px 22px 18px; overflow:hidden; }
+  fieldset::before { content:""; position:absolute; inset:0 0 auto; height:3px; background:linear-gradient(90deg,var(--c1,var(--sea)),var(--c2,var(--grass))); }
+  .tab fieldset:nth-of-type(3n+2) { --c1:var(--dusk); --c2:var(--gold); }
+  .tab fieldset:nth-of-type(3n) { --c1:#a78bfa; --c2:var(--sea); }
+  legend { float:left; width:100%; margin:0 0 10px; padding:0; font-size:1.2rem; font-weight:700; letter-spacing:-.01em; }
+  legend + * { clear:both; }
+  label { display:block; margin:8px 0; }
+  .row { display:flex; flex-wrap:wrap; align-items:end; gap:4px 18px; }
+  .row label { margin:4px 0; }
+  .row label select { width:auto; }
+  #providers { display:block; margin-bottom:14px; }
+  .hint { color:var(--dim); font-size:13px; }
+  .hint a, .svc-note a, #result a { color:var(--sea-light); text-underline-offset:3px; }
+  code { padding:1px 5px; border-radius:5px; background:rgba(205,241,255,.1); font-size:.92em; overflow-wrap:anywhere; }
+  .ok { color:var(--ok); } .err { color:var(--err); }
+
+  /* fields */
+  input[type=text],input[type=password],input[type=number],select,textarea {
+    width:100%; min-height:42px; padding:8px 12px; border:1px solid var(--border); border-radius:11px;
+    background-color:var(--field); color:var(--fg); font:inherit; font-size:14px; transition:border-color .15s,box-shadow .15s; }
+  textarea { font-family:ui-monospace,monospace; font-size:13px; resize:vertical; }
+  option, optgroup { background:var(--night-1); color:var(--fg); }
+  ::placeholder { color:#8088b5; opacity:1; }
+  input:not([type=checkbox]):focus, select:focus, textarea:focus { outline:none; border-color:var(--sea); box-shadow:0 0 0 3px rgba(63,180,240,.28); }
+  input[type=checkbox] { width:17px; height:17px; margin:0 4px 0 0; vertical-align:-3px; accent-color:var(--sea); flex:none; }
+  label:has(input:disabled) { opacity:.38; }
+  input:disabled { cursor:not-allowed; }
+  label:has(> .eye) { position:relative; }
+  label:has(> .eye) input { padding-right:64px; }
+  label > .eye { position:absolute; right:6px; bottom:6px; }
+  button.eye { min-height:30px; padding:2px 9px; border-radius:8px; font-size:12px; }
+
+  /* buttons */
+  button { min-height:42px; padding:9px 18px; border:1px solid transparent; border-radius:12px; cursor:pointer;
+    font:inherit; font-size:14px; font-weight:700; color:#0a0b25; background:linear-gradient(120deg,var(--sea),var(--grass));
+    transition:transform .2s,background .2s,box-shadow .2s; }
+  button:hover { transform:translateY(-1px); }
+  button:active { transform:scale(.98); }
+  button.ghost { background:rgba(255,255,255,.06); border-color:var(--border); color:var(--fg); }
+  button.ghost:hover { background:rgba(255,255,255,.12); }
+  button:disabled { opacity:.5; cursor:progress; }
+  a:focus-visible, button:focus-visible, summary:focus-visible, input[type=checkbox]:focus-visible { outline:3px solid var(--ice); outline-offset:2px; }
+
+  /* service rows */
+  .dbrid-row, .unet-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:12px; padding:12px;
+    border:1px solid var(--border); border-radius:14px; background:rgba(7,8,24,.34); }
+  .dbrid-row select, .unet-row select { width:160px; }
+  .dbrid-row input { flex:1 1 170px; width:auto; min-width:170px; }
+  .unet-row input { flex:1 1 220px; width:auto; }
+  .dbrid-row .mv, .unet-row [title=Remove] { width:42px; padding:0; }
+  .svc-note { flex-basis:100%; margin:0; color:var(--dim); font-size:13px; }
+  .vstat { align-self:center; font-size:13px; font-weight:700; }
+  .vstat:empty { display:none; }
+
+  /* indexers */
+  .pgroup h4 { margin:18px 0 8px; color:var(--sea-light); font-size:12px; letter-spacing:.12em; text-transform:uppercase; }
+  .pgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(178px,1fr)); gap:7px; }
+  .pgrid label { display:flex; align-items:center; gap:6px; min-height:38px; margin:0; padding:5px 10px; border:1px solid transparent;
+    border-radius:10px; background:rgba(7,8,24,.38); font-size:14px; white-space:nowrap; cursor:pointer; }
+  .pgrid label:hover { border-color:var(--border); }
+  .pgrid label:has(input:checked) { border-color:rgba(63,180,240,.42); background:rgba(63,180,240,.13); }
+  .pgrid .req { margin-left:auto; color:var(--gold); font-size:11px; }
+  .idx-dot { display:inline-block; flex:none; width:8px; height:8px; margin-right:3px; border-radius:50%; background:#59608f; }
+  .idx-dot.up { background:var(--ok); box-shadow:0 0 5px var(--ok); }
+  .idx-dot.slow, .idx-dot.warn, .idx-dot.setup { background:var(--warn); box-shadow:0 0 5px var(--warn); }
+  .idx-dot.down { background:var(--err); box-shadow:0 0 5px var(--err); }
+  .idx-dot.busy { background:var(--acc); animation:idxpulse 1s infinite alternate; }
+  @keyframes idxpulse { from { opacity:.35; } to { opacity:1; } }
+  #idx-test-note { align-self:center; color:var(--dim); font-size:13px; }
+  #idx-report { margin:12px 0 0; padding:10px 14px; list-style:none; border:1px solid var(--border); border-radius:12px; background:rgba(7,8,24,.38); font-size:14px; }
+  #idx-report li { padding:3px 0; overflow-wrap:anywhere; }
+  #idx-report .idx-dot, .unet-report .idx-dot { margin-right:8px; vertical-align:1px; }
+  .unet-report { list-style:none; padding:0; margin:6px 0 0; }
+  .unet-report li { margin:3px 0; }
+
+  /* sort keys and filters */
+  .pref-item { display:flex; align-items:center; justify-content:space-between; gap:6px; margin:6px 0; padding:4px 12px;
+    border:1px solid var(--border); border-radius:11px; background:rgba(7,8,24,.4); font-size:14px; cursor:grab; user-select:none; }
+  .pref-item label { margin:4px 0; }
+  .pref-item .pref-x { padding:0 4px; color:var(--dim); cursor:pointer; }
+  .pref-item .pref-x:hover { color:var(--err); }
+  .pref-item .sk-handle { padding-right:4px; color:var(--dim); cursor:grab; }
+  .pref-item .sk-desc { color:var(--dim); font-size:12px; text-align:right; }
+  .sk-row.off { opacity:.5; }
+  .sg-shelf[hidden], .sg-pill[hidden] { display:none !important; }
+  .sg-shelf { position:fixed; right:16px; bottom:96px; z-index:20; display:flex; flex-direction:column; align-items:flex-end; gap:8px; }
+  .sg-pill { border-radius:99px; padding:10px 16px; font-weight:700; box-shadow:0 8px 28px rgba(0,0,0,.45); }
+  .sg { display:none; width:min(390px, calc(100vw - 32px)); max-height:min(70vh, 680px); overflow:auto; padding:14px 16px;
+    border:1px solid var(--border); border-radius:18px; background:var(--panel); box-shadow:0 18px 48px rgba(0,0,0,.55);
+    backdrop-filter:blur(10px); font-size:13px; line-height:1.45; }
+  .sg.open { display:block; }
+  .sg-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; font-size:14px; }
+  .sg-kinds { display:flex; gap:6px; margin-bottom:10px; }
+  .sg-kinds .on { background:var(--sea); color:#07101c; font-weight:700; }
+  .sg p { margin:6px 0; }
+  .sg-sub { font-weight:700; margin-top:12px !important; }
+  .sg-dim { color:var(--dim); }
+  .sg-steps { margin:4px 0 8px; padding-left:20px; }
+  .sg-steps li { margin:3px 0; }
+  .sg-more summary { cursor:pointer; color:var(--dim); margin-bottom:4px; }
+  .sg-list { margin:6px 0; padding-left:22px; }
+  .sg-list > li { margin:0 0 8px; }
+  .sg-res { overflow-wrap:anywhere; }
+  .sg-meta { color:var(--dim); font-size:12px; }
+  .sg-why { margin-top:3px; padding:2px 8px; border-left:2px solid var(--warn); color:var(--warn); font-size:12px; }
+  .sg-gone summary { cursor:pointer; color:var(--dim); }
+  .sg-gone ul { margin:4px 0; padding-left:18px; color:var(--dim); }
+  @media (max-width:600px) { .sg-shelf { right:10px; bottom:84px; } .sg { max-height:62vh; } }
+  .fmt-guides { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 12px; }
+  .fmt-guides a { display:inline-flex; align-items:center; gap:6px; padding:7px 14px; border:1px solid var(--border);
+    border-radius:999px; background:rgba(7,8,24,.45); color:var(--fg); font-size:14px; font-weight:700; text-decoration:none; }
+  .fmt-guides a:hover { border-color:var(--sea); color:var(--sea-light); }
+  #t-fmt textarea { font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  .fmt-actions { align-items:center; }
+  #fmt-out { display:grid; gap:8px; }
+  .fmt-card { display:grid; grid-template-columns:minmax(96px,30%) 1fr; gap:12px; padding:10px 12px; border:1px solid var(--border);
+    border-radius:12px; background:rgba(7,8,24,.55); font-size:13px; line-height:1.4; }
+  .fmt-card .n, .fmt-card .d { white-space:pre-wrap; overflow-wrap:anywhere; min-width:0; }
+  .fmt-card .n { font-weight:700; }
+  .fmt-card .d { color:#d6dbf5; }
+  .fmt-card .lbl { grid-column:1/-1; color:var(--dim); font-size:11px; text-transform:uppercase; letter-spacing:.06em; }
+  .fmt-card .err { color:var(--warn); }
+  .fmt-ref { margin:8px 0; }
+  .fmt-ref summary { cursor:pointer; font-weight:700; }
+  .fmt-snips { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:6px; margin-top:8px; }
+  .fmt-snips button { display:block; text-align:left; padding:7px 10px; border-radius:10px; font-size:13px; }
+  .fmt-snips small { display:block; color:var(--dim); font-weight:400; }
+  .fmt-howto { padding-left:20px; font-size:13px; }
+  .fmt-howto li { margin:6px 0; }
+  .fmt-howto code, #fmt-fields code { overflow-wrap:anywhere; }
+  .fmt-sec { margin:8px 0; font-size:13px; }
+  .fmt-sec b { display:block; margin-bottom:4px; }
+  .fmt-sec button { margin:2px; padding:2px 8px; border-radius:8px; font:12px ui-monospace,Menlo,Consolas,monospace; }
+  @media (max-width:600px) { .fmt-card { grid-template-columns:1fr; } }
+  .sort-sum { display:grid; gap:8px; margin:6px 0 14px; }
+  .sort-type { padding:8px 12px; border:1px solid var(--line, rgba(255,255,255,.12)); border-radius:10px; font-size:13px; overflow-wrap:anywhere; }
+  .sort-type .sub { margin:4px 0 0 12px; color:var(--dim); }
+  .sort-type .warn { color:var(--warn); }
+  .sort-h { margin:16px 0 6px; font-size:14px; }
+  .sk-dir { white-space:nowrap; }
+  .pref-empty { padding:4px 0; color:var(--dim); font-size:13px; }
+  details.cat { margin-bottom:10px; border-radius:16px; }
+  details.cat summary { padding:14px 18px; border-radius:16px; cursor:pointer; font-weight:700; list-style:none; }
+  details.cat summary::-webkit-details-marker { display:none; }
+  details.cat summary::before { content:"▸"; display:inline-block; margin-right:10px; color:var(--acc); transition:transform .2s; }
+  details.cat[open] summary::before { transform:rotate(90deg); }
+  details.cat .cat-body { padding:0 18px 16px; }
+  .fl-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:10px; }
+  .fl-box { min-width:0; padding:10px 12px; border:1px solid var(--border); border-radius:12px; background:rgba(7,8,24,.34); }
+  .fl-box .fl-name { margin-bottom:6px; color:var(--dim); font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; }
+  .fl-box label { margin:4px 0; font-size:13px; }
+  .fl-box textarea { height:64px; }
+  .fl-excluded .fl-name { color:var(--err); }
+  .fl-required .fl-name { color:var(--acc); }
+  .fl-included .fl-name { color:var(--ok); }
+  .fl-preferred .fl-name { color:var(--warn); }
+  .fl-grid.wide { grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); }
+  .chip-list { display:flex; flex-wrap:wrap; gap:5px; margin-bottom:8px; }
+  .ordered .chip-list, .chip-list.ordered { display:block; }
+  .chip-list .pref-item { margin:0; padding:2px 4px 2px 10px; font-size:13px; cursor:default; overflow-wrap:anywhere; }
+  .ordered .pref-item { margin:0 0 5px; cursor:grab; }
+  .chip-ends { display:flex; gap:6px; margin-top:6px; }
+  .tools { display:inline-flex; flex:none; gap:2px; margin-left:auto; }
+  button.mini { min-width:28px; min-height:28px; padding:2px 7px; border-radius:8px; background:rgba(255,255,255,.06); color:var(--dim); font-size:12px; font-weight:600; }
+  button.mini:hover { background:rgba(255,255,255,.14); color:var(--fg); }
+  button.mini:disabled { opacity:.3; cursor:default; }
+  button.small { min-height:34px; padding:5px 12px; font-size:13px; }
+  input.narrow[type=number] { width:118px; }
+  .row label { min-width:0; }
+  label.inline { display:inline-flex; align-items:center; gap:4px; margin:0; }
+  .range { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin:8px 0; }
+  .range > span:first-child { flex:0 0 96px; }
+  .range input.narrow[type=number] { flex:0 1 118px; width:auto; min-width:70px; }
+  .block { margin:16px 0 0; padding-top:12px; border-top:1px solid var(--border); }
+  .block h4 { margin:0 0 6px; font-size:14px; }
+  .block .fl-grid { margin-top:8px; }
+  .limits { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:4px 14px; }
+  .limits input.narrow[type=number] { width:100%; }
+  .record { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:8px; padding:8px; border:1px solid var(--border); border-radius:12px; background:rgba(7,8,24,.34); }
+  .record textarea { flex:1 1 320px; }
+  .record input[type=text] { flex:0 1 170px; width:auto; min-width:120px; }
+  .tv-locks { margin:6px 0 0; padding-left:18px; }
+  .chip-list .locked { cursor:help; }
+  .in-use { margin-left:10px; padding:2px 8px; border-radius:99px; background:rgba(63,180,240,.18); color:var(--sea-light); font-size:11px; font-weight:700; }
+  .synced { max-height:420px; margin-top:8px; overflow:auto; }
+  .synced-row { display:flex; align-items:center; gap:8px; padding:4px 0; border-bottom:1px solid var(--border); font-size:13px; overflow-wrap:anywhere; }
+  .synced-row label { flex:1; min-width:0; }
+  .findings { font-size:13px; overflow-wrap:anywhere; }
+  .findings p { margin:4px 0; }
+
+  /* save bar and result */
+  .actions { display:flex; flex-wrap:wrap; gap:10px; margin:12px 0; }
+  .savebar { position:sticky; bottom:12px; z-index:5; margin:20px 0; padding:10px; border:1px solid var(--border); border-radius:18px;
+    background:rgba(14,15,45,.95); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); box-shadow:0 -10px 40px -20px #000; }
+  .savebar #genbtn { flex:1 1 auto; min-height:46px; font-size:15px; }
+  #result { display:none; padding:20px 22px; border-color:rgba(74,222,128,.45); scroll-margin:90px; }
+  #result a { overflow-wrap:anywhere; }
+  .aio-hosts { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:8px; margin-top:10px; }
+  .aio-hosts button { width:100%; text-align:left; }
+  dialog { width:min(440px,100% - 32px); padding:24px; border:1px solid var(--border); border-radius:20px; background:#17183f; color:var(--fg); box-shadow:0 30px 80px #000; }
+  dialog::backdrop { background:rgba(7,8,24,.75); }
+  dialog h2 { margin:0 0 8px; font-size:1.25rem; }
+  .join { display:block; margin:16px 0; padding:12px; border-radius:12px; background:#5865f2; color:#fff; font-weight:700; text-align:center; text-decoration:none; }
+  .join:hover { background:#4752c4; }
+  #gate { display:none; position:fixed; inset:0; z-index:50; align-items:center; justify-content:center; padding:16px; background:rgba(7,8,24,.55); backdrop-filter:blur(6px); overflow:auto; }
+  .gated #gate { display:flex; }
+  .gated .wrap { visibility:hidden; }
+  .gate-card { width:min(460px,100%); padding:28px 26px; border:1px solid var(--border); border-radius:22px; background:#17183f; box-shadow:0 30px 80px #000; text-align:center; }
+  .gate-card img { width:88px; height:88px; }
+  .gate-card h1 { margin:8px 0 10px; font-size:1.5rem; }
+  .gate-card label { display:block; margin:6px 0 12px; text-align:left; }
+  .gate-card label input { width:100%; margin-top:6px; }
+  .gate-card button { width:100%; }
+  .gate-card .hint { margin:14px 0 0; text-align:left; }
+  #gate { flex-direction:column; justify-content:flex-start; gap:18px; }
+  #gate > .gate-card { margin-top:auto; }
+  .gate-legal { width:min(760px,100%); margin-bottom:auto; padding:16px 20px; border:1px solid var(--border); border-radius:16px;
+    background:rgba(13,14,40,.82); color:var(--dim); font-size:12px; line-height:1.55; text-align:center; }
+  .gate-legal h2 { margin:0 0 8px; font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--fg); }
+  .gate-legal p { margin:0 0 8px; }
+  .gate-legal p:last-child { margin:0; }
+  .foot { padding:26px 0 calc(8vh + 16px); color:var(--dim); font-size:13px; text-align:center; }
+  .foot a { color:var(--sea-light); }
+
+  @media (max-width:600px) {
+    fieldset { padding:20px 15px 14px; border-radius:16px; }
+    .row > label:has(input:not([type=checkbox])) { flex:1 1 140px; }
+    .dbrid-row .svc, .unet-row .usvc { width:100%; }
+    .tabs { gap:2px; padding:4px; }
+    .tabs button { flex:1 1 auto; padding:8px 5px; font-size:13px; }
+    .savebar { flex-wrap:nowrap; gap:8px; padding:8px; bottom:8px; }
+    .savebar button, .savebar #genbtn { flex:1 1 0; min-height:44px; padding:6px 8px; font-size:13px; line-height:1.25; }
+    .pref-item .sk-desc { display:none; }
+    .record textarea { flex-basis:100%; }
+    .range { flex-wrap:nowrap; } .range > span:first-child { flex-basis:76px; }
+    .pgrid { grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); }
+    .pgrid label { font-size:13px; overflow:hidden; }
+  }
+  /* the Gunnz Preferred Build */
+  fieldset.build { border-color:rgba(63,180,240,.45); }
+  .hidden-keys { margin:0 0 16px; padding:12px 16px; border:1px solid rgba(63,180,240,.4); border-radius:12px; background:rgba(63,180,240,.1); font-size:14px; line-height:1.5; }
+  .build-warn { margin:12px 0 0; padding:10px 14px; border:1px solid rgba(251,191,36,.4); border-radius:11px;
+    background:rgba(251,191,36,.1); color:#fde68a; font-size:13px; }
+  .build-tv { margin:10px 0 0; padding:10px 14px; border:1px solid rgba(63,180,240,.35); border-radius:11px;
+    background:rgba(63,180,240,.08); font-size:13px; color:var(--fg); }
+  .build-tv p { margin:4px 0; }
+  .build-what summary { cursor:pointer; color:var(--sea-light); font-size:13px; margin-top:10px; }
+  .build-what ul { margin:8px 0 0; padding-left:20px; color:var(--dim); font-size:13px; }
+  .build-what li { margin:4px 0; }
+  /* Fan Favorite: the landing page's status dots */
+  .cows-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; }
+  .cows-opt { display:inline-flex; align-items:center; gap:6px; }
+  .cows-emoji { font-size:2.4rem; line-height:1; }
+  .cows-q { font-size:1.3rem; font-weight:700; }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  .cows-status { display:inline-flex; align-items:center; gap:8px; padding:5px 12px; border:1px solid var(--border);
+    border-radius:999px; font-size:13px; font-weight:600; color:var(--dim); background:rgba(205,241,255,.05); }
+  .cows-status[data-state="up"] { background:rgba(74,222,128,.12); border-color:rgba(74,222,128,.35); color:#bbf7d0; }
+  .cows-status[data-state="slow"] { background:rgba(251,191,36,.12); border-color:rgba(251,191,36,.35); color:#fde68a; }
+  .cows-status[data-state="down"] { background:rgba(248,113,113,.12); border-color:rgba(248,113,113,.4); color:#fecaca; }
+  .cows-cams { gap:6px; color:var(--fg); }
+  .cam-i { display:inline-flex; align-items:center; gap:5px; }
+  .cam-sep { color:var(--dim); }
+  .cdot { width:10px; height:10px; border-radius:50%; background:#8088b5; flex:none; position:relative; }
+  .cdot::after { content:""; position:absolute; inset:-4px; border-radius:50%; border:2px solid currentColor; opacity:0; }
+  [data-state="up"] > .cdot { background:var(--ok); color:var(--ok); }
+  [data-state="slow"] > .cdot { background:var(--warn); color:var(--warn); }
+  [data-state="down"] > .cdot { background:var(--err); color:var(--err); }
+  [data-state="unknown"] > .cdot { animation:cblink 1.2s ease-in-out infinite; }
+  [data-state="up"] > .cdot::after, [data-state="slow"] > .cdot::after, [data-state="down"] > .cdot::after { animation:cping 2.4s cubic-bezier(0,0,.2,1) infinite; }
+  .cam-i.playing > .cdot { box-shadow:0 0 0 2px var(--night-1), 0 0 0 4px var(--ok); }
+  @keyframes cping { 0% { transform:scale(.6); opacity:.75; } 80%,100% { transform:scale(1.8); opacity:0; } }
+  @keyframes cblink { 0%,100% { opacity:.35; } 50% { opacity:1; } }
+  @media (prefers-reduced-motion:reduce) {
+    *, *::before, *::after { animation-duration:.001ms !important; animation-iteration-count:1 !important; transition-duration:.001ms !important; }
+  }
+  @media (prefers-contrast:more) { :root { --dim:#d7dbf5; --border:rgba(255,255,255,.5); } }
+  @media (forced-colors:active) { h1 { color:CanvasText; background:none; } }
+
+  /* the Simple setup: step by step, in front of the Advanced tabs */
+  #wiz { display:none; }
+  html.wiz #wiz { display:block; }
+  html.wiz .tabs, html.wiz .tab, html.wiz .savebar, html.wiz #tabs-top, html.wiz #adv-back,
+  html.wiz .wrap > #result { display:none !important; }
+  .wstep { display:none; }
+  .wstep.on { display:block; animation:rise .25s ease-out; }
+  .wstep > h2 { margin:0 0 6px; font-size:1.35rem; letter-spacing:-.01em; }
+  .wstep > p.lead { margin:0 0 16px; color:var(--dim); }
+  .wchoices { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:14px; margin:0 0 16px; }
+  .wchoice { display:flex; flex-direction:column; gap:8px; text-align:left; padding:18px; border-radius:18px;
+    border:1px solid var(--border); background:var(--panel); color:var(--fg); font-weight:400; box-shadow:0 24px 60px -34px #000; }
+  .wchoice:hover { border-color:rgba(143,227,255,.5); }
+  .wchoice[aria-pressed="true"] { border-color:var(--sea); box-shadow:0 0 0 2px var(--sea) inset, 0 24px 60px -34px #000; }
+  .wchoice b { font-size:1.15rem; }
+  .wchoice .tag { align-self:flex-start; padding:2px 10px; border-radius:999px; font-size:12px; font-weight:700; color:#0a0b25;
+    background:linear-gradient(120deg,var(--sea),var(--grass)); }
+  .wchoice .tag.paid { background:linear-gradient(120deg,var(--gold),var(--dusk)); }
+  .wchoice span, .wchoice li { color:var(--dim); font-size:13px; }
+  .wchoice ul { margin:4px 0 0; padding-left:18px; }
+  .wchoice li { margin:3px 0; }
+  .wchoice li.risk { color:var(--warn); }
+  .wnav { display:flex; flex-wrap:wrap; gap:10px; margin:6px 0 18px; }
+  .wnav .grow { flex:1; }
+  .wmsg { min-height:1.2em; }
+  .wopt { padding:12px 16px; margin:0 0 14px; border:1px solid var(--border); border-radius:14px; background:rgba(255,255,255,.04); }
+  .wopt label { margin:0; }
+  .wopt .hint { margin:6px 0 0; }
+  #wiz .dbrid-enable-row, #wiz #p2p-note, #wiz .unet-enable-row, #wiz .unet-adv,
+  #wiz .im-enable-row { display:none !important; }
+  .wtv { margin:0 0 18px; padding:12px 16px; border:1px solid rgba(63,180,240,.35); border-radius:14px; color:var(--dim); font-size:13px; }
+  .wtv p { margin:4px 0; }
+  #adv-back { margin:0 0 14px; }
+  .bm-note { margin:10px 0; padding:10px 14px; border:1px solid rgba(251,191,36,.45); border-radius:12px; color:var(--fg); }
+  .nuvio-steps { margin:6px 0 0; }
+</style>
+</head>
+<body>
+<script>
+// a new configuration needs the Discord access key; editing your own doesn't
+if (!/^\/test\/[A-Za-z0-9_-]{8,32}\/configure\/?$/.test(location.pathname) &&
+    !localStorage.itKey && !localStorage.itAdmin) document.documentElement.classList.add("gated");
+</script>
+<div id="gate" role="dialog" aria-modal="true" aria-labelledby="gate-title">
+  <form class="gate-card" id="gate-form">
+    <img src="/test/assets/logo-animated-256.png" alt="">
+    <h1 id="gate-title">Welcome to InfiniTerra</h1>
+    <p>InfiniTerra is free for members of our Discord. Join, get the access key there, and paste it below to start setting up.</p>
+    <a class="join" href="https://discord.gg/QuJUH68FUY" target="_blank" rel="noopener">Join the Discord to get a key</a>
+    <label>Access key <input type="password" id="gate-key" autocomplete="off" placeholder="it-…" required></label>
+    <p class="err" id="gate-err" role="alert" hidden></p>
+    <button id="gate-go">Continue</button>
+    <p class="hint">Already set up? Open your private editor link (the one ending in <code>#edit=…</code>) to change your configuration. No key needed, and your installed addon keeps working.</p>
+  </form>
+  <section class="gate-legal" aria-labelledby="dmca-title">
+    <h2 id="dmca-title">DMCA Notice</h2>
+    <p>InfiniTerra is a search and link-aggregation tool. Like a web browser or search engine, it automatically looks up
+      publicly available information on third-party websites and returns links to it. InfiniTerra does not host, store,
+      upload, transmit or distribute any video or other media files, and it does not review, control or maintain the
+      content found on third-party websites, file hosts or services. It is not designed to circumvent any technological
+      protection measure and does not, by itself, contravene the Digital Millennium Copyright Act (17&nbsp;U.S.C. §&nbsp;512
+      and §§&nbsp;1201–1205) or other applicable law.</p>
+    <p>Any content reached through InfiniTerra is provided by independent third parties that InfiniTerra does not own,
+      operate, control or endorse. Users are solely responsible for what they access and for ensuring that their use
+      complies with the copyright, licensing, contract and other laws that apply to them. InfiniTerra does not encourage
+      or condone copyright infringement.</p>
+    <p>Copyright owners who believe material infringes their rights should send a notice under 17&nbsp;U.S.C. §&nbsp;512(c)(3)
+      to the website or file host where the material is actually hosted, as only they can remove it. Removing a link from
+      a search tool does not remove the material from the Internet.</p>
+    <p>InfiniTerra is an independent project. It is not affiliated with, endorsed by or sponsored by Stremio, AIOStreams,
+      Nuvio, any debrid or usenet service, or any other application or platform that can be used with it. Neither those
+      developers nor the developers, operators and contributors of InfiniTerra control third-party content or how anyone
+      uses it, and complaints about such content should not be directed to them. All trademarks belong to their
+      respective owners.</p>
+    <p>InfiniTerra is provided “as is”, without warranties of any kind. To the fullest extent permitted by law, its
+      developers, operators and contributors accept no liability for any use of it or of any third-party content.
+      By using InfiniTerra you agree to these terms.</p>
+  </section>
+</div>
+<canvas id="sky" aria-hidden="true"></canvas>
+<div class="aurora" aria-hidden="true"><span class="a1"></span><span class="a2"></span><span class="a3"></span></div>
+<svg class="horizon" aria-hidden="true" viewBox="0 0 1440 260" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="hzKnown" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1f8a55"/><stop offset=".5" stop-color="#174e7a"/><stop offset="1" stop-color="#4c2376"/></linearGradient>
+    <linearGradient id="hzFar" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#103a5c"/><stop offset=".55" stop-color="#2a1a5a"/><stop offset="1" stop-color="#6a2f86"/></linearGradient>
+  </defs>
+  <path d="M0 150C120 120 220 160 330 132C450 100 540 150 650 126C760 102 820 70 900 96C990 124 1060 60 1150 82C1250 106 1330 70 1440 98V260H0Z" fill="url(#hzFar)" opacity=".55"/>
+  <path d="M0 196C140 168 260 204 380 182C500 160 600 200 720 186C840 172 940 140 1040 162C1150 186 1260 150 1440 170V260H0Z" fill="url(#hzKnown)" opacity=".75"/>
+  <path d="M0 232C200 214 380 240 560 226C740 212 900 236 1080 224C1240 214 1340 230 1440 222V260H0Z" fill="#070818"/>
+</svg>
+<div class="wrap">
+  <header class="hero">
+  <picture><source media="(prefers-reduced-motion: reduce)" srcset="/test/assets/logo.svg"><img class="logo" src="/test/assets/logo-animated-256.png" width="120" height="120" alt=""></picture>
+  <h1>InfiniTerra</h1>
+  <p class="sub">All-in-One scraper — the streams they don't want you to find.</p>
+  <nav class="links">
+    <a href="https://github.com/TheRealGunnz/InfiniTerra" target="_blank" rel="noopener">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+      GitHub</a>
+    <a class="discord" href="https://discord.gg/QuJUH68FUY" target="_blank" rel="noopener">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.55 3.02A13.2 13.2 0 0 0 10.3 2a9 9 0 0 0-.42.85 12.3 12.3 0 0 0-3.68 0A9 9 0 0 0 5.78 2a13.2 13.2 0 0 0-3.26 1.02C.46 6.1-.1 9.1.18 12.06A13.3 13.3 0 0 0 4.17 14.1a9.8 9.8 0 0 0 .86-1.4 8.6 8.6 0 0 1-1.35-.65l.33-.26a9.5 9.5 0 0 0 8.1 0l.33.26c-.43.26-.88.47-1.35.65.25.49.54.96.86 1.4a13.2 13.2 0 0 0 4-2.04c.33-3.44-.56-6.41-2.37-9.04zM5.35 10.24c-.79 0-1.43-.72-1.43-1.6s.63-1.61 1.43-1.61 1.44.73 1.43 1.61c0 .88-.63 1.6-1.43 1.6zm5.3 0c-.79 0-1.43-.72-1.43-1.6s.63-1.61 1.43-1.61 1.44.73 1.43 1.61c0 .88-.63 1.6-1.43 1.6z"/></svg>
+      Discord</a>
+    <a class="donate" href="https://ko-fi.com/gunnz" target="_blank" rel="noopener">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.25 6.94 13.3C3.2 9.92.75 7.7.75 4.98.75 2.76 2.49 1 4.7 1c1.25 0 2.45.58 3.3 1.5C8.85 1.58 10.05 1 11.3 1c2.21 0 3.95 1.76 3.95 3.98 0 2.72-2.45 4.94-6.19 8.33z"/></svg>
+      Donate</a>
+  </nav>
+  </header>
+  <p class="hidden-keys" id="hidden-keys" hidden><strong>Editing your installed addon.</strong>
+    Change anything and press <strong>Save configuration</strong>; Stremio picks it up without reinstalling.
+    Your saved keys stay hidden here and keep working. Type a new one to replace it.
+    To see them, open your private editor link (the one ending in <code>#edit=…</code>).</p>
+  <section id="wiz" aria-live="polite">
+    <div class="wstep on" id="ws-start">
+      <h2>How would you like to set InfiniTerra up?</h2>
+      <p class="lead">You can switch to Advanced at any point; nothing you've entered is lost.</p>
+      <div class="wchoices">
+        <button type="button" class="wchoice" onclick="wizSimple()">
+          <b>Simple</b>
+          <span>A few questions and you're done. Uses every indexer (and new ones as they're added), the Gunnz Preferred Build and
+            InfiniTerra's default look, so you get working, well-seeded results without tuning anything.</span>
+        </button>
+        <button type="button" class="wchoice" onclick="wizAdvanced()">
+          <b>Advanced</b>
+          <span>The full configure page: pick every indexer, filter, sort rule, formatter and mode setting yourself.</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="wstep" id="ws-kind">
+      <h2>How do you want to watch?</h2>
+      <p class="lead">Pick how your streams are played. You can change it later.</p>
+      <div class="wchoices" role="group" aria-label="How streams are played">
+        <button type="button" class="wchoice" data-kind="p2p" aria-pressed="false" onclick="wizKind(this)">
+          <span class="tag">Free</span>
+          <b>P2P / HTTP only</b>
+          <span>Torrents streamed straight from other people's computers, plus direct links from streaming sites.
+            No account or payment needed.</span>
+          <ul>
+            <li>Speed depends on how many people share the file. Torrents with fewer than 5 seeders are hidden.</li>
+            <li>Uses your bandwidth both ways: while you watch you also upload to others, so data caps fill faster.</li>
+            <li>Starting can take a moment, and rare or older titles may buffer.</li>
+            <li>Stremio on iPhone, iPad and the web can't play torrents; direct links still work there.</li>
+            <li class="risk">Your IP address is visible to everyone sharing the same file. In some countries your internet
+              provider may send copyright notices or slow you down: a VPN is strongly recommended.</li>
+          </ul>
+        </button>
+        <button type="button" class="wchoice" data-kind="debrid" aria-pressed="false" onclick="wizKind(this)">
+          <span class="tag paid">Paid</span>
+          <b>Debrid</b>
+          <span>A debrid service (Real-Debrid, TorBox, AllDebrid, Premiumize and others) downloads the torrent on its own fast
+            servers and streams it to you. Cached titles start instantly in high quality, and nothing is shared from your
+            device. Needs a subscription with one of them.</span>
+        </button>
+        <button type="button" class="wchoice" data-kind="usenet" aria-pressed="false" onclick="wizKind(this)">
+          <span class="tag paid">Paid</span>
+          <b>Usenet</b>
+          <span>Streams from Usenet through Easynews or a usenet service such as TorBox. Fast and private, nothing shared
+            from your device. Needs a subscription; usenet services also need a Newznab indexer account.</span>
+        </button>
+      </div>
+      <div class="wopt">
+        <label><input type="checkbox" id="wiz-im"> I have an indexer manager (Jackett or Prowlarr) to add</label>
+        <p class="hint">Optional. If you don't know what this is, leave it unticked.</p>
+      </div>
+      <p class="err wmsg" id="wiz-kind-msg" role="status"></p>
+    </div>
+
+    <div class="wstep" id="ws-debrid">
+      <h2>Your debrid service</h2>
+      <p class="lead">Pick your service and paste its API key. Have more than one? Add each of them; the top one is tried first.</p>
+      <div class="wslot" data-for="debrid-fs"></div>
+      <div class="wopt">
+        <label><input type="checkbox" class="wiz-fb"> Include P2P results as a fallback</label>
+        <p class="hint">Only for a title your debrid service has nothing for: then you get free P2P results instead of none.
+          P2P shares your IP address with other peers, so a VPN is recommended.</p>
+      </div>
+      <p class="err wmsg" id="wiz-debrid-msg" role="status"></p>
+    </div>
+
+    <div class="wstep" id="ws-usenet">
+      <h2>Your usenet setup</h2>
+      <p class="lead">Easynews works on its own. A usenet service (TorBox, NzbDAV and others) also needs at least one Newznab indexer,
+        which is where it finds the files.</p>
+      <div class="wslot" data-for="unet-fs"></div>
+      <div class="wopt">
+        <label><input type="checkbox" class="wiz-fb"> Include P2P results as a fallback</label>
+        <p class="hint">Only for a title usenet has nothing for: then you get free P2P results instead of none.
+          P2P shares your IP address with other peers, so a VPN is recommended.</p>
+      </div>
+      <p class="err wmsg" id="wiz-usenet-msg" role="status"></p>
+    </div>
+
+    <div class="wstep" id="ws-im">
+      <h2>Your indexer manager</h2>
+      <p class="lead">Its indexers are searched alongside InfiniTerra's own.</p>
+      <div class="wslot" data-for="im-fs"></div>
+      <p class="err wmsg" id="wiz-im-msg" role="status"></p>
+    </div>
+
+    <div class="wstep" id="ws-done">
+      <h2>You're all set</h2>
+      <p class="lead" id="wiz-done-lead">Install InfiniTerra with one of the options below.</p>
+      <div class="wslot" data-for="result"></div>
+      <div class="wtv">
+        <p><strong>Watching on a TV?</strong> Some LG and Samsung TVs can't play Dolby Vision, TrueHD/DTS audio or AV1.
+          If a result plays with no sound, won't start or shows odd colours, open your editor link, choose <strong>Advanced</strong>,
+          and pick your TV under <strong>Filters → TV preset</strong>, then save.</p>
+      </div>
+    </div>
+
+    <div class="wnav" id="wiz-nav" hidden>
+      <button type="button" class="ghost" id="wiz-prev" onclick="wizPrev()">← Previous</button>
+      <button type="button" class="ghost" onclick="wizStartOver()">Start over</button>
+      <span class="grow"></span>
+      <button type="button" class="ghost" onclick="wizAdvanced()">Switch to Advanced</button>
+      <button type="button" id="wiz-next" onclick="wizNext()">Next →</button>
+    </div>
+  </section>
+  <button type="button" class="ghost" id="adv-back" hidden onclick="wizStartOver()">← Back to Simple / Advanced</button>
+  <div id="tabs-top"></div>
+  <div class="tabs">
+    <button type="button" class="on" data-tab="t-src" onclick="tab(this)">Sources</button>
+    <button type="button" data-tab="t-fil" onclick="tab(this)">Filters</button>
+    <button type="button" data-tab="t-res" onclick="tab(this)">Results</button>
+    <button type="button" data-tab="t-fmt" onclick="tab(this)">Formatter</button>
+    <button type="button" data-tab="t-mod" onclick="tab(this)">Mode</button>
+  </div>
+  <div class="tab on" id="t-src">
+    <fieldset id="debrid-fs">
+      <legend>Debrid services</legend>
+      <label class="dbrid-enable-row"><input type="checkbox" id="dbrid-enable" onchange="dbridToggle()"> Enable debrid services</label>
+      <div id="dbrid-box" style="display:none;margin-top:8px">
+        <div id="debrid-rows"></div>
+        <button type="button" class="ghost" onclick="addDebrid()">+ Add service</button>
+        <p class="hint">Row order = provider preference order (top fills slots first).<br>
+          Real-Debrid, AllDebrid, Debrid-Link, Deepbrid, put.io and Seedr have no cache check, so their streams show ⏳ even when they play at once.</p>
+        <p class="hint" id="ad-2fa" style="display:none">All-Debrid often requires 2FA via email for new location accesses. If you are unable to use All-Debrid initially, check your email to authenticate access.</p>
+      </div>
+      <p class="hint" id="p2p-note">Debrid off = pure P2P setup (raw torrent streams). Enable to switch to debrid-primary with optional P2P fallback.</p>
+    </fieldset>
+    <fieldset id="unet-fs">
+      <legend>Usenet</legend>
+      <label class="unet-enable-row"><input type="checkbox" id="unet-enable" onchange="unetToggle()"> Enable usenet</label>
+      <div id="unet-box" style="display:none;margin-top:8px">
+        <p class="hint" style="margin-bottom:8px"><strong>Easynews</strong> — searches and plays by itself.
+          No account yet? <a href="https://signup.easynews.com/" target="_blank" rel="noopener">Sign up for Easynews</a>.</p>
+        <div class="row">
+          <label>Easynews username <input type="text" id="en-user"></label>
+          <label>Easynews password <input type="password" id="en-pass"></label>
+          <button type="button" class="ghost" onclick="validateEN(this)">Validate</button>
+          <span class="vstat" id="en-stat"></span>
+        </div>
+        <p class="hint">Easynews streams play instantly like cached debrid (⚡EN).<br>
+          They respect the same resolution/total caps.<br>
+          The web API makes playable links directly from your login.</p>
+        <p class="hint" style="margin:14px 0 8px"><strong>Usenet services</strong> — play the NZBs found by your Newznab indexers below (at least one indexer is needed).
+          Each service receives the NZB link, which contains your indexer API key.</p>
+        <div id="usenet-rows"></div>
+        <button type="button" class="ghost" onclick="addUsenet()">+ Add usenet service</button>
+        <div class="unet-adv">
+        <label style="margin-top:14px">NNTP providers (native engine) — one per line, <code>name|host|port|username|password</code>
+          <textarea id="nntp-src" rows="2" placeholder="usenetserver|news.usenetserver.com|563|user|pass"></textarea></label>
+        <p class="hint">Feeds the built-in NNTP engine — NZB links stream directly (⚡NZB).<br>
+          SSL is assumed for port 563/443.<br>
+          Optional 6th field sets connection count — default 16
+          (e.g. <code>xsnews|reader.xsnews.nl|563|user|pass|40</code>).<br>
+          Works with any usenet provider. No account yet? For example
+          <a href="https://www.newshosting.com/" target="_blank" rel="noopener">sign up for Newshosting</a>.</p>
+        <div class="row" style="align-items:center"><button type="button" class="ghost" onclick="validateLines(this, 'nntp')">Validate</button>
+          <span class="vstat" role="status"></span></div>
+        <ul class="unet-report" hidden></ul>
+        </div>
+        <label>Newznab indexers (usenet) — one per line, <code>name|url|apikey</code>
+          <textarea id="newznab-src" rows="2" placeholder="nzbgeek|https://api.nzbgeek.info|YOUR_KEY"></textarea></label>
+        <p class="hint">Source of NZB links.<br>
+          No account yet? For example <a href="https://nzbgeek.info/" target="_blank" rel="noopener">sign up for NZBGeek</a>.<br>
+          With a usenet service or NNTP providers above they play directly.<br>
+          Without either they're emitted raw for AIOStreams/engine-equipped clients.</p>
+        <div class="row" style="align-items:center"><button type="button" class="ghost" onclick="validateLines(this, 'newznab')">Validate</button>
+          <span class="vstat" role="status"></span></div>
+        <ul class="unet-report" hidden></ul>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Indexers</legend>
+      <label><input type="checkbox" id="idx-all" onchange="idxAll()"> Use every indexer, including new ones as they're added</label>
+      <p class="hint" style="margin-top:-4px">Every source this server runs, now and later, except the ones that need your own key
+        (TorrentClaw and Orion: tick those yourself and add your key). Unticking any indexer below turns this off.</p>
+      <div class="row">
+        <button type="button" class="ghost" onclick="setAll('providers', true)">Select all</button>
+        <button type="button" class="ghost" onclick="setAll('providers', false)">Deselect all</button>
+        <button type="button" class="ghost" id="idx-test" onclick="testIndexers()">Test indexers</button>
+        <span id="idx-test-note" role="status"></span>
+      </div>
+      <ul id="idx-report" hidden></ul>
+      <p class="hint">Each dot shows the source's latest check on the Discord status board, by itself
+        (every source is checked there every 3 hours, and 30 minutes after a failure); hover a dot for details.
+        Test indexers tests what you entered yourself: your keys (Orion, TorrentClaw), your Zilean URL,
+        Extra Addon Sources, your indexer manager and Newznab indexers.<br>
+        <span style="color:var(--ok)">●</span> works&ensp;
+        <span style="color:var(--warn)">●</span> slow or needs a look&ensp;
+        <span style="color:var(--err)">●</span> down</p>
+      <div class="row" id="providers"></div>
+      <div id="zilean-box" style="display:none">
+        <label>Zilean URL <span class="hint">(optional)</span>
+          <input type="text" id="zilean-url" placeholder="http://localhost:8181"></label>
+        <p class="hint">Leave blank to use the server's configured Zilean. Fill only
+          to point this manifest at a different instance.</p>
+      </div>
+      <div id="torrentclaw-box" style="display:none">
+        <label>TorrentClaw API key <span style="color:var(--err)">*</span>
+          <input type="password" id="torrentclaw-key" autocomplete="off" placeholder="tc_..." required></label>
+        <p class="hint">Required when enabled — results carry no magnets/hashes without
+          a key.<br>Free key: torrentclaw.com → profile → API key.</p>
+      </div>
+      <div id="orion-box" style="display:none">
+        <label>Orion API key <span style="color:var(--err)">*</span>
+          <input type="password" id="orion-key" autocomplete="off" placeholder="Orion app key"></label>
+        <p class="hint">Required when enabled. Orion counts each search against your
+          key's daily link allowance.</p>
+      </div>
+      <label>Extra addon sources — one per line, <code>name|url</code>
+        <textarea id="addon-src" rows="2" placeholder="mediafusion|https://mediafusion.elfhosted.com"></textarea></label>
+      <p class="hint">Any Stremio addon exposing /stream/{type}/{id}.json works as a source.<br>
+        Config-gated addons also go here — paste your personalized install URL for
+        Sootio, Jackettio, or your own MediaFusion or Comet instance…</p>
+    </fieldset>
+    <fieldset id="im-fs">
+      <legend>Indexer manager</legend>
+      <label class="im-enable-row"><input type="checkbox" id="im-enable" onchange="imToggle()"> Enable indexer manager</label>
+      <div id="im-box" style="display:none;margin-top:8px">
+        <label>Type
+          <select id="im-type"><option value="jackett">Jackett</option><option value="prowlarr">Prowlarr</option></select>
+        </label>
+        <label>URL <input type="text" id="im-url" placeholder="http://localhost:9117 or http://localhost:9696"></label>
+        <label>API key <input type="password" id="im-key" placeholder=""></label>
+        <p class="hint">Jackett queries the combined "all" indexers feed.<br>
+          Prowlarr uses its search API.<br>
+          Not required — direct scrapers work without it.</p>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Fan Favorite</legend>
+      <div class="cows-row">
+        <label class="cows-opt"><input type="checkbox" id="cows247"> <span class="cows-emoji" aria-hidden="true">🐄</span><span class="cows-q">?</span><span class="sr">24/7 Cows</span></label>
+        <span class="cows-status" id="cows-status" data-state="unknown" role="status" title="Cows addon status">
+          <span class="cdot"></span><span class="cows-lbl">Checking</span></span>
+        <span class="cows-status cows-cams" id="cows-cams" aria-label="Cam status">
+          <span class="cam-i" data-state="unknown">1: <span class="cdot"></span></span><span class="cam-sep">–</span>
+          <span class="cam-i" data-state="unknown">2: <span class="cdot"></span></span><span class="cam-sep">–</span>
+          <span class="cam-i" data-state="unknown">3: <span class="cdot"></span></span></span>
+      </div>
+      <p class="hint">Adds the live <a href="https://cows.infiniterra.live/" target="_blank" rel="noopener">Cows</a> addon: always the current version. Reinstall after turning it on or off.</p>
+    </fieldset>
+  </div>
+  <div class="tab" id="t-fil">
+    <fieldset class="build">
+      <legend>Gunnz Preferred Build</legend>
+      <p class="hint">One click sets up Filters, Results and Mode for smart TVs and for binge-watching. It's built to the strictest TV playback rules,
+        so what it returns plays on almost any smart TV:
+        up to 9 results that start playing at once, 3 each of the three best resolutions available (4K, 1080p, 720p, then the next one down; 1440p last),
+        only what the TV can play, one result per file, and the next episode ready before you reach it. No statistics or extra rows.</p>
+      <div class="row"><button type="button" id="build-go" onclick="Filters.applyBuild('gunnz')">Use the Gunnz Preferred Build</button></div>
+      <p class="build-warn">⚠ This build doesn't touch the <strong>Sources</strong>, <strong>Services</strong> or <strong>Formatter</strong> tabs. Set them up yourself:
+        your sources decide what can be found, your debrid, usenet or P2P choice decides how it plays, and the Formatter decides how results look.</p>
+      <div class="build-tv">
+        <p><strong>Samsung TV?</strong> Samsung TVs don't play Dolby Vision. After using the build, pick your Samsung model under <strong>TV preset</strong> below, so "Dolby Vision only" results are removed.</p>
+        <p><strong>Silent or won't start?</strong> The build allows TrueHD and DTS audio, which some TVs can't play (LG's 2020–2021 and 2026 models among them).
+          If a result plays with no sound or won't start, come back here and turn those two off: pick <strong>LG webOS · webOS 26</strong> under <strong>TV preset</strong> below (or your own TV's model), then save.</p>
+        <p><strong>Older TV without AV1?</strong> LG TVs from before 2020 and Samsung TVs from 2019 and earlier can't play AV1. After using the build, pick your model under <strong>TV preset</strong> below, so AV1 results are removed.</p>
+      </div>
+      <p class="ok" id="build-note" role="status"></p>
+      <details class="build-what"><summary>Everything it sets</summary>
+        <ul>
+          <li><b>TV:</b> FLAC and VC-1 are locked out, as LG's 2026 models can't play them. TrueHD and DTS are allowed, ranked after Dolby Digital, DD+ and AAC: remuxes with them usually play on LG TVs, but some TVs can't play them (see the note above). Pick your own TV below afterwards if it needs more locked out.</li>
+          <li><b>Bitrate:</b> at least 6 Mbps for 4K, 4 for 1440p, 1.5 for 1080p, 0.8 for 720p, which drops fakes. No maximum. CAM/TS/SCR, 3D and AI upscales are out; BluRay REMUX comes second, after WEB-DL.</li>
+          <li><b>Order:</b> resolution, then cached, then debrid, usenet, P2P and direct links last; then your language (English first if you have none set), quality (WEB-DL first), HEVC, Dolby Vision with HDR10, Atmos and DD+ (TrueHD and DTS after), release quality and seeders.</li>
+          <li><b>Limits:</b> 3 per resolution, 9 in all. A resolution with fewer than 3 hands its places to the next one down.</li>
+          <li><b>Accuracy:</b> exact title, year (±1) and season/episode matching, unreleased films hidden, samples, trailers, bonus discs and soundtracks removed, duplicates removed across sources and services.</li>
+          <li><b>Speed:</b> uncached debrid results and P2P with fewer than 5 seeders are hidden, and sources are ranked by their latest check: fast, broad ones first. Direct-link sites are searched when torrents don't fill the list.</li>
+          <li><b>Mode:</b> auto-play the same release, the next episode looked up and added to your debrid service while you watch, the top result readied. Download links, error rows and statistics are off.</li>
+          <li><b>Kept:</b> your language lists and TMDB key.</li>
+        </ul></details>
+    </fieldset>
+    <fieldset>
+      <legend>TV preset</legend>
+      <div class="row">
+        <select id="tv-preset" aria-label="Your TV" style="max-width:420px" onchange="Filters.tvPick(this.value)">
+          <option value="">Loading…</option>
+        </select>
+      </div>
+      <p class="hint" id="tv-hint"></p>
+      <p class="ok" id="filter-note" role="status"></p>
+    </fieldset>
+    <fieldset>
+      <legend>How the lists work</legend>
+      <p class="hint"><strong style="color:var(--err)">Excluded</strong> removes a result with any of these values.<br>
+        <strong style="color:var(--acc)">Required</strong> keeps only results with at least one of them. Results that don't say need <em>Unknown</em> in the list.<br>
+        <strong style="color:var(--ok)">Included</strong> protects a result from the other filters, so use it sparingly.<br>
+        <strong style="color:var(--warn)">Preferred</strong> removes nothing. It sets the order for sorting, best first.</p>
+    </fieldset>
+    <div id="filters"><p class="hint">Loading…</p></div>
+  </div>
+  <div class="tab" id="t-res">
+    <fieldset>
+      <legend>Sort order</legend>
+      <div id="sorting"></div>
+      <p class="hint">Limits, sizes and duplicates are on the Filters tab.</p>
+    </fieldset>
+  </div>
+  <div class="tab" id="t-fmt">
+    <fieldset>
+      <legend>Formatter</legend>
+      <p class="hint">Templates for how each result's <strong>name</strong> (the short column on the left in
+        Stremio) and <strong>description</strong> (the text beside it) look. InfiniTerra uses the same template
+        language as AIOStreams, so any AIOStreams formatter works here unchanged.
+        Leave both empty for InfiniTerra's built-in look.</p>
+      <div class="fmt-guides">
+        <a href="https://aiostreams.org/reference/custom-formatter" target="_blank" rel="noopener noreferrer">📘 Formatter guide</a>
+        <a href="https://aiostreams.org/reference/stream-expressions" target="_blank" rel="noopener noreferrer">🧮 Stream Expression (SEL) guide</a>
+      </div>
+      <label>Preset
+        <select id="fmt-preset" onchange="fmtPreset()">
+          <option value="">— pick a preset —</option>
+          <option value="custom">Custom (start empty)</option>
+        </select></label>
+      <p id="fmt-desc" class="hint"></p>
+      <label>Name template
+        <textarea id="fmt-name" rows="3" spellcheck="false" onfocus="fmtFocus(this)" oninput="fmtTouched()"></textarea></label>
+      <label>Description template
+        <textarea id="fmt-title" rows="8" spellcheck="false" onfocus="fmtFocus(this)" oninput="fmtTouched()"></textarea></label>
+      <div class="actions fmt-actions">
+        <button type="button" class="ghost" onclick="fmtClear()">Use the built-in look</button>
+        <span id="fmt-len" class="hint"></span>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Preview</legend>
+      <p class="hint">Made-up results drawn the way Stremio lists them, matched against your Filters settings
+        (so ranked patterns, expressions and preferred languages show). It updates as you type.</p>
+      <div class="sg-kinds fmt-kinds" role="group" aria-label="Preview for">
+        <button type="button" class="ghost on" data-kind="movie" onclick="fmtKind(this)">Movie</button>
+        <button type="button" class="ghost" data-kind="series" onclick="fmtKind(this)">Episode</button>
+        <button type="button" class="ghost" data-kind="anime" onclick="fmtKind(this)">Anime</button>
+      </div>
+      <div id="fmt-out" aria-live="polite"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Build your own</legend>
+      <p class="hint">Click a snippet or a field to put it where your cursor is in the template you last clicked.
+        The <a href="https://aiostreams.org/reference/custom-formatter" target="_blank" rel="noopener noreferrer">formatter guide</a>
+        explains every modifier with examples.</p>
+      <details class="fmt-ref" open>
+        <summary>Snippets</summary>
+        <div id="fmt-snippets" class="fmt-snips"></div>
+      </details>
+      <details class="fmt-ref">
+        <summary>How templates work</summary>
+        <ul class="fmt-howto">
+          <li><code>{stream.resolution}</code> shows a value. Lists such as <code>{stream.visualTags}</code> are
+            joined with commas; <code>{stream.visualTags::join(' | ')}</code> picks the separator.</li>
+          <li><code>::</code> adds a <em>modifier</em>: <code>{stream.size::sbytes}</code> → 22.3 GB,
+            <code>{stream.title::upper}</code>, <code>{stream.releaseGroup::default('No group')}</code>,
+            <code>{stream.filename::truncate(40)}</code>, <code>{stream.title::smallcaps}</code>.</li>
+          <li><code>["yes"||"no"]</code> chooses text: <code>{service.cached["⚡"||"⏳"]}</code>. A third part is
+            used when the value is missing: <code>{stream.seeders::&gt;100["🔥"||""||"?"]}</code>.</li>
+          <li>Tests: <code>::exists</code>, <code>::istrue</code>, <code>::isfalse</code>, <code>::=2160p</code>,
+            <code>::~web</code> (contains), <code>::$S01</code> (starts with), <code>::^mkv</code> (ends with),
+            <code>::&gt;10</code>, <code>::&lt;=5</code>, <code>::in('DV','HDR10')</code>. They ignore case.</li>
+          <li>Join tests with <code>::and::</code>, <code>::or::</code>, <code>::xor::</code>, <code>::equal::</code>,
+            <code>::neq::</code>: <code>{stream.type::=p2p::and::stream.seeders::&lt;5["⚠️ few seeders"||""]}</code>.</li>
+          <li><code>{? 👤 {stream.seeders}?}</code> shows the whole part only when every value inside it is there,
+            so labels never dangle.</li>
+          <li><code>{tools.newLine}</code> breaks a line, <code>{tools.removeLine}</code> removes the line it is on.
+            Lines left empty are dropped.</li>
+          <li>Audio and subtitle tracks (from the file probe, when Filters → media info is on):
+            <code>{stream.audioTracks::where('lang=English')::each('{track.codec} {track.channels}')::join(' · ')}</code>.</li>
+          <li><strong>Stream expressions (SEL)</strong> are written on the Filters tab to rank, prefer or exclude results;
+            the formatter can show what matched with <code>{stream.seMatched}</code>,
+            <code>{stream.rseMatched::join(' ')}</code> and <code>{stream.seScore}</code>
+            (<code>{stream.nSeScore::pstar}</code> draws it as stars). Regex patterns work the same way through
+            <code>{stream.regexMatched}</code>, <code>{stream.rankedRegexMatched}</code> and
+            <code>{stream.regexScore}</code>. The
+            <a href="https://aiostreams.org/reference/stream-expressions" target="_blank" rel="noopener noreferrer">SEL guide</a>
+            has the full language.</li>
+        </ul>
+      </details>
+      <details class="fmt-ref">
+        <summary>Every field</summary>
+        <div id="fmt-fields"></div>
+        <p class="hint">Always empty in InfiniTerra, as it has no such data: <code>stream.proxied</code>,
+          <code>stream.freeleech</code>, <code>stream.failovers</code>, <code>stream.preloading</code>,
+          <code>stream.regraded</code>, <code>stream.uncensored</code>, <code>stream.unrated</code>,
+          <code>stream.hasChapters</code>, <code>stream.site</code>, <code>stream.dvLevel</code>,
+          <code>stream.folderSeasons</code>, <code>stream.folderEpisodes</code>,
+          <code>metadata.episodeRuntime</code>, <code>metadata.anilistId</code>, <code>metadata.malId</code>,
+          <code>addon.manifestUrl</code>. <code>addon.name</code> is always “InfiniTerra”; the site a result came
+          from is <code>stream.indexer</code> and <code>addon.presetId</code>.</p>
+      </details>
+    </fieldset>
+  </div>
+  <div class="tab" id="t-mod">
+    <fieldset>
+      <legend>What InfiniTerra returns</legend>
+      <div class="row">
+        <label><input type="checkbox" id="p2p" onchange="modeSync()"> Also return P2P results</label>
+        <label><input type="checkbox" id="p2p-fb"> Only as a fallback, when no debrid or usenet result is left</label>
+      </div>
+      <p class="hint" id="p2p-mode-note">With a debrid service, P2P results are off unless you tick this. Without one, InfiniTerra always returns P2P results, so there is nothing to turn on.</p>
+      <div class="row">
+        <label>Kinds of results&nbsp;
+          <select id="fam-preset" onchange="modeFamilies(this.value); this.value=''">
+            <option value="">— quick set —</option>
+            <option value="debrid">Only debrid results</option>
+            <option value="p2p">Only P2P results</option>
+            <option value="debrid+usenet">Debrid + usenet results</option>
+            <option value="usenet">Only usenet results</option>
+            <option value="all">All results</option>
+          </select></label>
+      </div>
+      <p class="hint">Now hidden: <strong id="fam-now">nothing</strong>. The quick set changes Filters → Stream type → Excluded; its Preferred list decides which kind comes first. Hiding uncached torrents is under Filters → Cache.</p>
+    </fieldset>
+    <fieldset>
+      <legend>Auto-play</legend>
+      <p class="hint">When an episode ends, Stremio plays the next one from the result that matches the one you were watching. These settings decide what "matches" means.</p>
+      <div class="row">
+        <label><input type="checkbox" id="ap-on" onchange="modeSync()"> Auto-play the next episode</label>
+        <label>Match by&nbsp;
+          <select id="ap-method" onchange="modeSync()">
+            <option value="matchingFile">The same kind of file (recommended)</option>
+            <option value="matchingIndex">The same place in the list</option>
+            <option value="firstFile">Whatever comes first</option>
+          </select></label>
+      </div>
+      <p class="hint" id="ap-method-hint"></p>
+      <div id="ap-attrs-box">
+        <p class="hint">A file counts as the same kind when all of these match:</p>
+        <div class="row" id="ap-attrs">
+          <label><input type="checkbox" name="ap-attr" value="resolution"> Resolution</label>
+          <label><input type="checkbox" name="ap-attr" value="quality"> Quality</label>
+          <label><input type="checkbox" name="ap-attr" value="releaseGroup"> Release group</label>
+          <label><input type="checkbox" name="ap-attr" value="encode"> Encode</label>
+          <label><input type="checkbox" name="ap-attr" value="audioTags"> Audio tags</label>
+          <label><input type="checkbox" name="ap-attr" value="visualTags"> Visual tags</label>
+          <label><input type="checkbox" name="ap-attr" value="languages"> Languages</label>
+          <label><input type="checkbox" name="ap-attr" value="service"> Service</label>
+          <label><input type="checkbox" name="ap-attr" value="cached"> Cached or not</label>
+          <label><input type="checkbox" name="ap-attr" value="type"> Type (debrid, P2P…)</label>
+          <label><input type="checkbox" name="ap-attr" value="addon"> Source</label>
+          <label><input type="checkbox" name="ap-attr" value="size"> Size group</label>
+          <label><input type="checkbox" name="ap-attr" value="infoHash"> Exact torrent</label>
+          <label><input type="checkbox" name="ap-attr" value="proxied"> Proxied</label>
+        </div>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>"Are you still there?"</legend>
+      <p class="hint">After this many episodes in a row, the next one waits for a click instead of playing on its own, so a series doesn't keep playing after you fall asleep.</p>
+      <div class="row">
+        <label><input type="checkbox" id="ayst-on" onchange="modeSync()"> Ask after a run of episodes</label>
+        <label>Episodes in a row <input type="number" id="ayst-n" min="1" max="50" value="3" style="width:90px"></label>
+        <label>Starts over after a break of (minutes) <input type="number" id="ayst-cool" min="1" max="1440" value="60" style="width:100px"></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Next episode</legend>
+      <div class="row">
+        <label><input type="checkbox" id="prepNext" onchange="modeSync()"> Look up the next episode in advance</label>
+        <label><input type="checkbox" id="forceNext" onchange="modeSync()"> Add it to my debrid service while I watch</label>
+      </div>
+      <p class="hint">Looking up: when you open an episode, InfiniTerra searches for the next one too and keeps the answer for three hours, so it appears at once.<br>
+        Adding: when you start playing an episode, the next one's chosen result is added to your debrid service, so it can be downloaded before you get there. This needs a debrid service and turns on looking up.</p>
+      <div id="pc-box">
+        <label>Which results to add (SEL expression)
+          <textarea id="pc-sel" rows="2" spellcheck="false" placeholder="count(cached(streams)) == 0 ? uncached(streams) : []"></textarea></label>
+        <p class="hint">Empty uses the default: add an uncached result only when the next episode has nothing cached. <code>uncached(streams)</code> always adds one. See the <a href="https://aiostreams.org/reference/stream-expressions" target="_blank" rel="noopener noreferrer">SEL guide</a>.</p>
+        <label><input type="checkbox" id="pc-single"> Only the first one it picks (otherwise up to 3)</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Get results ready</legend>
+      <p class="hint">Asks your debrid service for the top results' links as soon as the list is shown, so pressing play starts at once. An uncached result starts downloading on your debrid service. The video never passes through InfiniTerra.</p>
+      <div class="row">
+        <label><input type="checkbox" id="pl-on" onchange="modeSync()"> Get the top results ready</label>
+        <label><input type="checkbox" id="pl-single"> Only one (otherwise up to 5)</label>
+      </div>
+      <div id="pl-box">
+        <label>Which results (SEL expression)
+          <textarea id="pl-sel" rows="2" spellcheck="false" placeholder="slice(streams, 0, 2)"></textarea></label>
+        <p class="hint">Empty uses the default: the first two results. Only debrid results can be readied. In the Formatter, <code>{stream.preloading}</code> marks the ones being readied. See the <a href="https://aiostreams.org/reference/stream-expressions" target="_blank" rel="noopener noreferrer">SEL guide</a>.</p>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Extra rows in the list</legend>
+      <div class="row">
+        <label><input type="checkbox" id="ext-dl"> A download link under each result</label>
+      </div>
+      <p class="hint">Opens the video in your browser to save it. Results whose link needs special headers get none.</p>
+      <div class="row">
+        <label><input type="checkbox" id="err-show"> Tell me when a service fails</label>
+      </div>
+      <p class="hint">Adds a ❌ row when a debrid or usenet service turns down your key or can't be reached, instead of quietly showing fewer results.</p>
+      <div class="row">
+        <label><input type="checkbox" id="st-on" onchange="modeSync()"> Show statistics</label>
+        <label>Where&nbsp;
+          <select id="st-pos"><option value="bottom">After the results</option><option value="top">Before the results</option></select></label>
+      </div>
+      <div class="row" id="st-which">
+        <label><input type="checkbox" name="st-show" value="addon"> 🧩 What each source found</label>
+        <label><input type="checkbox" name="st-show" value="filter"> 🔍 Why results were removed</label>
+        <label><input type="checkbox" name="st-show" value="timing"> ⏱️ How long each step took</label>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="st-empty"> When nothing is left, show why (even with statistics off)</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Use it inside AIOStreams</legend>
+      <div class="row">
+        <label><input type="checkbox" id="raw"> Return plain torrents for AIOStreams</label>
+      </div>
+      <p class="hint">For using InfiniTerra as a source inside AIOStreams, which then does the debrid, filtering and formatting. Your debrid services here are not used. Leave this off to use InfiniTerra in Stremio directly.<br>
+        To add it without any settings, use the AIOStreams preset button below. Either way, turn on <strong>Service Wrap</strong> in AIOStreams, or you'll only get P2P results from InfiniTerra.</p>
+    </fieldset>
+  </div>
+  <div class="actions savebar">
+    <button onclick="generate()" id="genbtn">Generate manifest URL</button>
+    <button class="ghost" onclick="presetAIO()">AIOStreams preset</button>
+  </div>
+  <div id="result" role="status"></div>
+  <dialog id="key-dialog" aria-labelledby="key-title">
+    <form method="dialog">
+      <h2 id="key-title">Access key needed</h2>
+      <p>Saving a new configuration and checking keys needs an access key. It's free: join our Discord and get it there.</p>
+      <a class="join" href="https://discord.gg/QuJUH68FUY" target="_blank" rel="noopener">Join the Discord to get a key</a>
+      <label>Access key <input type="password" id="key-input" autocomplete="off" placeholder="it-…"></label>
+      <p class="err" id="key-wrong" hidden>The key you used isn't valid any more. Get the current one on Discord.</p>
+      <div class="actions"><button value="ok">Continue</button><button class="ghost" value="" formnovalidate>Cancel</button></div>
+    </form>
+  </dialog>
+  <footer class="foot">Made by Gunnz &middot; <a href="https://infiniterra.live/">infiniterra.live</a><br>
+    <small>This product uses the <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">TMDB</a> API but is not endorsed or certified by TMDB.</small></footer>
+</div>
+<script src="/test/assets/filters.js"></script>
+<script>
+// [label, sign-up URL, where the key is, key page, key field text]
+const DEBRID_INFO = {
+  torbox: ["TorBox", "https://torbox.app/subscription?referral=8bc8771e-9583-49da-9982-abbbfb501075", "torbox.app/settings", "https://torbox.app/settings"],
+  realdebrid: ["Real-Debrid", "https://real-debrid.com/", "real-debrid.com/apitoken", "https://real-debrid.com/apitoken"],
+  alldebrid: ["AllDebrid", "https://alldebrid.com/register", "alldebrid.com/apikeys", "https://alldebrid.com/apikeys"],
+  premiumize: ["Premiumize", "https://www.premiumize.me/register", "premiumize.me/account", "https://www.premiumize.me/account"],
+  debridlink: ["Debrid-Link", "https://debrid-link.com/webapp/register", "debrid-link.com/webapp/apikey", "https://debrid-link.com/webapp/apikey"],
+  offcloud: ["Offcloud", "https://offcloud.com/register", "offcloud.com/#/account", "https://offcloud.com/#/account"],
+  debrider: ["Debrider", "https://debrider.app/pricing", "debrider.app/dashboard/account", "https://debrider.app/dashboard/account"],
+  easydebrid: ["EasyDebrid", "https://paradise-cloud.com/products/easydebrid", "paradise-cloud.com/dashboard", "https://paradise-cloud.com/dashboard/"],
+  deepbrid: ["Deepbrid", "https://www.deepbrid.com/signup", "deepbrid.com/devices", "https://www.deepbrid.com/devices"],
+  torrin: ["Torrin", "https://torrin.app", "torrin.app/app/settings", "https://torrin.app/app/settings"],
+  putio: ["put.io", "https://put.io/plans", "app.put.io/oauth", "https://app.put.io/oauth", "OAuth token"],
+  seedr: ["Seedr", "https://www.seedr.cc/auth/pages/signup", null, null, "email:password",
+    "Enter your Seedr login as email:password. Needs a premium plan."],
+  pikpak: ["PikPak", "https://mypikpak.com/", null, null, "email:password",
+    "Enter your PikPak login as email:password. PikPak works only through StremThru, so the StremThru server you pick receives this login."],
+  stremthru: ["StremThru", "https://github.com/MunifTanjim/stremthru", null, null, "Store API key",
+    "Not a provider itself: it reaches the debrid store you pick, using that store's key, and can show ⚡ for Real-Debrid, AllDebrid and Debrid-Link. The StremThru server you pick receives the key."],
+};
+const USENET_INFO = {
+  torbox: {label: "TorBox", signup: "https://torbox.app/subscription?referral=8bc8771e-9583-49da-9982-abbbfb501075",
+    fields: ["apiKey"], keyText: "API key",
+    note: `Key: <a href="https://torbox.app/settings" target="_blank" rel="noopener">torbox.app/settings</a>. Needs a plan that includes usenet.`},
+  nzbdav: {label: "NzbDAV", project: "https://github.com/nzbdav-dev/nzbdav",
+    fields: ["url","apiKey","username","password","publicUrl"], keyText: "SABnzbd API key",
+    note: "The player opens NzbDAV directly, so the stream address contains the WebDAV login."},
+  altmount: {label: "AltMount", project: "https://github.com/javi11/altmount",
+    fields: ["url","apiKey","username","password","publicUrl"], keyText: "API key",
+    note: "Turn on AltMount's Stremio integration. The WebDAV login is needed only without it."},
+  stremthru_newz: {label: "StremThru Newz", project: "https://github.com/MunifTanjim/stremthru",
+    fields: ["url","apiKey"], keyText: "STREMTHRU_AUTH (user:password)",
+    note: "Needs the newz feature turned on in your StremThru."},
+};
+const USENET_FIELDS = {url: "URL this server uses", publicUrl: "URL your player uses (optional)",
+  username: "WebDAV user", password: "WebDAV password"};
+const SERVICES = Object.keys(DEBRID_INFO);
+const STORES = ["torbox","realdebrid","alldebrid","premiumize","debridlink","offcloud","easydebrid","debrider","pikpak","torrin"];
+const viaStremThru = svc => svc === "stremthru" || svc === "pikpak";
+function link(url, text) { return `<a href="${url}" target="_blank" rel="noopener">${text}</a>`; }
+const ST_INSTANCES = [
+  ["server default", ""],
+  ["ATBP Hosting", "https://stremthru.atbphosting.com"],
+  ["ElfHosted", "https://stremthru.elfhosted.com"],
+  ["Kuu", "https://stremthru.stremio.ru"],
+  ["Midnight", "https://stremthrufortheweebs.midnightignite.me"],
+  ["Munif", "https://stremthru.13377001.xyz"],
+  ["custom…", "custom"],
+];
+const PROVIDER_GROUPS = [
+  ["General", ["knaben","tpb","x1337x","yts","eztv","tgx","bitsearch","limetorrents",
+    "uindex","bt4g","rutor","torrentdownloads","torlock","extto","torrentz","kickass","torrentcsv"]],
+  ["Other languages", ["sktorrent","tamilmv","torrent9","nnmclub","megapeer","bitru",
+    "aniliberty","pelispanda","cinecalidad","lamovie","mejortorrent"]],
+  ["Anime", ["nyaa","animetosho","tokyotosho","subsplease","nekobt","seadex","tsukihime"]],
+  ["Direct streams", ["kimcartoon","wcotv","anipm","hdhub","4khdhub","hdhub4u","moviesdrives","cinejoy","vidrock",
+    "kisskh","anikoto","reanime"]],
+  ["Aggregators & self-hosted", ["therarbg","zilean","torrentclaw","dmm","cometnet"]],
+  ["Other Stremio addons", ["comet","torrentio","torrentio_np","torrentio_ru","torrentsdb","peerflix",
+    "meteor","mediafusion","stremthru_torz","cauldron","orion"]],
+];
+const PROVIDERS = PROVIDER_GROUPS.flatMap(g => g[1]);
+const NEEDS_KEY = new Set(["torrentclaw", "orion"]);
+// releases in other languages: ticked only by choice
+const OPT_IN = new Set(["sktorrent", "tamilmv", "torrent9", "nnmclub", "megapeer", "bitru",
+  "aniliberty", "pelispanda", "cinecalidad", "lamovie", "mejortorrent", "kisskh", "anikoto", "reanime"]);
+// aggregators whose results the direct sources and the other addons already
+// bring (measured 2026-12-24: under 1% of results only they had; the
+// Torrentio mirrors return Torrentio's own; TorrentsDB rate-limits everyone and
+// Peerflix is down): still offered, ticked only by choice
+const REDUNDANT = new Set(["torrentio_np", "torrentio_ru", "mediafusion", "cauldron",
+  "torrentsdb", "peerflix"]);
+
+function tab(btn) {
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b===btn));
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.id===btn.dataset.tab));
+  const top = document.getElementById("tabs-top");
+  if (top.getBoundingClientRect().top < 0) top.scrollIntoView();
+  if (typeof Filters !== "undefined") Filters.guideShow();
+  if (btn.dataset.tab === "t-fmt") fmtLater(0);
+  if (btn.dataset.tab === "t-mod") modeSync();
+}
+// ------------------------------------------------------------ the Mode tab
+const AP_METHOD_HELP = {
+  matchingFile: "Plays the next episode's result with the same details as this one, picked below. If none matches, Stremio shows the list.",
+  matchingIndex: "Plays the next episode's result in the same place in the list: the second if you picked the second.",
+  firstFile: "Plays the next episode's top result, whatever it is.",
+};
+const modeEl = id => document.getElementById(id);
+const modeChecked = name => [...document.querySelectorAll(`input[name="${name}"]:checked`)].map(i => i.value);
+function modeSet(cfg) {
+  const ap = cfg.autoPlay || {}, ay = cfg.areYouStillThere || {}, st = cfg.statistics || {}, pl = cfg.preloadStreams || {};
+  modeEl("ap-on").checked = ap.enabled !== false;
+  modeEl("ap-method").value = ap.method || "matchingFile";
+  const attrs = ap.attributes || ["resolution", "quality", "releaseGroup"];
+  document.querySelectorAll('input[name="ap-attr"]').forEach(i => { i.checked = attrs.includes(i.value); });
+  modeEl("ayst-on").checked = !!ay.enabled;
+  modeEl("ayst-n").value = ay.episodesBeforeCheck || 3;
+  modeEl("ayst-cool").value = ay.cooldownMinutes || 60;
+  modeEl("pc-sel").value = cfg.precacheSelector || "";
+  modeEl("pc-single").checked = cfg.precacheSingleStream !== false;
+  modeEl("pl-on").checked = !!pl.enabled;
+  modeEl("pl-sel").value = pl.selector || "";
+  modeEl("pl-single").checked = pl.singleStream !== false;
+  modeEl("ext-dl").checked = !!cfg.externalDownloads;
+  modeEl("err-show").checked = !cfg.hideErrors;
+  modeEl("st-on").checked = !!st.enabled;
+  modeEl("st-pos").value = st.position || "bottom";
+  const show = st.statsToShow || ["addon", "filter", "timing"];
+  document.querySelectorAll('input[name="st-show"]').forEach(i => { i.checked = show.includes(i.value); });
+  modeEl("st-empty").checked = st.showFilterStatsOnNoStreams !== false;
+  modeSync();
+}
+function modeGet() {
+  const num = (id, lo, hi, d) => Math.min(hi, Math.max(lo, parseInt(modeEl(id).value) || d));
+  return {
+    autoPlay: {enabled: modeEl("ap-on").checked, method: modeEl("ap-method").value,
+               attributes: modeChecked("ap-attr")},
+    areYouStillThere: {enabled: modeEl("ayst-on").checked,
+                       episodesBeforeCheck: num("ayst-n", 1, 50, 3), cooldownMinutes: num("ayst-cool", 1, 1440, 60)},
+    precacheSelector: modeEl("pc-sel").value.trim() || null,
+    precacheSingleStream: modeEl("pc-single").checked,
+    preloadStreams: {enabled: modeEl("pl-on").checked, selector: modeEl("pl-sel").value.trim() || null,
+                     singleStream: modeEl("pl-single").checked},
+    externalDownloads: modeEl("ext-dl").checked,
+    hideErrors: !modeEl("err-show").checked,
+    statistics: {enabled: modeEl("st-on").checked, position: modeEl("st-pos").value,
+                 statsToShow: modeChecked("st-show"), showFilterStatsOnNoStreams: modeEl("st-empty").checked},
+  };
+}
+// grey out what has no effect with the current choices
+function modeSync() {
+  // plain torrents for AIOStreams never go through the debrid service here
+  const debrid = modeEl("dbrid-enable").checked && !modeEl("raw").checked;
+  const paid = (debrid || modeEl("unet-enable").checked) && !modeEl("raw").checked;
+  const ap = modeEl("ap-on").checked, method = modeEl("ap-method").value;
+  modeEl("p2p").disabled = !paid;
+  modeEl("p2p-fb").disabled = !paid || !modeEl("p2p").checked;
+  modeEl("p2p-mode-note").textContent = modeEl("raw").checked
+    ? "Plain torrents for AIOStreams are all P2P, so this is always on."
+    : paid
+    ? "Debrid and usenet results come first. Tick this to also get P2P results, played straight from other people's computers; as a fallback, they're only shown for a title nothing else has."
+    : "No debrid or usenet service is set up, so every result is P2P and this is always on.";
+  modeEl("ap-method").disabled = !ap;
+  modeEl("ap-method-hint").textContent = ap ? AP_METHOD_HELP[method] : "Stremio will show the list after every episode.";
+  modeEl("ap-attrs-box").hidden = !ap || method !== "matchingFile";
+  modeEl("ayst-on").disabled = !ap;
+  for (const id of ["ayst-n", "ayst-cool"]) modeEl(id).disabled = !ap || !modeEl("ayst-on").checked;
+  modeEl("forceNext").disabled = !debrid;
+  if (modeEl("forceNext").checked && debrid) modeEl("prepNext").checked = true;
+  modeEl("prepNext").disabled = debrid && modeEl("forceNext").checked;
+  modeEl("pc-box").hidden = !(debrid && modeEl("forceNext").checked);
+  modeEl("pl-on").disabled = !debrid;
+  modeEl("pl-single").disabled = !debrid || !modeEl("pl-on").checked;
+  modeEl("pl-box").hidden = !(debrid && modeEl("pl-on").checked);
+  const st = modeEl("st-on").checked;
+  modeEl("st-pos").disabled = !st;
+  document.querySelectorAll('input[name="st-show"]').forEach(i => { i.disabled = !st; });
+  modeFamiliesNow();
+}
+function modeFamiliesNow() {
+  const F = typeof Filters !== "undefined" && Filters.get();
+  if (!F) return;
+  const names = {debrid: "debrid", p2p: "P2P", usenet: "usenet", "stremio-usenet": "usenet links",
+                 http: "web links", live: "live", youtube: "YouTube", external: "external links"};
+  const ex = F.excludedStreamTypes || [];
+  modeEl("fam-now").textContent = ex.length ? ex.map(v => names[v] || v).join(", ") : "nothing";
+}
+function modeFamilies(kind) {
+  Filters.families(kind);
+  modeFamiliesNow();
+}
+function addDebrid(service="", key="") {
+  const row = document.createElement("div");
+  row.className = "dbrid-row";
+  row.innerHTML = `<select class="svc" onchange="svcChanged(this)">${SERVICES.map(s=>`<option value="${s}" ${s===service?"selected":""}>${DEBRID_INFO[s][0]}</option>`).join("")}</select>
+    <input type="password" class="key" placeholder="API key">
+    <select class="store" style="display:none;width:140px">${STORES.map(s=>`<option>${s}</option>`).join("")}</select>
+    <select class="sturl-sel" style="display:none;max-width:150px" onchange="stUrlChanged(this)">${ST_INSTANCES.map(([l,u])=>`<option value="${u}">${l}</option>`).join("")}</select>
+    <input type="text" class="sturl" style="display:none;max-width:150px" placeholder="stremthru url">
+    <button type="button" class="ghost vbtn" onclick="validateKey(this)">Validate</button>
+    <span class="vstat"></span>
+    <button type="button" class="ghost mv" onclick="move(this,-1)">↑</button>
+    <button type="button" class="ghost mv" onclick="move(this,1)">↓</button>
+    <button type="button" class="ghost mv" title="Remove" onclick="this.parentElement.remove()">✕</button>
+    <p class="svc-note"></p>`;
+  row.querySelector(".key").value = key;
+  document.getElementById("debrid-rows").appendChild(row);
+  addEye(row.querySelector(".key"));
+  svcChanged(row.querySelector(".svc"));
+  return row;
+}
+function addUsenet(d = {}) {
+  const used = [...document.querySelectorAll("#usenet-rows .usvc")].map(e => e.value);
+  const service = d.service || Object.keys(USENET_INFO).find(k => !used.includes(k));
+  if (!service) return;
+  const row = document.createElement("div");
+  row.className = "unet-row";
+  row.innerHTML = `<select class="usvc" onchange="usvcChanged(this)">${Object.entries(USENET_INFO).map(([k, i]) =>
+      `<option value="${k}" ${k===service?"selected":""}>${i.label}</option>`).join("")}</select>
+    <button type="button" class="ghost" onclick="validateUsenet(this)">Validate</button>
+    <span class="vstat" style="width:auto"></span>
+    <button type="button" class="ghost" title="Remove" onclick="this.parentElement.remove()">✕</button>
+    <span style="flex-basis:100%"></span>
+    ${["url","apiKey","username","password","publicUrl"].map(f =>
+      `<input type="${f==="apiKey"||f==="password"?"password":"text"}" data-f="${f}" autocomplete="off">`).join("")}
+    <p class="svc-note"></p>`;
+  row.querySelectorAll("[data-f]").forEach(i => { i.value = d[i.dataset.f] || ""; });
+  document.getElementById("usenet-rows").appendChild(row);
+  usvcChanged(row.querySelector(".usvc"));
+  return row;
+}
+function usvcChanged(sel) {
+  const row = sel.parentElement, info = USENET_INFO[sel.value];
+  row.querySelectorAll("[data-f]").forEach(i => {
+    i.style.display = info.fields.includes(i.dataset.f) ? "" : "none";
+    i.placeholder = i.dataset.f === "apiKey" ? info.keyText : USENET_FIELDS[i.dataset.f];
+  });
+  row.querySelector(".svc-note").innerHTML = (info.signup
+    ? `No account yet? ${link(info.signup, "Sign up for " + info.label)}. `
+    : `Self-hosted, no sign-up: ${link(info.project, "get " + info.label)}. `) + info.note;
+}
+function usenetEntry(row) {
+  const d = {service: row.querySelector(".usvc").value};
+  for (const f of USENET_INFO[d.service].fields) {
+    const v = row.querySelector(`[data-f="${f}"]`).value;
+    d[f] = f === "password" ? v : v.trim();
+  }
+  if (!d.publicUrl) delete d.publicUrl;
+  return d;
+}
+async function validateUsenet(btn) {
+  const row = btn.parentElement, stat = row.querySelector(".vstat");
+  stat.textContent = "…"; stat.className = "vstat";
+  try {
+    await ensureRealKeys();
+    const r = await apiFetch("/api/validate-key", {method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({...usenetEntry(row), usenet: true})});
+    const d = await r.json();
+    if (r.status === 401) { stat.textContent = "needs an access key"; return; }
+    if (r.status === 429) { stat.textContent = "too many tries, wait a minute"; return; }
+    stat.textContent = d.valid ? "✓ valid" : "✗ " + (d.reason || "invalid");
+    stat.className = "vstat " + (d.valid ? "ok" : "err");
+  } catch { stat.textContent = "error"; stat.className = "vstat err"; }
+}
+async function validateLines(btn, kind) {
+  // one direct test per NNTP provider or Newznab indexer listed above
+  const stat = btn.parentElement.querySelector(".vstat");
+  const report = btn.parentElement.nextElementSibling;
+  report.hidden = true;
+  const cfg = collect();
+  const list = kind === "nntp" ? cfg.nntpProviders : cfg.newznabIndexers;
+  if (!list.length) { stat.textContent = "nothing to validate: add a full line first"; stat.className = "vstat err"; return; }
+  btn.disabled = true; stat.textContent = "…"; stat.className = "vstat";
+  try {
+    await ensureRealKeys();
+    const full = collect();
+    const body = {...full, nntpProviders: kind === "nntp" ? full.nntpProviders : [],
+                  newznabIndexers: kind === "newznab" ? full.newznabIndexers : []};
+    const r = await apiFetch("/api/validate-usenet", {method:"POST",
+      headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+    if (r.status === 401) { stat.textContent = "needs an access key"; return; }
+    if (r.status === 429) { stat.textContent = "too many tries, wait a minute"; return; }
+    const d = await r.json();
+    if (!r.ok) throw new Error();
+    report.replaceChildren(...d.results.map(v => {
+      const li = document.createElement("li"), dot = document.createElement("span"), b = document.createElement("strong");
+      dot.className = "idx-dot " + v.state;
+      b.textContent = v.name;
+      li.append(dot, b, " " + v.detail);
+      return li;
+    }));
+    report.hidden = !d.results.length;
+    const good = d.results.filter(v => v.state === "up" || v.state === "slow").length;
+    stat.textContent = `${good} of ${d.results.length} working`;
+    stat.className = "vstat " + (good === d.results.length ? "ok" : "err");
+  } catch { stat.textContent = "error"; stat.className = "vstat err"; }
+  finally { btn.disabled = false; }
+}
+function ago(sec) {
+  return sec < 90 ? "just now" : sec < 5400 ? Math.round(sec / 60) + " min ago"
+    : (sec / 3600).toFixed(1).replace(/\.0$/, "") + " h ago";
+}
+function svcChanged(sel) {
+  const row = sel.parentElement;
+  const st = viaStremThru(sel.value);
+  const [label, signup, keyText, keyUrl, field, note] = DEBRID_INFO[sel.value];
+  row.querySelector(".key").placeholder = field || "API key";
+  row.querySelector(".svc-note").innerHTML = (sel.value === "stremthru"
+    ? `About: ${link(signup, label)}. ` : `No account yet? ${link(signup, "Sign up for " + label)}. `)
+    + (keyUrl ? `Key: ${link(keyUrl, keyText)}. ` : "") + (note || "");
+  row.querySelector(".store").style.display = sel.value === "stremthru" ? "" : "none";
+  row.querySelector(".sturl-sel").style.display = st ? "" : "none";
+  stUrlChanged(row.querySelector(".sturl-sel"));
+  document.getElementById("ad-2fa").style.display =
+    [...document.querySelectorAll("#debrid-rows .svc")]
+      .some(s => s.value === "alldebrid") ? "" : "none";
+}
+function stUrlChanged(sel) {
+  const row = sel.parentElement;
+  const st = viaStremThru(row.querySelector(".svc").value);
+  row.querySelector(".sturl").style.display = (st && sel.value === "custom") ? "" : "none";
+}
+function stUrl(row) {
+  const sel = row.querySelector(".sturl-sel").value;
+  return sel === "custom" ? row.querySelector(".sturl").value.trim() : sel;
+}
+function move(btn, dir) {
+  const row = btn.parentElement;
+  const sib = dir < 0 ? row.previousElementSibling : row.nextElementSibling;
+  if (sib && sib.classList.contains(row.className.split(" ")[0])) {
+    dir < 0 ? row.parentElement.insertBefore(row, sib)
+            : row.parentElement.insertBefore(sib, row);
+  }
+}
+const accessKey = () => localStorage.itKey || localStorage.itAdmin || "";
+let asking = null;
+// Resolves to the key that was entered, or null when the dialog is closed.
+function askKey() {
+  if (asking) return asking;
+  const dlg = document.getElementById("key-dialog"), inp = document.getElementById("key-input");
+  document.getElementById("key-wrong").hidden = !accessKey();
+  inp.value = ""; dlg.returnValue = "";
+  dlg.showModal();
+  return asking = new Promise(done => dlg.addEventListener("close", () => {
+    asking = null;
+    const key = dlg.returnValue === "ok" ? inp.value.trim() : "";
+    if (key) localStorage.itKey = key;
+    done(key || null);
+  }, {once: true}));
+}
+function apiFetch(url, opts = {}) {
+  const {quiet, ...rest} = opts;
+  const send = () => fetch(url, {...rest, headers: {...rest.headers, ...editHeaders(),
+    Authorization: accessKey() ? `Bearer ${accessKey()}` : ""}});
+  return send().then(async r =>
+    r.status === 401 && !quiet && await askKey() ? apiFetch(url, opts) : r);
+}
+window.addEventListener("error", e => {
+  const res = document.getElementById("result");
+  if (res) { res.style.display = "block";
+    res.innerHTML = `<p class="err">Page script error: ${e.message} @${(e.lineno||"")}</p>`; }
+});
+// set after the first save of a new configuration too: later saves update it
+let CID = (location.pathname.match(/^\/test\/([A-Za-z0-9_-]{8,32})\/configure\/?$/) || [])[1] || null;
+// the page was opened to make a new configuration (the Simple / Advanced question)
+const NEW_PAGE = !CID;
+let EDIT = (location.hash.match(/edit=([A-Za-z0-9_-]{16,64})/) || [])[1] || null;
+function editHeaders() { return {...(CID ? {"X-Config-Id": CID} : {}), ...(EDIT ? {"X-Edit-Token": EDIT} : {})}; }
+async function applyConfig(cfg) {
+  const setv = (id, v) => { const e = document.getElementById(id); if (e && v != null) e.value = v; };
+  const setc = (id, v) => { const e = document.getElementById(id); if (e) e.checked = !!v; };
+  document.getElementById("debrid-rows").innerHTML = "";
+  (cfg.debridServices || []).forEach(d => addDebrid(d.service, d.apiKey || ""));
+  document.querySelectorAll("#debrid-rows .dbrid-row").forEach((r, i) => {
+    const d = (cfg.debridServices || [])[i];
+    r.dataset.idx = i;
+    if (d && viaStremThru(d.service)) {
+      if (d.storeName) r.querySelector(".store").value = d.storeName;
+      if (d.url) { const sel = r.querySelector(".sturl-sel");
+        if ([...sel.options].some(o => o.value === d.url)) sel.value = d.url;
+        else { sel.value = "custom"; r.querySelector(".sturl").value = d.url; }
+        stUrlChanged(sel); }
+    }
+  });
+  setc("dbrid-enable", (cfg.debridServices || []).length > 0);
+  setc("p2p", cfg.p2pFallback == null ? cfg.enableTorrent : (cfg.enableTorrent || cfg.p2pFallback));
+  setc("p2p-fb", cfg.p2pFallback === true && !cfg.enableTorrent);
+  setc("raw", cfg.emitRawStreams);
+  setc("prepNext", cfg.prepareNextEpisode); setc("forceNext", cfg.forceCacheNextEpisode);
+  modeSet(cfg);
+  setc("cows247", cfg.enableCows247);
+  const un = (cfg.usenetServices || []).length || (cfg.nntpProviders || []).length || (cfg.newznabIndexers || []).length;
+  setc("unet-enable", un);
+  const en = (cfg.usenetServices || []).find(s => s.service === "easynews");
+  if (en) { setv("en-user", en.username); setv("en-pass", en.password); }
+  document.getElementById("usenet-rows").innerHTML = "";
+  (cfg.usenetServices || []).filter(d => USENET_INFO[d.service]).forEach(addUsenet);
+  setv("nntp-src", (cfg.nntpProviders || []).map(d =>
+      `${d.name || ""}|${d.host || ""}|${d.port || 563}|${d.username || ""}|${d.password || ""}|${d.connections || 16}`).join("\n"));
+  setv("newznab-src", (cfg.newznabIndexers || []).map(d =>
+      `${d.name || ""}|${d.url || ""}|${d.apiKey || ""}`).join("\n"));
+  setv("addon-src", (cfg.addonSources || []).map(d => `${d.name}|${d.url}`).join("\n"));
+  checked_restore("providers", cfg.providers || []);
+  setc("idx-all", !!cfg.providersAll);
+  setv("zilean-url", cfg.zileanUrl); setv("torrentclaw-key", cfg.torrentclawApiKey);
+  setv("orion-key", cfg.orionApiKey);
+  if (cfg.indexerManager) {
+    setc("im-enable", true); setv("im-type", cfg.indexerManager.type);
+    setv("im-url", cfg.indexerManager.url); setv("im-key", cfg.indexerManager.apiKey);
+  }
+  await Filters.ready;
+  if (Filters.loaded() && cfg.filtering) Filters.set(cfg.filtering);
+  // a saved config with no templates means the built-in look
+  fmtEl("fmt-name").value = cfg.formatName || ""; fmtEl("fmt-title").value = cfg.formatTitle || "";
+  FMT.restored = true; fmtSync();
+}
+function checked_restore(id, vals) {
+  document.querySelectorAll(`#${id} input[type=checkbox]`)
+    .forEach(i => { i.checked = vals.includes(i.value); });
+  if (id === "providers") providerToggle();
+}
+const MASK = "__it_keep__";
+let REVEALED = null;
+async function ensureRealKeys() {
+  if (!CID) return false;
+  if (!REVEALED) {
+    try {
+      const r = await fetch(`/api/config/${CID}/reveal`, {headers: editHeaders()});
+      if (!r.ok) return false;
+      REVEALED = await r.json();
+    } catch { return false; }
+  }
+  [...document.querySelectorAll("#debrid-rows .dbrid-row")].forEach(row => {
+    const inp = row.querySelector(".key");
+    const real = (REVEALED.debridServices || [])[row.dataset.idx];
+    if (inp && real && real.service !== row.querySelector(".svc").value) return;
+    if (inp && inp.value === MASK && real && real.apiKey) inp.value = real.apiKey;
+  });
+  document.querySelectorAll("#usenet-rows .unet-row").forEach(row => {
+    const real = (REVEALED.usenetServices || []).find(s => s.service === row.querySelector(".usvc").value);
+    row.querySelectorAll("[data-f]").forEach(i => {
+      if (real && i.value === MASK) i.value = real[i.dataset.f] || "";
+    });
+  });
+  const en = (REVEALED.usenetServices || []).find(s => s.service === "easynews");
+  if (en) {
+    const ep = document.getElementById("en-pass");
+    if (ep && ep.value === MASK && en.password) ep.value = en.password;
+    const eu = document.getElementById("en-user");
+    if (eu && eu.value === MASK && en.username) eu.value = en.username;
+  }
+  if (REVEALED.indexerManager) {
+    const im = document.getElementById("im-key");
+    if (im && im.value === MASK && REVEALED.indexerManager.apiKey)
+      im.value = REVEALED.indexerManager.apiKey;
+  }
+  const nn = document.getElementById("nntp-src");
+  if (nn && nn.value.includes(MASK)) {
+    nn.value = nn.value.split("\n").map((line, i) => {
+      if (!line.includes(MASK)) return line;
+      const f = line.split("|");
+      const list = REVEALED.nntpProviders || [];
+      const real = list.find(p => p.name === f[0] && p.host === f[1]) || list[i];
+      if (!real) return line;
+      if (f[3] === MASK) f[3] = real.username || "";
+      if (f[4] === MASK) f[4] = real.password || "";
+      return f.join("|");
+    }).join("\n");
+  }
+  [["torrentclaw-key", REVEALED.torrentclawApiKey], ["orion-key", REVEALED.orionApiKey]].forEach(([id, v]) => {
+    const e = document.getElementById(id);
+    if (e && e.value === MASK && v) e.value = v;
+  });
+  const ad = document.getElementById("addon-src");
+  if (ad && ad.value.includes(MASK)) {
+    const list = REVEALED.addonSources || [];
+    ad.value = ad.value.split("\n").map((line, i) => {
+      const f = line.split("|");
+      if (f[1] !== MASK) return line;
+      const real = list.find(a => a.name === f[0]) || list[i];
+      return real ? `${f[0]}|${real.url}` : line;
+    }).join("\n");
+  }
+  const nz = document.getElementById("newznab-src");
+  if (nz && nz.value.includes(MASK)) {
+    nz.value = nz.value.split("\n").map((line, i) => {
+      if (!line.includes(MASK)) return line;
+      const f = line.split("|"), list = REVEALED.newznabIndexers || [];
+      const real = list.find(p => p.name === f[0] && p.url === f[1]) || list[i];
+      if (!real) return line;
+      return line.split("|").map(x => x === MASK ? (real.apiKey || "") : x).join("|");
+    }).join("\n");
+  }
+  return true;
+}
+function addEye(inp) {
+  if (!inp || inp.dataset.eye) return;
+  inp.dataset.eye = "1";
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "ghost eye"; b.textContent = "show";
+  b.onclick = async () => {
+    await ensureRealKeys();
+    inp.type = inp.type === "password" ? "text" : "password";
+    b.textContent = inp.type === "password" ? "show" : "hide";
+  };
+  inp.after(b);
+}
+async function validateKey(btn) {
+  const row = btn.parentElement;
+  const service = row.querySelector(".svc").value;
+  await ensureRealKeys();
+  const apiKey = row.querySelector(".key").value.trim();
+  const stat = row.querySelector(".vstat");
+  stat.textContent = "…"; stat.className = "vstat";
+  try {
+    const body = {service, apiKey};
+    if (viaStremThru(service)) {
+      if (service === "stremthru") body.storeName = row.querySelector(".store").value;
+      body.url = stUrl(row) || null;
+    }
+    const r = await apiFetch("/api/validate-key", {method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify(body)});
+    const d = await r.json();
+    if (r.status === 401) { stat.textContent = "needs an access key"; return; }
+    if (r.status === 429) { stat.textContent = "too many tries, wait a minute"; return; }
+    stat.textContent = d.valid ? "✓ valid" : "✗ invalid";
+    stat.className = "vstat " + (d.valid ? "ok" : "err");
+  } catch { stat.textContent = "error"; stat.className = "vstat err"; }
+}
+function checks(id, names, all=true) {
+  document.getElementById(id).innerHTML = names.map(n =>
+    `<label><input type="checkbox" value="${n}" ${all?"checked":""}> ${n}</label>`).join("");
+}
+function setAll(id, on) {
+  document.querySelectorAll(`#${id} input[type=checkbox]`)
+    .forEach(i => { i.checked = on; });
+  if (id === "providers") providerToggle();
+}
+document.getElementById("providers").innerHTML = PROVIDER_GROUPS.map(([g, names]) =>
+  `<div class="pgroup"><h4>${g}</h4><div class="pgrid">${names.map(n =>
+    `<label title="${n}"><span class="idx-dot" data-idx="${n}"></span><input type="checkbox" value="${n}" ${NEEDS_KEY.has(n) || OPT_IN.has(n) || REDUNDANT.has(n) || n === "zilean" ? "" : "checked"}> ${n==="cometnet"?"CometNet":n}` +
+    (NEEDS_KEY.has(n) ? `<span class="req">needs key</span>` : "") +
+    `</label>`).join("")}</div></div>`).join("");
+// Zilean is ticked only when this server has an address for it
+apiFetch("/api/server-info", {quiet: true}).then(r => r.json()).then(info => {
+  SERVER_INFO = info || {};
+  if (info.zileanUrlDefault) {
+    document.querySelector('#providers input[value="zilean"]').checked = true;
+    providerToggle();
+  }
+}).catch(() => {});
+function providerToggle() {
+  const checked = new Set(
+    [...document.querySelectorAll("#providers input:checked")].map(i => i.value));
+  document.getElementById("zilean-box").style.display =
+    checked.has("zilean") ? "" : "none";
+  document.getElementById("torrentclaw-box").style.display =
+    checked.has("torrentclaw") ? "" : "none";
+  document.getElementById("orion-box").style.display =
+    checked.has("orion") ? "" : "none";
+}
+document.getElementById("providers").addEventListener("change", providerToggle);
+providerToggle();
+function checked(id) {
+  return [...document.querySelectorAll(`#${id} input:checked`)].map(i => i.value);
+}
+function unetToggle() {
+  const on = document.getElementById("unet-enable").checked;
+  document.getElementById("unet-box").style.display = on ? "" : "none";
+}
+function dbridToggle() {
+  const on = document.getElementById("dbrid-enable").checked;
+  document.getElementById("dbrid-box").style.display = on ? "" : "none";
+  document.getElementById("p2p-note").style.display = on ? "none" : "";
+  if (on && document.getElementById("debrid-rows").children.length === 0)
+    addDebrid();  
+}
+function imToggle() {
+  const on = document.getElementById("im-enable").checked;
+  document.getElementById("im-box").style.display = on ? "" : "none";
+}
+async function validateEN(btn) {
+  const stat = document.getElementById("en-stat");
+  stat.textContent = "…"; stat.className = "vstat";
+  try {
+    const r = await apiFetch("/api/validate-key", {method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({service:"easynews",
+        username: document.getElementById("en-user").value,
+        password: document.getElementById("en-pass").value})});
+    const d = await r.json();
+    if (r.status === 401) { stat.textContent = "needs an access key"; return; }
+    if (r.status === 429) { stat.textContent = "too many tries, wait a minute"; return; }
+    stat.textContent = d.valid ? "valid" : "invalid";
+    stat.className = "vstat " + (d.valid ? "ok" : "bad");
+  } catch (e) { stat.textContent = "error"; stat.className = "vstat bad"; }
+}
+// presets, snippets and fields come from the server, as AIOStreams ships them
+const FMT = {presets: [], snippets: [], fields: {}, kind: "movie", focus: null, wait: 0, asked: 0};
+const FMT_DEFAULT = "infiniterra";
+const fmtEl = id => document.getElementById(id);
+function fmtMake(tag, props = {}, ...kids) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids.filter(k => k != null));
+  return e;
+}
+const fmtReady = fetch("/api/format/presets?staging=1").then(r => r.json()).then(d => {
+  Object.assign(FMT, d);
+  const sel = fmtEl("fmt-preset");
+  const custom = sel.querySelector('option[value="custom"]');
+  for (const p of FMT.presets) {
+    sel.insertBefore(fmtMake("option", {value: p.id,
+      textContent: p.id === FMT_DEFAULT ? `${p.label} (InfiniTerra's default)` : p.label}), custom);
+  }
+  fmtEl("fmt-snippets").replaceChildren(...FMT.snippets.map(sn => fmtMake("button",
+    {type: "button", className: "ghost", title: sn.value, onclick: () => fmtInsert(sn.value)},
+    sn.name, fmtMake("small", {textContent: sn.description}))));
+  fmtEl("fmt-fields").replaceChildren(...Object.entries(FMT.fields).map(([sec, props]) =>
+    fmtMake("div", {className: "fmt-sec"},
+      fmtMake("b", {textContent: sec === "track" ? "track (inside each(…) only)" : sec}),
+      ...props.map(p => fmtMake("button", {type: "button", className: "ghost",
+        textContent: `${sec}.${p}`, onclick: () => fmtInsert(`{${sec}.${p}}`)})))));
+  fmtSync();
+}).catch(() => { fmtEl("fmt-desc").textContent = "The presets didn't load; reload the page to try again."; });
+function fmtFocus(el) { FMT.focus = el; }
+function fmtInsert(text) {
+  const el = FMT.focus || fmtEl("fmt-title");
+  const at = el.selectionStart ?? el.value.length, end = el.selectionEnd ?? at;
+  el.value = el.value.slice(0, at) + text + el.value.slice(end);
+  el.focus(); el.selectionStart = el.selectionEnd = at + text.length;
+  fmtTouched();
+}
+// which preset, if any, the templates are
+function fmtSync(ms = 0) {
+  const name = fmtEl("fmt-name").value, title = fmtEl("fmt-title").value;
+  const p = FMT.presets.find(x => x.name === name && x.description === title);
+  const sel = fmtEl("fmt-preset");
+  const custom = !p && (name || title || sel.value === "custom");
+  sel.value = p ? p.id : custom ? "custom" : "";
+  fmtEl("fmt-desc").textContent = p ? p.about
+    : (name || title) ? "Your own templates."
+    : custom ? "Start typing, or click snippets and fields below. While both are empty, results use InfiniTerra's built-in look."
+    : "Empty: results use InfiniTerra's built-in look.";
+  const n = Math.max(name.length, title.length);
+  fmtEl("fmt-len").textContent = n > 15000 ? `⚠️ A template is ${n} characters; the most is 15000.` : "";
+  fmtLater(ms);
+}
+function fmtPreset() {
+  const v = fmtEl("fmt-preset").value;
+  const p = FMT.presets.find(x => x.id === v);
+  if (p) { fmtEl("fmt-name").value = p.name; fmtEl("fmt-title").value = p.description; }
+  else if (v === "custom") { fmtEl("fmt-name").value = ""; fmtEl("fmt-title").value = ""; fmtEl("fmt-name").focus(); }
+  fmtSync();
+}
+function fmtClear() {
+  fmtEl("fmt-name").value = ""; fmtEl("fmt-title").value = ""; fmtEl("fmt-preset").value = ""; fmtSync();
+}
+function fmtTouched() { fmtSync(500); }
+function fmtKind(btn) {
+  FMT.kind = btn.dataset.kind;
+  document.querySelectorAll(".fmt-kinds button").forEach(b => b.classList.toggle("on", b === btn));
+  fmtLater(0);
+}
+function fmtLater(ms = 500) {
+  if (!fmtEl("t-fmt").classList.contains("on")) return;
+  clearTimeout(FMT.wait); FMT.wait = setTimeout(fmtPreview, ms);
+}
+async function fmtPreview() {
+  const out = fmtEl("fmt-out");
+  const name = fmtEl("fmt-name").value, title = fmtEl("fmt-title").value;
+  const ticket = ++FMT.asked;
+  const services = [...document.querySelectorAll(".dbrid-row:not(.res-row):not(.sk-row)")]
+    .filter(r => fmtEl("dbrid-enable")?.checked && r.querySelector(".key")?.value.trim())
+    .map(r => r.querySelector(".svc").value);
+  const usenet = fmtEl("unet-enable")?.checked
+    ? [...document.querySelectorAll("#usenet-rows .usvc")].map(e => e.value) : [];
+  try {
+    const settings = typeof Filters !== "undefined" && Filters.loaded() ? Filters.get() : null;
+    const r = await fetch("/api/format-preview", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({name: name || null, title: title || null, settings, kind: FMT.kind, services, usenet})});
+    const d = await r.json().catch(() => ({}));
+    if (ticket !== FMT.asked) return;
+    if (!r.ok) throw new Error(r.status === 429 ? "too many previews, wait a minute" : `the server answered ${r.status}`);
+    out.replaceChildren(...d.samples.map(x => fmtMake("div", {className: "fmt-card"},
+      fmtMake("div", {className: "lbl", textContent: x.label}),
+      fmtMake("div", {className: "n", textContent: (name || title) ? x.name : "InfiniTerra\n(built-in look)"}),
+      fmtMake("div", {className: "d", textContent: (name || title) ? x.title : "Each result keeps InfiniTerra's own name and details."}))));
+  } catch (e) {
+    if (ticket === FMT.asked) out.replaceChildren(fmtMake("p", {className: "hint err", textContent: `The preview didn't load: ${e.message}`}));
+  }
+}
+function collect() {
+  const dbridOn = document.getElementById("dbrid-enable").checked;
+  return {
+    debridServices: !dbridOn ? [] :
+      [...document.querySelectorAll(".dbrid-row:not(.res-row):not(.sk-row)")]
+      .map(r => {
+        const svc = r.querySelector(".svc").value;
+        const d = {service: svc, apiKey: r.querySelector(".key").value.trim()};
+        if (viaStremThru(svc)) {
+          if (svc === "stremthru") d.storeName = r.querySelector(".store").value;
+          d.url = stUrl(r) || null;
+        }
+        return d;
+      })
+      .filter(d => d.apiKey),
+    // P2P with a debrid or usenet service: off, alongside, or only as a fallback
+    ...p2pChoice(dbridOn),
+    emitRawStreams: document.getElementById("raw").checked,
+    prepareNextEpisode: document.getElementById("prepNext").checked
+      || (dbridOn && document.getElementById("forceNext").checked),
+    forceCacheNextEpisode: dbridOn && document.getElementById("forceNext").checked,
+    enableCows247: document.getElementById("cows247").checked,
+    ...modeGet(),
+    usenetServices: (() => {
+      if (!document.getElementById("unet-enable").checked) return [];
+      const u = document.getElementById("en-user").value.trim();
+      const p = document.getElementById("en-pass").value;
+      const seen = new Set();
+      const rows = [...document.querySelectorAll("#usenet-rows .unet-row")].map(usenetEntry)
+        .filter(d => d.apiKey && (d.url || !USENET_INFO[d.service].fields.includes("url"))
+          && !seen.has(d.service) && seen.add(d.service));
+      return ((u && p) ? [{service:"easynews", username:u, password:p}] : []).concat(rows);
+    })(),
+    nntpProviders: (() => {
+      if (!document.getElementById("unet-enable").checked) return [];
+      return document.getElementById("nntp-src").value
+        .split("\n").map(l => l.trim()).filter(l => l.includes("|"))
+        .map(l => { const [name, host, port, user, pass, conns] = l.split("|").map(x => x.trim());
+          return {name, host, port: parseInt(port) || 563,
+                  ssl: [563, 443].includes(parseInt(port) || 563),
+                  username: user, password: pass,
+                  connections: parseInt(conns) || 16}; })
+        .filter(d => d.host && d.username);
+    })(),
+    newznabIndexers: (() => {
+      if (!document.getElementById("unet-enable").checked) return [];
+      return document.getElementById("newznab-src").value
+        .split("\n").map(l => l.trim()).filter(l => l.includes("|"))
+        .map(l => { const [name, url, ...rest] = l.split("|");
+          return {name: name.trim(), url: url.trim(), apiKey: rest.join("|").trim()}; })
+        .filter(d => d.name && d.url && d.apiKey);
+    })(),
+    addonSources: document.getElementById("addon-src").value
+      .split("\n").map(l => l.trim()).filter(l => l.includes("|"))
+      .map(l => { const [name, url] = l.split("|"); return {name: name.trim(), url: url.trim()}; }),
+    providers: checked("providers"),
+    providersAll: document.getElementById("idx-all").checked,
+    zileanUrl: document.getElementById("zilean-url").value.trim() || null,
+    torrentclawApiKey: document.getElementById("torrentclaw-key").value.trim() || null,
+    orionApiKey: document.getElementById("orion-key").value.trim() || null,
+    indexerManager: (document.getElementById("im-enable").checked &&
+                     document.getElementById("im-url").value.trim()) ? {
+      type: document.getElementById("im-type").value,
+      url: document.getElementById("im-url").value.trim(),
+      apiKey: document.getElementById("im-key").value.trim(),
+    } : null,
+    filtering: Filters.get(),
+    formatName: document.getElementById("fmt-name").value || null,
+    formatTitle: document.getElementById("fmt-title").value || null,
+  };
+}
+["en-pass","im-key","torrentclaw-key","orion-key"].forEach(id => addEye(document.getElementById(id)));
+if (CID) document.getElementById("genbtn").textContent = "Save configuration";
+if (CID) fetch(`/api/config/${CID}`, {headers: editHeaders()}).then(r => {
+    if (r.status === 404) {
+      const res = document.getElementById("result");
+      res.style.display = "block";
+      res.innerHTML = `<p class="err"><strong>This configuration doesn't exist.</strong>
+        Make a new one at <a href="/test/configure">/test/configure</a>.</p>`;
+    }
+    return r.ok ? r.json() : null;
+  }).then(cfg => {
+    if (!cfg) return;
+    // opened from Stremio's Configure button (or the install link): keys stay hidden
+    document.getElementById("hidden-keys").hidden = cfg._canReveal;
+    delete cfg._canReveal;
+    return applyConfig(cfg);
+  }).catch(() => {});
+// Every source's dot shows the Discord status board's latest check by itself,
+// like the Cows cams; reading it searches nothing. Sources that need a key
+// stay grey until Test indexers tries the user's key.
+const BOARD = {}, OWN = {};
+const BOARD_STALE = 4 * 3600;   // checked every 3 hours; older means the board stopped
+function paintDot(d) {
+  const v = OWN[d.dataset.idx] || BOARD[d.dataset.idx];
+  const busy = d.classList.contains("busy");
+  d.className = "idx-dot" + (busy ? " busy" : "") + (v ? " " + v.state : "");
+  d.title = !v ? "" : v.detail + (v.ms != null ? ` · ${(v.ms / 1000).toFixed(1)}s` : "")
+    + (v.age != null ? ` · checked ${ago(v.age)}` : "") + (v.own ? " · your own" : "");
+}
+async function boardStatus() {
+  try {
+    const r = await fetch("/api/sources");
+    if (!r.ok) return;
+    const now = Date.now();
+    for (const x of (await r.json()).sources) {
+      if (NEEDS_KEY.has(x.id) || x.needsKey) continue;
+      if (!x.checkedAt) { BOARD[x.id] = {state: "unknown", detail: "Not checked yet"}; continue; }
+      const age = Math.max(0, Math.round((now - x.checkedAt) / 1000));
+      BOARD[x.id] = age > BOARD_STALE ? {state: "unknown", detail: "No recent check", age}
+        : {state: x.ok ? (x.slow ? "slow" : "up") : "down",
+           detail: x.ok ? (x.slow ? "Works, but slowly" : "Works") : (x.detail || "Not working"),
+           ms: x.took, age};
+    }
+    document.querySelectorAll("#providers .idx-dot").forEach(paintDot);
+  } catch (e) {}
+}
+boardStatus();
+setInterval(() => { if (!document.hidden) boardStatus(); }, 60000);
+async function testIndexers() {
+  // only what the user entered: their own keys, Zilean URL, addon sources,
+  // indexer manager and Newznab indexers
+  const btn = document.getElementById("idx-test");
+  const note = document.getElementById("idx-test-note");
+  const report = document.getElementById("idx-report");
+  const dots = [...document.querySelectorAll("#providers .idx-dot")];
+  const cfg = collect(), sel = new Set(cfg.providers);
+  const mine = n => sel.has(n) && (NEEDS_KEY.has(n) || (n === "zilean" && cfg.zileanUrl));
+  for (const k in OWN) delete OWN[k];
+  btn.disabled = true;
+  report.hidden = true;
+  note.textContent = "Testing…";
+  dots.forEach(d => { d.classList.toggle("busy", !!mine(d.dataset.idx)); paintDot(d); });
+  try {
+    await ensureRealKeys();
+    const res = await apiFetch("/api/indexer-test", {quiet: true, method: "POST",
+      headers: {"Content-Type": "application/json"}, body: JSON.stringify(collect())});
+    const data = await res.json();
+    if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : `error ${res.status}`);
+    Object.assign(OWN, data.results);
+    const line = (name, v) => {
+      const li = document.createElement("li"), dot = document.createElement("span"), b = document.createElement("strong");
+      dot.className = "idx-dot " + v.state;
+      b.textContent = name;
+      li.append(dot, b, " " + v.detail);
+      return li;
+    };
+    const rank = {down: 0, setup: 1, warn: 2, slow: 3, unknown: 4, up: 5};
+    const rows = [...Object.entries(data.results), ...data.extras.map(v => [v.name, v])]
+      .sort((x, y) => rank[x[1].state] - rank[y[1].state]);
+    report.replaceChildren(...rows.map(([n, v]) => line(n, v)));
+    report.hidden = !rows.length;
+    const good = rows.filter(([, v]) => v.state === "up" || v.state === "slow").length;
+    note.textContent = rows.length ? `${good} of ${rows.length} working`
+      : "Nothing to test: add a key, a Zilean URL, an addon source, an indexer manager or a Newznab indexer";
+  } catch (e) {
+    note.textContent = "Test failed: " + e.message;
+  }
+  dots.forEach(d => { d.classList.remove("busy"); paintDot(d); });
+  btn.disabled = false;
+}
+async function generate(cfg) {
+  cfg = cfg || collect();
+  const res = document.getElementById("result");
+  if (!Filters.loaded()) {
+    res.style.display = "block";
+    res.innerHTML = `<p class="err"><strong>Not saved.</strong> The filters didn't load. Reload the page and try again.</p>`;
+    return;
+  }
+  if (cfg.providers.includes("zilean") && !cfg.zileanUrl && !SERVER_INFO.zileanUrlDefault) {
+    res.style.display = "block";
+    res.innerHTML = `<p class="err"><strong>Zilean URL required</strong> — you enabled
+      the zilean indexer but left its URL empty. Point it at your running Zilean
+      instance or uncheck the provider.</p>`;
+    return;
+  }
+  if (cfg.providers.includes("torrentclaw") && !cfg.torrentclawApiKey && !SERVER_INFO.torrentclawKeyDefault) {
+    res.style.display = "block";
+    res.innerHTML = `<p class="err"><strong>TorrentClaw API key required</strong> —
+      search works without a key but returns no magnets/hashes. Grab a free key at
+      torrentclaw.com → profile → API key, or uncheck the provider.</p>`;
+    return;
+  }
+  if (cfg.providers.includes("orion") && !cfg.orionApiKey) {
+    res.style.display = "block";
+    res.innerHTML = `<p class="err"><strong>Orion API key required</strong> —
+      add your Orion key or uncheck the provider.</p>`;
+    return;
+  }
+  res.style.display = "block"; res.innerHTML = "…";
+  const updating = !!CID;
+  try {
+    const r = await apiFetch(CID ? `/api/config/${CID}` : "/api/config",
+      {method:"POST",
+      headers:{"Content-Type":"application/json"}, body: JSON.stringify(cfg)});
+    const d = await r.json();
+    if (!r.ok) {
+      res.innerHTML = r.status === 401
+        ? `<p class="err"><strong>Not saved:</strong> a new configuration needs the access key from our Discord.</p>`
+        : r.status === 403
+        ? `<p class="err"><strong>Not saved:</strong> open this configuration from its private editor link (ending in <code>#edit=…</code>).</p>`
+        : `<p class="err"><strong>Not saved</strong> (error ${r.status}). Try again in a minute.</p>`;
+      return false;
+    }
+    if (d.edit_token) {
+      EDIT = d.edit_token;
+      if (CID) history.replaceState(null, "", `${location.pathname}#edit=${EDIT}`);
+    }
+    if (!CID && d.secret) {
+      // from now on this page edits the configuration it just made, and the
+      // address is its private editor link, so a reload comes back to it
+      CID = d.secret;
+      history.replaceState(null, "", `/test/${CID}/configure#edit=${EDIT}`);
+      document.getElementById("genbtn").textContent = "Save configuration";
+    }
+    const warn = (document.getElementById("dbrid-enable").checked &&
+                  cfg.debridServices.length === 0) ? `
+      <p class="err"><strong>⚠ Debrid enabled but no valid service</strong> — add a service +
+      API key or disable debrid to stay in P2P mode.</p>` : "";
+    res.innerHTML = warn + `
+      ${updating ? '<p><strong>Saved — same manifest URL, no reinstall needed. Streams update on next request.</strong></p>' : '<p><strong>Manifest URL</strong></p>'}
+      <p><a id="murl"></a></p>
+      <p class="hint">Paste into Stremio addon settings, or:</p>
+      <p><a id="iurl"><button>Open in Stremio</button></a>
+      <button class="ghost" id="nuviobtn">Add to Nuvio</button>
+      <button class="ghost" id="copybtn">Copy URL</button></p>
+      <p class="hint nuvio-steps" id="nuvio-steps" hidden>URL copied. In Nuvio open <strong>Settings → Addons → Add Addon</strong>,
+        paste it into <strong>Addon URL</strong> and press <strong>Install Addon</strong>.</p>
+      <p class="hint">To change it later, press <strong>Configure</strong> on InfiniTerra in Stremio's addon list.
+      Saving there updates it in place, no reinstall needed. Your keys stay hidden on that page.</p>
+      <div id="edit-link-hint">
+        <p class="bm-note">⭐ <strong>Highly recommended: bookmark your private editor link now.</strong>
+          It's the only way to see your saved keys or change this setup later.
+          <span id="bm-here"><strong>This page's address has just changed to your editor link</strong> (look at your
+            browser's address bar), so bookmark this page right now: press <strong>Ctrl+D</strong>
+            (<strong>⌘D</strong> on Mac).</span>
+          <span id="bm-open">Open it and press <strong>Ctrl+D</strong> (<strong>⌘D</strong> on Mac), or copy it somewhere safe.</span>
+          Keep it to yourself: anyone holding it can see and change your keys.</p>
+        <p><a id="curl" target="_blank" rel="noopener"></a></p>
+        <p><a id="curl-open" target="_blank" rel="noopener"><button type="button">Open editor link to bookmark it</button></a>
+          <button type="button" class="ghost" id="curl-copy">Copy editor link</button></p>
+      </div>
+      <p class="hint new-cfg">Setting InfiniTerra up for someone else, or another device with different settings?
+        <a href="/test/configure">Start a new configuration</a> (this one stays as it is).</p>`;
+    document.getElementById("edit-link-hint").hidden = !EDIT;
+    // this page's own editor, not the live one
+    const cfgUrl = d.configure_url.replace(/\/([A-Za-z0-9_-]+)\/configure$/, "/test/$1/configure");
+    const curl = document.getElementById("curl");
+    curl.href = curl.textContent = EDIT ? `${cfgUrl}#edit=${EDIT}` : cfgUrl;
+    document.getElementById("curl-open").href = curl.href;
+    // once the address bar holds the editor link, bookmarking this page is enough
+    const here = new URL(curl.href, location.href);
+    const onIt = here.pathname === location.pathname && here.hash === location.hash;
+    document.getElementById("bm-here").hidden = !onIt;
+    document.getElementById("bm-open").hidden = onIt;
+    document.getElementById("curl-copy").onclick = e => copyText(e.target, curl.href, "Copy editor link");
+    document.getElementById("nuviobtn").onclick = e => {
+      copyText(e.target, d.manifest_url, "Add to Nuvio");
+      document.getElementById("nuvio-steps").hidden = false;
+    };
+    const murl = document.getElementById("murl");
+    murl.href = murl.textContent = d.manifest_url;
+    document.getElementById("iurl").href = d.install_url;
+    document.getElementById("copybtn").onclick =
+      e => copyText(e.target, d.manifest_url);
+    return true;
+  } catch(e) { res.innerHTML = `<span class="err">Failed: ${e}</span>`; return false; }
+}
+function copyText(btn, text, label = "Copy URL") {
+  navigator.clipboard.writeText(text).then(() => {
+    btn.textContent = "Copied ✓";
+    setTimeout(() => { btn.textContent = label; }, 1600);
+  });
+}
+// the result sits below the form: bring it into view whenever it changes
+new MutationObserver(() => document.getElementById("result").scrollIntoView({block: "nearest"}))
+  .observe(document.getElementById("result"), {childList: true});
+// a ready-made config for AIOStreams: raw torrents, no services, nothing filtered here
+async function presetAIO() {
+  const res = document.getElementById("result");
+  res.style.display = "block"; res.innerHTML = "…";
+  let manifest;
+  try {
+    const r = await apiFetch("/api/config", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({enableTorrent: true, disableUncached: false, emitRawStreams: true})});
+    if (!r.ok) {
+      res.innerHTML = `<p class="err"><strong>Not created</strong>${r.status === 401
+        ? ": it needs the access key from our Discord." : ` (error ${r.status}). Try again in a minute.`}</p>`;
+      return;
+    }
+    manifest = (await r.json()).manifest_url;
+  } catch (e) { res.innerHTML = `<span class="err">Failed: ${e}</span>`; return; }
+  res.innerHTML = `
+    <p><strong>AIOStreams manifest URL</strong></p>
+    <p><a id="murl"></a></p>
+    <p class="err"><strong>⚠ Service Wrap required</strong> — this addon emits raw torrents.<br>
+      In AIOStreams, enable <strong>Service Wrap</strong> so your configured
+      services (Torbox, Real-Debrid, …) resolve them — otherwise everything stays P2P.</p>
+    <p class="hint">Add InfiniTerra as a custom addon inside AIOStreams.<br>
+      All filtering/formatting happens in AIOStreams' own config, not here.</p>
+    <button class="ghost" id="copybtn">Copy URL</button>
+    <div class="aio-hosts">
+      ${AIO_HOSTS.map(h => `<a href="${h[1]}" target="_blank" rel="noopener"><button class="ghost">Open in ${h[0]}</button></a>`).join("")}
+    </div>`;
+  const murl = document.getElementById("murl");
+  murl.href = murl.textContent = manifest;
+  document.getElementById("copybtn").onclick =
+    e => copyText(e.target, manifest);
+}
+// the access-key gate for new configurations (the server checks the key too)
+async function keyOk(k) {
+  if (!k) return false;
+  try { const r = await fetch("/api/key-check", {headers: {Authorization: `Bearer ${k}`}});
+        return r.ok ? true : r.status === 401 || r.status === 403 ? false : null; }
+  catch (e) { return null; }
+}
+function gateShow(msg) {
+  const err = document.getElementById("gate-err");
+  err.hidden = !msg; err.textContent = msg || "";
+  document.documentElement.classList.add("gated");
+  document.querySelector(".wrap").inert = true;
+  document.getElementById("gate-key").focus();
+}
+document.getElementById("gate-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const k = document.getElementById("gate-key").value.trim(), go = document.getElementById("gate-go");
+  go.disabled = true; go.textContent = "Checking…";
+  const ok = await keyOk(k);
+  go.disabled = false; go.textContent = "Continue";
+  if (ok) {
+    localStorage.itKey = k;
+    document.documentElement.classList.remove("gated");
+    document.querySelector(".wrap").inert = false;
+  } else gateShow(ok === false ? "That key isn't right. Copy the current one from our Discord."
+                               : "Couldn't check the key just now. Try again in a moment.");
+});
+if (!CID) {
+  if (document.documentElement.classList.contains("gated")) gateShow();
+  else keyOk(accessKey()).then(ok => { if (ok === false) {
+    if (localStorage.itKey) delete localStorage.itKey; else delete localStorage.itAdmin;
+    gateShow("The key saved in this browser isn't valid any more. Get the current one from our Discord."); } });
+}
+const AIO_HOSTS = [
+  ["Viren070", "https://aiostreams.viren070.me/stremio/configure"],
+  ["Elfhosted", "https://aiostreams.elfhosted.com/stremio/configure"],
+  ["Kuu (Stable)", "https://aiostreams.stremio.ru/stremio/configure"],
+  ["Kuu (Nightly)", "https://aiostreams-nightly.stremio.ru/stremio/configure"],
+  ["Midnight (Stable)", "https://aiostreamsfortheweebsstable.midnightignite.me/stremio/configure"],
+  ["Midnight (Nightly)", "https://aiostreamsfortheweebs.midnightignite.me/stremio/configure"],
+  ["ATBP", "https://aio.atbphosting.com/stremio/configure"],
+  ["Omni", "https://aiostreams.12312023.xyz/stremio/configure"],
+  ["For The Weak (Stable)", "https://aiostreams.fortheweak.cloud/stremio/configure"],
+  ["For The Weak (Nightly)", "https://aiostreams-nightly.fortheweak.cloud/stremio/configure"],
+  ["For The Wizards (Stable)", "https://aiostreams-stable.forthewizards.uk/stremio/configure"],
+  ["For The Wizards (Nightly)", "https://aiostreams.forthewizards.uk/stremio/configure"],
+];
+fmtReady.then(() => {
+  // a new page starts on the default preset; applyConfig() replaces it with saved templates
+  if (!fmtEl("fmt-name").value && !fmtEl("fmt-title").value && !FMT.restored) {
+    const p = FMT.presets.find(x => x.id === FMT_DEFAULT);
+    if (p) { fmtEl("fmt-name").value = p.name; fmtEl("fmt-title").value = p.description; fmtSync(); }
+  }
+});
+modeSet({});
+// Fan Favorite: Cows and its cams, from the landing page's checks
+const COWS_WORDS = {up: "Online", slow: "Slow", down: "Offline", unknown: "Checking"};
+const CAM_NAMES = ["Primary cam", "Backup cam", "Third cam"];
+async function cowsStatus() {
+  let d = null;
+  try { const r = await fetch("/api/cows-status"); if (r.ok) d = await r.json(); } catch (e) {}
+  const pill = document.getElementById("cows-status");
+  const st = d && COWS_WORDS[d.cows] ? d.cows : "unknown";
+  pill.dataset.state = st;
+  pill.querySelector(".cows-lbl").textContent = d ? COWS_WORDS[st] : "Status unavailable";
+  pill.setAttribute("aria-label", `Cows addon: ${COWS_WORDS[st]}`);
+  document.querySelectorAll("#cows-cams .cam-i").forEach((el, i) => {
+    const c = (d && d.cams && d.cams[i]) || {};
+    const cs = COWS_WORDS[c.state] ? c.state : "unknown";
+    const playing = cs === "up" && c.playing === true;
+    el.dataset.state = cs;
+    el.classList.toggle("playing", playing);
+    el.title = `${CAM_NAMES[i]}: ${playing ? "Live · playing now" : {up: "Live", slow: "Slow", down: "Offline", unknown: "Checking"}[cs]}`;
+    el.setAttribute("aria-label", el.title);
+  });
+}
+cowsStatus();
+setInterval(() => { if (!document.hidden) cowsStatus(); }, 60000);
+document.getElementById("dbrid-enable").addEventListener("change", modeSync);
+// a build's Mode settings, on top of what's there now
+function modeApplyBuild(m) {
+  modeSet({...modeGet(), ...m});
+  modeEl("prepNext").checked = !!m.prepareNextEpisode;
+  modeEl("forceNext").checked = !!m.forceCacheNextEpisode;
+  modeSync();
+}
+document.getElementById("raw").addEventListener("change", modeSync);
+document.getElementById("unet-enable").addEventListener("change", modeSync);
+
+// ------------------------------------------------ Advanced: every indexer
+function idxAll() {
+  if (!document.getElementById("idx-all").checked) return;
+  document.querySelectorAll("#providers input[type=checkbox]")
+    .forEach(i => { if (!NEEDS_KEY.has(i.value)) i.checked = true; });
+  providerToggle();
+}
+// unticking any indexer means a hand-picked list
+document.getElementById("providers").addEventListener("change", e => {
+  if (e.target.matches("input[type=checkbox]") && !e.target.checked && !NEEDS_KEY.has(e.target.value))
+    document.getElementById("idx-all").checked = false;
+});
+// what collect() saves about P2P: off, alongside, or only as a fallback
+function p2pChoice(dbridOn) {
+  const paid = dbridOn || document.getElementById("unet-enable").checked;
+  const on = document.getElementById("p2p").checked, fb = on && document.getElementById("p2p-fb").checked;
+  return {enableTorrent: !paid || (on && !fb), p2pFallback: paid && fb};
+}
+
+// ------------------------------------------------------- the Simple setup
+const WIZ = {kind: null, step: null};
+const wizEl = id => document.getElementById(id);
+// the Advanced fieldsets the steps borrow, and where they go back to
+const WIZ_HOME = {};
+for (const id of ["debrid-fs", "unet-fs", "im-fs", "result"]) {
+  const el = wizEl(id), mark = document.createComment(id);
+  el.parentNode.insertBefore(mark, el);
+  WIZ_HOME[id] = mark;
+}
+function wizBorrow(step) {
+  wizEl(step).querySelectorAll(".wslot").forEach(slot => slot.appendChild(wizEl(slot.dataset.for)));
+}
+function wizReturnAll() {
+  for (const [id, mark] of Object.entries(WIZ_HOME)) mark.after(wizEl(id));
+}
+function wizPath() {
+  const k = WIZ.kind;
+  return ["ws-kind", ...(k === "debrid" ? ["ws-debrid"] : k === "usenet" ? ["ws-usenet"] : []),
+          ...(wizEl("wiz-im").checked ? ["ws-im"] : []), "ws-done"];
+}
+function wizShow(step) {
+  wizReturnAll();
+  document.querySelectorAll(".wstep").forEach(s => s.classList.toggle("on", s.id === step));
+  wizBorrow(step);
+  document.querySelectorAll(".wmsg").forEach(m => { m.textContent = ""; });
+  wizEl("wiz-nav").hidden = step === "ws-start";
+  wizEl("wiz-prev").hidden = step === "ws-kind";
+  wizEl("wiz-next").hidden = step === "ws-done";
+  WIZ.step = step;
+  wizLabel();
+  if (step !== "ws-start" || document.documentElement.classList.contains("wiz-moved"))
+    wizEl("wiz").scrollIntoView({block: "start", behavior: "smooth"});
+  document.documentElement.classList.add("wiz-moved");
+}
+// the last question's button saves
+function wizLabel() {
+  const path = wizPath();
+  wizEl("wiz-next").textContent = WIZ.step === path[path.length - 2] ? "Finish →" : "Next →";
+}
+function wizSimple() {
+  document.documentElement.classList.add("wiz");
+  wizShow("ws-kind");
+}
+function wizAdvanced() {
+  wizReturnAll();
+  document.documentElement.classList.remove("wiz");
+  wizEl("adv-back").hidden = !NEW_PAGE;
+  // whatever was picked in the Simple steps carries over
+  if (WIZ.kind) wizApplyKind();
+  modeSync();
+}
+function wizStartOver() {
+  wizReturnAll();
+  document.documentElement.classList.add("wiz");
+  wizEl("adv-back").hidden = true;
+  wizShow("ws-start");
+}
+function wizKind(btn) {
+  WIZ.kind = btn.dataset.kind;
+  document.querySelectorAll("#ws-kind .wchoice").forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
+  wizEl("wiz-kind-msg").textContent = "";
+  wizLabel();
+}
+// the services the choice means, on the Advanced page's own controls
+function wizApplyKind() {
+  const k = WIZ.kind;
+  wizEl("dbrid-enable").checked = k === "debrid"; dbridToggle();
+  wizEl("unet-enable").checked = k === "usenet"; unetToggle();
+  wizEl("im-enable").checked = wizEl("wiz-im").checked; imToggle();
+  const fb = k !== "p2p" && !!document.querySelector(`#ws-${k} .wiz-fb`)?.checked;
+  wizEl("p2p").checked = fb; wizEl("p2p-fb").checked = fb;
+}
+function wizCheck(step) {
+  const cfg = collect(), say = (id, t) => { wizEl(id).textContent = t; return false; };
+  if (step === "ws-kind" && !WIZ.kind) return say("wiz-kind-msg", "Pick one of the three to continue.");
+  if (step === "ws-debrid" && !cfg.debridServices.length)
+    return say("wiz-debrid-msg", "Add at least one service with its API key.");
+  if (step === "ws-usenet") {
+    const en = cfg.usenetServices.some(u => u.service === "easynews");
+    const nzb = cfg.usenetServices.some(u => u.service !== "easynews");
+    if (!en && !nzb) return say("wiz-usenet-msg", "Enter your Easynews login, or add a usenet service.");
+    if (nzb && !cfg.newznabIndexers.length && !en)
+      return say("wiz-usenet-msg", "A usenet service needs at least one Newznab indexer (name|url|apikey) to find files.");
+  }
+  if (step === "ws-im" && !cfg.indexerManager) return say("wiz-im-msg", "Enter your indexer manager's URL and API key.");
+  return true;
+}
+async function wizNext() {
+  const step = WIZ.step;
+  if (step === "ws-kind" || step === "ws-debrid" || step === "ws-usenet" || step === "ws-im") wizApplyKind();
+  if (!wizCheck(step)) return;
+  const path = wizPath(), next = path[path.indexOf(step) + 1];
+  if (next === "ws-done") return wizFinish();
+  wizShow(next);
+}
+function wizPrev() {
+  const path = wizPath(), i = path.indexOf(WIZ.step);
+  wizShow(i > 0 ? path[i - 1] : "ws-kind");
+}
+// the Gunnz Preferred Build, every indexer and the default look, then save
+async function wizFinish() {
+  const btn = wizEl("wiz-next"), msgId = {"ws-kind": "wiz-kind-msg", "ws-debrid": "wiz-debrid-msg",
+    "ws-usenet": "wiz-usenet-msg", "ws-im": "wiz-im-msg"}[WIZ.step];
+  const fail = t => { wizEl(msgId).textContent = t; btn.disabled = false; btn.textContent = "Finish →"; };
+  btn.disabled = true; btn.textContent = "Setting it up…";
+  try { await Filters.ready; } catch (e) {}
+  if (!await Filters.applyBuild("gunnz", {quiet: true}))
+    return fail("The Gunnz Preferred Build didn't load. Try again in a moment.");
+  wizApplyKind();               // the build sets Mode; the P2P choice is ours
+  modeSync();
+  wizEl("idx-all").checked = true; idxAll();
+  wizEl("raw").checked = false;
+  await fmtReady;
+  const p = FMT.presets.find(x => x.id === FMT_DEFAULT);
+  if (p) { fmtEl("fmt-name").value = p.name; fmtEl("fmt-title").value = p.description; fmtSync(); }
+  const saved = await generate();
+  btn.disabled = false; btn.textContent = "Finish →";
+  if (!saved) {
+    // the error is in the result box: show it on this step
+    wizEl(msgId).innerHTML = wizEl("result").innerHTML;
+    return;
+  }
+  wizShow("ws-done");
+}
+wizEl("wiz-im").addEventListener("change", wizLabel);
+// a warning goes away once something is typed or picked
+for (const ev of ["input", "change"])
+  wizEl("wiz").addEventListener(ev, e => {
+    if (e.target.id !== "wiz-im") document.querySelectorAll(".wmsg").forEach(m => { m.textContent = ""; });
+  });
+// a new configuration starts with the question; editing one goes straight to Advanced
+if (!CID) { document.documentElement.classList.add("wiz"); wizShow("ws-start"); }
+</script>
+</body>
+</html>

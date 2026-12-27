@@ -31,9 +31,11 @@ def test_edit_token_needed_only_to_see_keys(client):
     cid, token = made["secret"], made["edit_token"]
     assert "#edit" not in made["configure_url"]
 
+    # the install id (Stremio's Configure button) loads it with keys hidden...
     plain = client.get(f"/api/config/{cid}").json()
     assert plain["debridServices"][0]["apiKey"] == "__it_keep__"
     assert plain["_canReveal"] is False and "_edit" not in plain
+    # ...but only the edit link shows the keys
     assert client.get(f"/api/config/{cid}/reveal").status_code == 403
     assert client.get(f"/api/config/{cid}/reveal",
                       headers={"X-Edit-Token": "wrong"}).status_code == 403
@@ -127,6 +129,7 @@ def test_new_config_needs_the_access_key(client):
                      headers={"Authorization": "Bearer wrong"}).status_code in (401, 403)
     assert client.get("/api/key-check").status_code == 200
     assert bare.get("/api/key-check").status_code in (401, 403)
+    # editing an existing config needs only its edit link, not the key
     made = _create(client)
     assert bare.post(f"/api/config/{made['secret']}", json={},
                      headers={"X-Edit-Token": made["edit_token"]}).status_code == 200
@@ -155,6 +158,7 @@ def test_install_link_edits_keep_every_hidden_key(client):
     text = str(shown)
     for secret in ("TB-KEY", "tc_SECRET", "ORION", "PROW", "RDKEY", "ENC"):
         assert secret not in text
+    # from Stremio: rows swapped, a setting changed, every key left hidden
     shown.pop("_canReveal")
     shown["addonSources"].reverse()
     shown["enableCows247"] = True
@@ -178,8 +182,21 @@ def test_key_check_uses_the_hidden_saved_key(client, monkeypatch):
             return True
     monkeypatch.setattr(api, "build_service", lambda name, key, body: seen.append(key) or Svc())
     bare = TestClient(client.app)
+    # no access key needed from a saved config's editor
     r = bare.post("/api/validate-key", json={"service": "realdebrid", "apiKey": "__it_keep__"},
                   headers={"X-Config-Id": made["secret"]})
     assert r.json() == {"valid": True} and seen == ["SECRET-KEY-123"]
     assert bare.post("/api/validate-key", json={"service": "realdebrid", "apiKey": "x"}
                      ).status_code in (401, 403)
+
+
+def test_stremio_addons_signature_in_every_manifest(client, monkeypatch):
+    s = get_settings()
+    monkeypatch.setattr(s, "stremio_addons_signature", None)
+    assert "stremioAddonsConfig" not in client.get("/manifest.json").json()
+    monkeypatch.setattr(s, "stremio_addons_issuer", "https://stremio-addons.net")
+    monkeypatch.setattr(s, "stremio_addons_signature", "sig")
+    want = {"issuer": "https://stremio-addons.net", "signature": "sig"}
+    assert client.get("/manifest.json").json()["stremioAddonsConfig"] == want
+    made = _create(client)
+    assert client.get(f"/{made['secret']}/manifest.json").json()["stremioAddonsConfig"] == want

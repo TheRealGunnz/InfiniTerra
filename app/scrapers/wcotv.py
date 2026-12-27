@@ -14,7 +14,28 @@ _SEASON_LINK = re.compile(
     r'href="((?:https?://[^"/]*)?/[^"]*?season-(\d+)-episode-(\d+)[^"]*)/?"')
 _SHOW_LINK = re.compile(r'href="(https://www\.wco\.tv/anime/([^"]+))"')
 _EMBED_IFRAME = re.compile(
-    r'iframe\s+id="frameNewcizgifilmuploads0"\s+src="([^"]+)"')
+    r'<iframe[^>]*?\bsrc="([^"]*/inc/embed/index\.php\?[^"]+)"')
+# 2026-12: the player iframe is written by script from base64 pieces, each
+# decoding to digits that, less a fixed number, give one character
+_OBF = re.compile(
+    r'\[((?:\s*"[A-Za-z0-9+/=]+"\s*,?)+)\]\s*;\s*\w+\.forEach\(\s*function\s*\w*'
+    r'\(\s*\w+\s*\)\s*\{\s*\w+\s*\+=\s*String\.fromCharCode\(\s*parseInt\(\s*atob'
+    r'\(\s*\w+\s*\)\.replace\(/\\D/g,\s*\'\'\)\s*\)\s*-\s*(\d+)\s*\)')
+
+
+def _unhide(html: str) -> str:
+    """The page with its script-written parts appended as plain HTML."""
+    import base64
+    extra = []
+    for m in _OBF.finditer(html):
+        off = int(m.group(2))
+        try:
+            extra.append("".join(
+                chr(int(re.sub(r"\D", "", base64.b64decode(x).decode())) - off)
+                for x in re.findall(r'"([A-Za-z0-9+/=]+)"', m.group(1))))
+        except (ValueError, UnicodeDecodeError):
+            continue
+    return html + "".join(extra)
 
 
 async def _fetch(client, url):
@@ -22,16 +43,20 @@ async def _fetch(client, url):
 
 
 async def resolve_wco(client, page_url: str) -> str | None:
+    """Episode page → CDN video URL. Chain (per browser HAR):
+    embed index.php → ad-verify {nonce,clear,pid} → video-js.php?…&n=nonce
+    → getvidlink.php?v=<server>/<path> → {"enc": evid} → getvid?evid=… → 302.
+    """
     try:
         html = await _fetch(client, page_url)
         if not html:
             return None
-        m = _EMBED_IFRAME.search(html)
+        m = _EMBED_IFRAME.search(_unhide(html))
         if not m:
             slug = page_url.rstrip("/").rsplit("/", 1)[-1]
             html = await _fetch(
                 client, f"https://www.wcostream.tv/{slug}")
-            m = _EMBED_IFRAME.search(html or "")
+            m = _EMBED_IFRAME.search(_unhide(html or ""))
         if not m:
             return None
         emb = m.group(1).replace("&amp;", "&")
@@ -120,29 +145,19 @@ class WCOTvScraper(Scraper):
         for url, title, h in shows:
             u, t = url, title
             if episode is not None:
+                # exact matches only, for this show: /{show}-episode-N for
+                # season 1, /{show}-season-S-episode-N for the rest. The old
+                # "closest" fallbacks handed out the wrong episode (Gravity
+                # Falls 1x1 -> 2x1, Avatar 1x1 -> a Book 2 page; audit 2026-12-27)
                 slug2 = url.rstrip("/").rsplit("/", 1)[-1]
-                seps = {x[0]: (int(x[1]), int(x[2]))
-                        for x in _SEASON_LINK.findall(h)}
-                seps = {k: v for k, v in seps.items() if slug2 in k}
-                if seps:
-                    want_s = season or 1
-                    pick = next((k for k, (s, e) in seps.items()
-                                 if s == want_s and e == episode),
-                                next((k for k, (s, e) in seps.items()
-                                      if e == episode), None))
-                    if pick is None and season is None:
-                        pick = next(iter(seps), None)
-                    if not pick:
-                        continue
-                    s_n, ep_n = seps[pick]
-                    u, t = urljoin(url, pick), f"{title} S{s_n}E{ep_n}"
-                else:
-                    eps = {x[0]: int(x[1]) for x in _EP_LINK.findall(h)
-                           if slug2 in x[0]}
-                    pick = next((k for k, n in eps.items()
-                                 if n == episode), next(iter(eps), None))
-                    if not pick:
-                        continue
-                    u, t = urljoin(url, pick), f"{title} Episode {eps[pick]}"
+                want_s = season or 1
+                pat = (rf"/{re.escape(slug2)}-episode-{episode}(?:-[^\"/]*)?/?" if want_s == 1
+                       else rf"/{re.escape(slug2)}-season-{want_s}-episode-{episode}(?:-[^\"/]*)?/?")
+                pick = next((m.group(1) for m in re.finditer(
+                    rf'href="((?:https?://[^"/]*)?{pat})"', h)), None)
+                if not pick:
+                    continue
+                u = urljoin(url, pick.rstrip("/"))
+                t = f"{title} S{want_s}E{episode}" if season else f"{title} Episode {episode}"
             out.append(mk(u, t))
         return out

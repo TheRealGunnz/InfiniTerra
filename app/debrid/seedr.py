@@ -1,3 +1,9 @@
+"""Seedr — https://www.seedr.cc/docs/api/rest/v1/ (HTTP basic auth with the
+account's email and password, premium plans only). The key field holds
+"email:password". No cache check.
+Resolve: POST /transfer/magnet -> poll GET /transfer/{id} (101% = moved to a
+folder) -> walk GET /folder/{id} -> GET /file/{id} redirects to the CDN."""
+
 import asyncio
 
 import httpx
@@ -7,6 +13,7 @@ from ..crypto import cache_key
 from .base import CachedFile, DebridService, api_json, magnet_of, pick_file
 
 _BASE = "https://www.seedr.cc/rest"
+# account+hash -> transfer title, so a replay does not add the torrent again
 _ADDED = TTLCache(ttl=24 * 3600, maxsize=2048)
 
 
@@ -75,6 +82,8 @@ class SeedrService(DebridService):
         return out
 
     async def _link(self, client, file_id) -> str | None:
+        """Only a redirect is usable: the endpoint itself needs the account
+        password, which must not be handed to the player."""
         try:
             async with client.stream("GET", f"{_BASE}/file/{file_id}",
                                      auth=self._auth(),

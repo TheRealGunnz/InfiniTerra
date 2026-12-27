@@ -1,3 +1,11 @@
+"""Release-name parser: title, year, seasons, episodes, episode title, group,
+editions, network and so on from a torrent, NZB or file name.
+
+A port of @aiostreams/release-parser 1.0.1 (MIT License, Copyright (c) 2025
+Viren070), so names are read the way AIOStreams reads them. The rules are in
+app/data/release_handlers.json, in order; order matters, because each rule may
+remove what it matched before the next one runs."""
+
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -32,6 +40,8 @@ def _int(s) -> int | None:
     m = regex.match(r"\s*(\d+)", s or "")
     return int(m.group(1)) if m else None
 
+
+# ------------------------------------------------------------- transforms
 
 _MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
 _RE_MONTH = rx(r"(?:feb(?:ruary)?|jan(?:uary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?"
@@ -126,6 +136,7 @@ _RE_CAP = rx(r"(\d{1,2})(\d{2})(?:[ _-](\d{1,2})(\d{2}))?\b\s*$")
 
 
 def _t_cap(m, result):
+    """Spanish "Cap.205" is season 2 episode 05, unless the season says no."""
     c = _RE_CAP.search(m.text)
     if not c:
         m.value = None
@@ -191,6 +202,9 @@ def _transform(spec, i):
             29: _t_year_range, 30: _t_year_range,
             226: _t_season_dash, 230: _t_cap}[i]
 
+
+# ------------------------------------------------------------- validators
+# each takes (text, spans); spans[2*n], spans[2*n+1] bound group n
 
 def _not_decimal(t, s):
     return not (t[s[0]:s[0] + 1] == "." and s[0] > 0 and t[s[0] - 1].isdigit())
@@ -260,6 +274,8 @@ def _validator(spec, i):
     raise ValueError(fn)
 
 
+# ------------------------------------------------------------- processors
+
 _RE_VOLUME = rx(r"\bvol(?:ume)?[. -]*(\d{1,3})", "i")
 
 
@@ -282,6 +298,7 @@ _DOT_EP = rx(r"[ ._](\d{2,3})(?:[ ._]?v\d)?[ ._(\[]*$", "i")
 
 
 def _p_episode(title, m, result):
+    """A bare number where an episode number usually stands."""
     if m.value is not None:
         return m
     start = 0
@@ -371,6 +388,8 @@ def _processor(spec, i):
             436: _p_group}[i]
 
 
+# ----------------------------------------------------------------- rules
+
 class _Rule:
     __slots__ = ("field", "pattern", "validate", "transform", "process", "remove",
                  "keep", "skip_first", "skip_before", "skip_title", "retry",
@@ -400,6 +419,8 @@ def _rules() -> list[_Rule]:
 
 
 def _spans(m, t: str) -> list[int]:
+    """Group bounds, found the way the original finds them: the first place
+    the group's text occurs from the start of the match."""
     out = [m.start(), m.end()]
     for g in m.groups():
         at = t.find(g, m.start()) if g is not None else -1
@@ -412,6 +433,8 @@ _TRAILING_EP = rx(r"[ .]+-[ .]*\d{1,4}[ .]*$")
 
 
 def parse_release(name: str) -> dict:
+    """The fields found in a release name; absent ones are missing. Cached:
+    treat the result as read-only."""
     return _parse(name[:400])
 
 
@@ -527,6 +550,8 @@ def _parse(title: str) -> dict:
     out["title"] = _clean_title(raw)
     return out
 
+
+# ----------------------------------------------------------------- titles
 
 _FOREIGN = "\u3040-\u309f\u30a0-\u30ff\u4e00-\u9fff\u0400-\u04ff"
 _CAST = rx(rf"(\([^)]*[{_FOREIGN}][^)]*\))$|(?:\/.*?)(\(.*\))$")
@@ -665,6 +690,8 @@ def _episode_title(w: str, start: int, group: str | None) -> str | None:
         return None
     return out
 
+
+# ------------------------------------------------------------------ group
 
 _TOKEN = r"[^\s.\-\[\]()/\\]+"
 _EXT = rx(rf"(?:[. ][a-z]{{2,3}}(?:-[a-z]{{2}})?)?[. ](?:{EXTENSIONS})$", "i")

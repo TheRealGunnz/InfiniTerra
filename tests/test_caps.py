@@ -1,3 +1,5 @@
+"""Cap/ordering semantics — stub scrapers + meta so the pipeline is offline."""
+
 import pytest
 
 from app import pipeline
@@ -30,7 +32,6 @@ def _stubs(monkeypatch):
         return _META
     monkeypatch.setattr(pipeline, "get_meta", _meta)
     pipeline.stream_cache._data.clear()
-    pipeline._INDEX_CACHE.clear()
 
 
 async def _run(config, torrents):

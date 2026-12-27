@@ -1,3 +1,5 @@
+"""Every debrid and usenet adapter against a mock of its API, shaped after the
+provider's documentation or a working client. No real account is used."""
 import asyncio
 import base64
 import json
@@ -51,6 +53,8 @@ def resolve(name, handler, key="K", season=1, episode=2, idx=None, entry=None):
     return run(handler, lambda c: svc.resolve(c, H, idx, season, episode))
 
 
+# ------------------------------------------------------------- pick_file
+
 def test_pick_file_prefers_the_episode_over_the_index():
     files = [CachedFile(0, E1, 5), CachedFile(1, E2, 4), CachedFile(2, "x.nfo", 1)]
     assert pick_file(files, 0, 1, 2).name == E2
@@ -69,6 +73,8 @@ def test_pick_file_reads_the_episode_from_the_file_not_the_folder():
     files = [CachedFile(None, f"Show.S01E01-E02/{n}", 1) for n in (E1, E2)]
     assert pick_file(files, None, 1, 2).name.endswith(E2)
 
+
+# ---------------------------------------------------------------- debrid
 
 def test_alldebrid():
     seen = []
@@ -256,6 +262,7 @@ def deepbrid(add, lists, links=("https://d/1", "https://d/2")):
 
 def test_deepbrid():
     assert resolve("deepbrid", deepbrid({"id": "5"}, [["1"]])) == "https://d/2"
+    # no id in the answer: only a torrent this call added may be used
     assert resolve("deepbrid", deepbrid({}, [["1"], ["1", "2"]])) == "https://d/2"
     assert resolve("deepbrid", deepbrid({}, [["1"], ["1"]])) is None
     assert resolve("deepbrid", deepbrid({}, [None, ["1"]])) is None
@@ -350,6 +357,8 @@ def test_every_adapter_survives_garbage(name):
         assert not run(h, lambda c: svc.resolve(c, H, None, 1, 2))
         assert not run(h, lambda c: svc.check_cached(c, [H]))
 
+
+# ---------------------------------------------------------------- usenet
 
 def usvc(**kw):
     return build_nzb_service(UsenetServiceEntry(**kw))
@@ -487,6 +496,8 @@ def test_usenet_entries_need_their_fields():
     assert usvc(service="easynews") is None
 
 
+# ------------------------------------------------- stored configurations
+
 def test_masked_keys_follow_their_service():
     stored = {"debridServices": [{"service": "torbox", "apiKey": "TB"},
                                  {"service": "realdebrid", "apiKey": "RD"}],
@@ -506,6 +517,8 @@ def test_masked_keys_follow_their_service():
     m["debridServices"][0]["service"] = "premiumize"
     assert cfgstore.unmask(m, stored)["debridServices"][0]["apiKey"] == ""
 
+
+# ------------------------------------------------- search to playback
 
 def test_newznab_result_plays_through_a_usenet_service(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient

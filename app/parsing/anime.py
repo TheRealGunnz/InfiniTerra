@@ -1,3 +1,6 @@
+"""Anime filename parsing via anitopy — the [Group] Title - ep (res) [hash]
+grammar, which the standard title parser can't handle."""
+
 import anitopy
 
 import re

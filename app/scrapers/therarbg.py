@@ -1,3 +1,6 @@
+"""TheRarBg (RARBG successor) — public JSON API + per-imdb lookup.
+https://therarbg.com/developers/ — anon ~30 req/min."""
+
 import httpx
 
 from .base import Scraper, Torrent, hash_from_magnet, parse_size

@@ -83,11 +83,13 @@ Formatter. The settings are in `app/filtering/builds.py` with the reasons;
 `GET /api/filters/builds/gunnz` serves them, with the source order worked out
 from the latest source checks.
 
-- TV preset `webos26`: DTS, TrueHD, FLAC and VC-1 locked out (LG's webOS 26 AV
-  format page; RTINGS' 2026 B6/C6/G6 reviews).
-- Bitrate per resolution: 4K 6–45 Mbps, 1440p 4–30, 1080p 1.5–25, 720p
-  0.8–12 (the TV decodes 4K HEVC to 60 Mbps and AV1 to 50, and has a 100 Mbps
-  wired port). No BluRay REMUX, CAM/TS/SCR, 3D or AI upscales.
+- TV preset `webos26_all`: FLAC and VC-1 locked out (LG's webOS 26 AV format
+  page). TrueHD and DTS are allowed and ranked after DD+/DD/AAC; if a result
+  plays silent or won't start, pick plain `webos26` (which blocks them, per
+  RTINGS' 2026 B6/C6/G6 reviews) under TV preset.
+- Bitrate minimums per resolution (4K 6 Mbps, 1440p 4, 1080p 1.5, 720p 0.8)
+  to drop fakes; no maximum. No CAM/TS/SCR, 3D or AI upscales; BluRay REMUX is preferred
+  right after WEB-DL.
 - Sorted by resolution (2160p, 1080p, 720p, 576p, 480p … Unknown, 1440p last),
   cached, stream type (debrid, usenet, P2P, direct links last), language,
   quality, encode, visual tag, audio tag, release quality, seeders, source.

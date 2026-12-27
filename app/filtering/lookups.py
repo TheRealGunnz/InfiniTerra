@@ -1,3 +1,7 @@
+"""Collects what the filters need to know about the film or episode asked for.
+Everything here is optional: a source that is slow or down only means the
+filters that needed it have less to go by."""
+
 import asyncio
 import logging
 import re
@@ -38,6 +42,8 @@ _COUNTRIES = {"united states": "US", "usa": "US", "united kingdom": "GB", "uk": 
 
 
 async def _json(client, url: str, **kw):
+    """The answer, cached. None when it could not be had; failures are
+    remembered for a minute."""
     key = url + str(sorted((kw.get("params") or {}).items()))
     hit = _cache.get(key)
     if hit is not None or _short.get(key):
@@ -54,9 +60,11 @@ async def _json(client, url: str, **kw):
     return out
 
 
+# ------------------------------------------------------------------- sources
+
 async def _tmdb(client, key: str, path: str, **params):
     headers = {}
-    if len(key) > 60:
+    if len(key) > 60:       # the newer "read access token"
         headers["Authorization"] = f"Bearer {key}"
     else:
         params["api_key"] = key
@@ -112,6 +120,7 @@ async def _nothing():
 
 
 async def _from_wikidata(client, meta: MetaInfo, req: Request, names: bool) -> None:
+    """Titles in other languages and the original language, without a key."""
     contact = get_settings().lookup_contact
     if not contact or not meta.imdb_id.startswith("tt"):
         return
@@ -146,6 +155,7 @@ async def _from_wikidata(client, meta: MetaInfo, req: Request, names: bool) -> N
 
 
 async def _from_skyhook(client, meta: MetaInfo, req: Request, conflicts: bool) -> None:
+    """The original language of a show, and other shows with the same name."""
     def bare(t):
         return normalise(re.sub(r"\s*\((?:[A-Z]{2}|\d{4})\)", "", t or ""))
     found = await _json(client, _SKYHOOK, params={"term": meta.name})
@@ -161,6 +171,7 @@ async def _from_skyhook(client, meta: MetaInfo, req: Request, conflicts: bool) -
 
 
 async def _from_anilist(client, meta: MetaInfo, req: Request) -> None:
+    """The Japanese names an anime goes by."""
     aid = await seadex.anilist_id(client, meta.imdb_id, req.season, req.episode)
     other = await get_anilist_meta(client, aid) if aid else None
     if other:
@@ -181,11 +192,14 @@ async def _seadex(client, meta: MetaInfo, req: Request) -> None:
                 req.best_groups.add(g)
 
 
+# ------------------------------------------------------------------- request
+
 _SEASON = re.compile(r"(?i)[\s:\-]*\b(?:season\s*\d+|\d+(?:st|nd|rd|th)\s+season|part\s*\d+|"
                      r"cour\s*\d+|the final season)\b.*$")
 
 
 def _anime_names(names: list[str]) -> list[str]:
+    """Also without "Season 3 Part 2", which releases write as S03."""
     short = [_SEASON.sub("", n).strip() for n in names]
     return list(dict.fromkeys([*names, *(s for s in short if len(s) > 3)]))
 
@@ -196,6 +210,7 @@ def _country(v: str | None) -> str | None:
 
 
 def _air_dates(meta: MetaInfo) -> dict[tuple[int, int], str]:
+    """Some shows have one made-up date on every episode; that is no date."""
     out = {k: d for k, (_t, d) in meta.episode_info.items()
            if d and (not meta.year or int(d[:4]) >= meta.year - 1)}
     return {} if len(out) > 5 and len(set(out.values())) == 1 else out
@@ -203,6 +218,8 @@ def _air_dates(meta: MetaInfo) -> dict[tuple[int, int], str]:
 
 def basic_request(meta: MetaInfo, media_type: str, season: int | None, episode: int | None,
                   is_anime: bool) -> Request:
+    """What the metadata already says, without asking anyone."""
+    # Kitsu and AniList number each season from 1 and do not say which it is
     dates = _air_dates(meta)
     name, aired_at = (meta.episode_info.get((season, episode)) or (None,))[0], \
         dates.get((season, episode))
@@ -219,7 +236,7 @@ def basic_request(meta: MetaInfo, media_type: str, season: int | None, episode: 
         req.episode_titles = [(name, "en")]
     if aired_at:
         req.episode_dates = [aired_at[:10]]
-        if aired_at[11:13] < "11":
+        if aired_at[11:13] < "11":      # still the evening before in America
             req.episode_dates.append((req.episode_date - timedelta(days=1)).isoformat())
     for s, _e in meta.episodes:
         if s:
@@ -250,12 +267,14 @@ def basic_request(meta: MetaInfo, media_type: str, season: int | None, episode: 
 
 
 def _words(cfg: FilterConfig) -> str:
+    """Every expression in use, to see what they ask about."""
     return " ".join(e.expression for k in ("excluded", "included", "required", "preferred",
                                            "ranked")
                     for e in getattr(cfg, f"{k}StreamExpressions") if e.enabled)
 
 
 async def complete(client, cfg: FilterConfig, meta: MetaInfo, req: Request) -> Request:
+    """Looks up what the settings in use need on top of that."""
     text = _words(cfg)
     names = cfg.titleMatching.enabled
     episode_names = cfg.episodeTitleMatching.enabled or \
@@ -296,7 +315,10 @@ async def complete(client, cfg: FilterConfig, meta: MetaInfo, req: Request) -> R
     return req
 
 
+# ------------------------------------------------- media info from real files
+
 def _install_id() -> str:
+    """RemuxDB wants each installation to call itself something; a random name."""
     f = Path("data") / "remuxdb-client-id"
     try:
         return f.read_text().strip() or str(uuid.uuid4())
@@ -348,6 +370,7 @@ def _first(*values):
 
 
 def apply_media_info(streams: list[Stream], versions: list[dict]) -> int:
+    """Replaces what a name claims with what is in the file, where known."""
     found = 0
     for s in streams:
         v = _match(versions, s) if s.info_hash else None

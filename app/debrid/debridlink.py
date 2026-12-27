@@ -1,3 +1,8 @@
+"""Debrid-Link — https://debrid-link.com/api/v2 (Bearer key).
+Responses are {success, value}. The cache-check endpoint was removed, so
+streams show as uncached; a cached magnet comes back at 100% when added.
+Resolve: POST /seedbox/add {url} -> files[].downloadUrl (signed link)."""
+
 import asyncio
 
 from .base import CachedFile, DebridService, api_json, magnet_of, pick_file
@@ -11,6 +16,7 @@ class DebridLinkService(DebridService):
     supports_cache_check = False
 
     async def _api(self, client, method, path, **kw):
+        """The `value`, or None on any failure."""
         _, d = await api_json(
             client, method, f"{_BASE}{path}",
             headers={"Authorization": f"Bearer {self.api_key}"}, **kw)

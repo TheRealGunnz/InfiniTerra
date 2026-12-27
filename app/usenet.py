@@ -1,3 +1,8 @@
+"""Easynews usenet source — global search + basic-auth direct download links.
+Unlike debrid (hash→link), this is a search source that emits ready-to-play
+URLs. Credentials go into the URL because Easynews auth IS HTTP basic —
+same model the official EasyNews addon uses."""
+
 import re
 from dataclasses import dataclass
 from urllib.parse import quote
@@ -6,6 +11,39 @@ import httpx
 
 _SEARCH = "https://members.easynews.com/2.0/search/solr-search/advanced"
 _FEX = "m4v,3gp,mov,divx,xvid,wmv,avi,mpg,mpeg,mp4,mkv,avc,flv,webm"
+
+
+class UsenetRefused(Exception):
+    """A usenet source turned the search down (wrong key, limit reached),
+    which must reach the user instead of looking like no results."""
+
+    def __init__(self, source: str, message: str):
+        super().__init__(message)
+        self.source, self.message = source, message
+
+
+def usenet_query(query: str) -> str:
+    """The query as usenet searches understand it: Easynews and newznab
+    indexers find nothing for "Love After Lockup: Relationship Rehab", and
+    release names carry no punctuation anyway ("Greys", "Spider Man")."""
+    q = query.replace("&", " and ")
+    q = re.sub(r"['\u2019`\u00b4]", "", q)
+    q = re.sub(r"[^\w\s]", " ", q)
+    return " ".join(q.split())
+
+
+def newznab_key(value: str | None) -> str:
+    """The API key, also when the user pasted the indexer's API or RSS link
+    (`...?apikey=KEY` or `.../rss?t=...&i=ID&r=KEY`) into the key field."""
+    v = (value or "").strip()
+    if "://" not in v and "?" not in v:
+        return v
+    from urllib.parse import parse_qs, urlsplit
+    q = {k.lower(): x for k, x in parse_qs(urlsplit(v).query).items()}
+    for name in ("apikey", "api_key", "r"):
+        if q.get(name) and q[name][0].strip():
+            return q[name][0].strip()
+    return v
 
 
 @dataclass
@@ -37,8 +75,11 @@ class EasynewsSource:
 
     async def search(self, client, query) -> list[UsenetItem]:
         try:
-            r = await client.get(_SEARCH, params=_params(query, 30),
+            r = await client.get(_SEARCH, params=_params(usenet_query(query), 30),
                                  auth=self._auth())
+            if r.status_code in (401, 403):
+                raise UsenetRefused("Easynews", "didn't accept the username or password. "
+                                    "Check them on the Services tab.")
             res = r.json()
         except (httpx.HTTPError, ValueError):
             return []

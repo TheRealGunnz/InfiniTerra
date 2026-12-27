@@ -1,3 +1,8 @@
+"""Real-Debrid — https://api.real-debrid.com/rest/1.0
+NOTE: /torrents/instantAvailability was removed Nov 2024. There is no
+cache-check API anymore — supports_cache_check=False and we resolve
+optimistically at click time (a cached magnet flips to 'downloaded' instantly)."""
+
 import asyncio
 
 import httpx
@@ -35,6 +40,8 @@ class RealDebridService(DebridService):
         if not tid:
             return None
 
+        # a just-added magnet needs a moment before its files can be selected,
+        # and a cached one a moment more to become "downloaded"
         info, chosen = None, False
         for wait in (0.5, 1, 1.5, 2, 0):
             info = await self._get(client, f"{self.API}/torrents/info/{tid}")
@@ -58,6 +65,7 @@ class RealDebridService(DebridService):
         if not selected or not links:
             return None
 
+        # RD numbers files from 1, torrent indexes start at 0
         cfiles = [CachedFile((f.get("id") or 0) - 1, f.get("path"), f.get("bytes"))
                   for f in selected]
         target = pick_file(cfiles, file_idx, season, episode)
@@ -65,6 +73,7 @@ class RealDebridService(DebridService):
             return None
         pos = cfiles.index(target)
         if len(links) != len(selected):
+            # RD packed the files together, so links no longer match files
             return None
 
         dl = await self._post(client, f"{self.API}/unrestrict/link", {"link": links[pos]})

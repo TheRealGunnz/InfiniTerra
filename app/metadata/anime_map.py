@@ -1,3 +1,7 @@
+"""Anime id mapping via Fribb's anime-lists (anime-offline-database style).
+Lazy-loads a ~weekly-refreshed JSON mapping kitsu/anilist/imdb/mal/tvdb.
+Used by SeaDex (needs anilist) and StremThru-scraper flows (needs imdb)."""
+
 import time
 
 import httpx
@@ -9,6 +13,8 @@ _TTL = 7 * 86400
 _loaded_at = 0.0
 _kitsu_to_anilist: dict[int, int] = {}
 _kitsu_to_imdb: dict[int, str] = {}
+# one show on IMDB is often several entries on AniList, one for each season or
+# part of one: imdb id -> season -> [(episodes before this part, anilist id)]
 _imdb_to_anilist: dict[str, dict[int | None, list[tuple[int, int]]]] = {}
 
 
@@ -54,7 +60,7 @@ def imdb_to_anilist(imdb_id: str, season: int | None = None,
                     episode: int | None = None) -> int | None:
     seasons = _imdb_to_anilist.get(imdb_id) or {}
     parts = seasons.get(season) or seasons.get(None) or []
-    if not parts and len(seasons) == 1:
+    if not parts and len(seasons) == 1:     # one entry for the whole show
         parts = next(iter(seasons.values()))
     begun = [p for p in parts if p[0] < (episode or 1)]
     return max(begun)[1] if len({p[0] for p in begun}) > 1 else begun[0][1] if begun else None

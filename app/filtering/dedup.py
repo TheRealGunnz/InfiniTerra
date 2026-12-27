@@ -1,3 +1,5 @@
+"""Finds copies of the same release and keeps the best."""
+
 import math
 from functools import cmp_to_key
 
@@ -16,6 +18,7 @@ _USENET = ("usenet", "stremio-usenet")
 
 
 def _round(value: float, percent: float) -> str:
+    """Values within about `percent` of each other become the same."""
     if value <= 0:
         return "0"
     step = math.log(1 + percent / 100)
@@ -51,6 +54,7 @@ def keys_of(s: Stream, cfg) -> list[str]:
 
 
 def _groups(streams: list[Stream], cfg) -> list[list[Stream]]:
+    """Results that share any key, also through a third one."""
     parent = list(range(len(streams)))
 
     def find(i):
@@ -76,6 +80,8 @@ def _place(order: list[str], value) -> float:
 
 
 class _Judge:
+    """Which of two copies is better: -1 the first, 1 the second, 0 neither."""
+
     def __init__(self, cfg: FilterConfig, services, addons):
         self.cfg, self.services, self.addons = cfg, services, addons
         self.ties = {t.type: t.position for t in reversed(cfg.deduplicator.tiebreakers)}
@@ -106,6 +112,7 @@ class _Judge:
 
 
 def _split(group: list[Stream], behaviour: str) -> tuple[list[Stream], dict[str, list[Stream]]]:
+    """Results to leave alone, and the others by kind."""
     alone, kinds = [], {}
     for s in group:
         if s.skips("dedup") or s.type == "info":
@@ -113,6 +120,7 @@ def _split(group: list[Stream], behaviour: str) -> tuple[list[Stream], dict[str,
             continue
         kind = s.type
         if s.service and kind in ("debrid", *_USENET):
+            # some services cannot tell; those are given the benefit of the doubt
             kind = "uncached" if s.cached is False else "cached"
         kinds.setdefault(kind, []).append(s)
     cached, uncached = kinds.get("cached"), kinds.get("uncached")
@@ -140,6 +148,7 @@ def _merge(winner: Stream, group: list[Stream], fields: list[str]) -> None:
         return
     f = winner.file
     if "languages" in fields or "subtitles" in fields:
+        # what a probe of the file said beats what names claim
         pool = [winner, *others]
         for tier in ("probe", "indexer", "addon"):
             best = [s for s in pool if s.file.media_quality == tier]

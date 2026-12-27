@@ -1,3 +1,7 @@
+"""CometNet provider — asks the separate CometNet service if one is set, else
+queries the built-in node's gossip-fed torrent store and
+broadcasts torrent_query to peers (imdb_id lookup)."""
+
 from ..cometnet import get_node, remote
 from .base import Scraper, Torrent
 

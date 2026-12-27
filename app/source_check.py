@@ -1,3 +1,15 @@
+"""The configure page's "Test indexers" button.
+
+Standard sources aren't part of it: the page shows the Discord status board's
+results for them by itself (GET /api/sources), and nothing here starts a
+check of them, so however often it is pressed no site sees more searches.
+Only what a user filled
+in themselves (a key, a Zilean, an addon, an indexer manager, a Newznab indexer)
+is tested directly, with one small request each.
+
+States: up, slow, warn (works, but look at the detail), down, setup (something
+is missing), unknown (no result to show)."""
+
 import asyncio
 import hashlib
 import json
@@ -12,7 +24,6 @@ from .settings import get_settings
 from .source_status import PATIENCE, SLOW
 from .urlvalidate import bounded_get, revalidated_get, safe_xml, url_allowed
 
-STALE = 20 * 60
 TITLE, IMDB = "The Shawshank Redemption", "tt0111161"
 _MAX_EXTRAS = 10
 
@@ -22,6 +33,8 @@ _direct = asyncio.Semaphore(8)
 
 
 class Problem(Exception):
+    """A failed test; the message is shown to the user."""
+
     def __init__(self, message: str, state: str = "down"):
         super().__init__(message)
         self.state = state
@@ -53,6 +66,8 @@ def _client():
         headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Firefox/140"})
 
 
+# --------------------------------------------------- what the user filled in
+
 async def _zilean(client, url):
     r = await _get(client, f"{url.rstrip('/')}/dmm/search", "POST",
                    json={"queryText": TITLE})
@@ -65,6 +80,7 @@ async def _zilean(client, url):
 
 
 async def _orion(client, key):
+    # one link, so a test costs 1 of the key's daily links
     url = f"{orion_url(get_settings().orion_url, key, 1)}/stream/movie/{IMDB}.json"
     r = await _get(client, url, params={"t": int(time.time())})
     for s in r.json()["streams"]:
@@ -81,6 +97,7 @@ async def _torrentclaw(client, key):
     r = await _get(client, f"{get_settings().torrentclaw_url}/api/v1/search",
                    params={"q": TITLE, "limit": 1, "api_key": key})
     results = r.json()["results"]
+    # a wrong key is not refused: the hashes are just left out
     if not any(t.get("infoHash") or t.get("magnetUrl")
                for x in results for t in x.get("torrents") or []):
         raise Problem("TorrentClaw doesn't accept this key")
@@ -97,6 +114,7 @@ async def _addon(client, url):
 
 
 async def _manager(client, kind, url, key):
+    """Lists the indexers instead of searching, which would hit all of them."""
     url = url.rstrip("/")
     if kind == "prowlarr":
         r = await _get(client, f"{url}/api/v1/indexer", headers={"X-Api-Key": key})
@@ -114,8 +132,9 @@ async def _manager(client, kind, url, key):
 
 
 async def _newznab(client, url, key):
+    from .usenet import newznab_key
     r = await _get(client, f"{url.rstrip('/')}/api", params={
-        "t": "search", "apikey": key, "q": TITLE, "limit": 1})
+        "t": "search", "apikey": newznab_key(key), "q": TITLE, "limit": 1})
     root = safe_xml(r.text)
     if root.tag == "error":
         raise Problem(root.get("description") or "The indexer refused the key")
@@ -124,7 +143,24 @@ async def _newznab(client, url, key):
     return "Your key works"
 
 
+async def _nntp(client, host, port, ssl, username, password):
+    """Connects and logs in once, the way playback does."""
+    from .nntp.pool import NNTPPool
+    pool = NNTPPool(host, port, username, password, ssl, 1)
+    conn = await pool._connect()
+    if conn is None:
+        raise Problem("Can't connect or log in: check the host, port and login")
+    try:
+        conn.w.write(b"QUIT\r\n")
+        conn.w.close()
+    except OSError:
+        pass
+    return "Connected and logged in"
+
+
 async def _run(fn, args) -> dict:
+    """One test. Repeated clicks within a minute get the same answer, and a
+    test that is already running is shared."""
     key = hashlib.sha256(json.dumps([fn.__name__, *args]).encode()).hexdigest()
     hit = _recent.get(key)
     if hit:
@@ -149,6 +185,7 @@ async def _run(fn, args) -> dict:
             state, detail = "down", "Unexpected answer: check the address"
         out = {"state": state, "detail": detail[:200], "own": True,
                "ms": int((time.monotonic() - began) * 1000)}
+        # a problem may be fixed and tried again right away
         if state in ("up", "slow"):
             _recent[key] = out
         return out
@@ -158,39 +195,11 @@ async def _run(fn, args) -> dict:
     return await asyncio.shield(_running[key])
 
 
-async def _shared(names: list[str]) -> dict[str, dict]:
-    def old(name):
-        row = source_status.row(name)
-        return not row or time.time() - row["checkedAt"] / 1000 > STALE
-    running = source_status.start([n for n in names if old(n)])
-    if running:
-        await asyncio.wait(running, timeout=PATIENCE + 10)
-    out = {}
-    for n in names:
-        row = source_status.row(n)
-        if not row:
-            out[n] = {"state": "unknown", "detail": "Not checked yet"}
-            continue
-        if row["ok"]:
-            state, detail = ("slow", "Works, but slowly") if row["slow"] \
-                else ("up", "Works")
-        else:
-            state, detail = "down", row["detail"] or "Not working"
-        out[n] = {"state": state, "detail": detail, "ms": row["took"],
-                  "age": max(0, round(time.time() - row["checkedAt"] / 1000))}
-    return out
-
-
-async def _local(name: str) -> dict:
-    ok, detail = await source_status.local(name)
-    return {"state": "up" if ok else "down", "detail": detail}
-
-
 async def check(config) -> dict:
+    """{"results": {provider: result}, "extras": [result with a name]}"""
     s = get_settings()
     out: dict[str, dict] = {}
-    jobs: list[tuple] = []
-    shared: list[str] = []
+    jobs: list[tuple] = []      # (provider or None, label, coroutine)
     for name in dict.fromkeys(config.providers):
         if name in source_status.NEEDS_KEY:
             key = config.orionApiKey if name == "orion" else (
@@ -202,10 +211,8 @@ async def check(config) -> dict:
                 out[name] = {"state": "setup", "detail": "Add your key first"}
         elif name == "zilean" and config.zileanUrl:
             jobs.append((name, name, _run(_zilean, [config.zileanUrl])))
-        elif name in ("cometnet", "dmm"):
-            jobs.append((name, name, _local(name)))
-        elif name in source_status.SOURCES:
-            shared.append(name)
+        # every other source shows the status board's result on the page by
+        # itself (GET /api/sources), so the button has nothing to do for it
     im = config.indexerManager
     if im and im.url:
         jobs.append((None, im.type.capitalize(), _run(
@@ -217,8 +224,7 @@ async def check(config) -> dict:
         if idx.get("name") and idx.get("url"):
             jobs.append((None, str(idx["name"]), _run(
                 _newznab, [str(idx["url"]), str(idx.get("apiKey") or "")])))
-    found, *done = await asyncio.gather(_shared(shared), *(j[2] for j in jobs))
-    out.update(found)
+    done = await asyncio.gather(*(j[2] for j in jobs))
     extras = []
     for (name, label, _), result in zip(jobs, done):
         if name:
@@ -226,3 +232,20 @@ async def check(config) -> dict:
         else:
             extras.append({**result, "name": label})
     return {"results": out, "extras": extras}
+
+
+async def usenet(config) -> list[dict]:
+    """The usenet section's Validate button: each NNTP provider and Newznab
+    indexer the user entered, tested directly."""
+    jobs = []
+    for p in config.nntpProviders[:_MAX_EXTRAS]:
+        if p.get("host"):
+            jobs.append(({"kind": "nntp", "name": str(p.get("name") or p["host"])}, _run(
+                _nntp, [str(p["host"]), int(p.get("port") or 563), bool(p.get("ssl", True)),
+                        str(p.get("username") or ""), str(p.get("password") or "")])))
+    for idx in config.newznabIndexers[:_MAX_EXTRAS]:
+        if idx.get("name") and idx.get("url"):
+            jobs.append(({"kind": "newznab", "name": str(idx["name"])}, _run(
+                _newznab, [str(idx["url"]), str(idx.get("apiKey") or "")])))
+    done = await asyncio.gather(*(j[1] for j in jobs))
+    return [{**label, **result} for (label, _), result in zip(jobs, done)]

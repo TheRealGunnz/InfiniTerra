@@ -1,3 +1,6 @@
+"""Torrent release-name parsing. Minimal regex implementation for M1 —
+interface-compatible with swapping in PTT (parse-torrent-title) later."""
+
 import re
 from dataclasses import dataclass, field
 

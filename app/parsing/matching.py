@@ -1,3 +1,5 @@
+"""Matching parsed torrent titles against canonical Cinemeta titles."""
+
 import re
 
 from .titles import ParsedTitle
@@ -14,6 +16,11 @@ def _tokens(s: str) -> list[str]:
 
 
 def title_matches(parsed_raw: str, canonical: str) -> bool:
+    """Loose containment: all canonical title words must appear in the torrent
+    name (order-insensitive).
+    Edge case: a title whose words normalize to a single repeated token
+    ("Lady Lady!!" → {lady}) — the word must occur ≥2× (or merged, e.g.
+    "ladylady") or every "The Lady"-ish result slips through."""
     want_seq = [w for w in _tokens(canonical) if w not in {"the", "a", "an", "of", "and"}]
     want = set(want_seq)
     have = _norm(parsed_raw)

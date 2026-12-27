@@ -1,3 +1,5 @@
+"""Scores, sorting and limits."""
+
 import logging
 import math
 from collections import Counter
@@ -13,6 +15,9 @@ log = logging.getLogger("infiniterra.filters")
 
 
 def score(cfg: FilterConfig, streams: list[Stream], filterer) -> None:
+    """Marks what each result matched: preferred patterns and keywords, ranked
+    patterns, ranked expressions, preferred expressions, in that order, so
+    that each can use what came before."""
     m = filterer.matcher
     words = compile_all([keyword_pattern(cfg.preferredKeywords)]) if cfg.preferredKeywords else []
     preferred, ranked = [], []
@@ -86,6 +91,7 @@ _LISTED = {
 
 
 def _readiness(s: Stream) -> float:
+    """Not every service can tell what it has ready; "don't know" goes between."""
     return 1 if not s.service or s.cached else 0.5 if s.cached is None else 0
 
 
@@ -152,6 +158,8 @@ def _waiting(s: Stream) -> bool:
 
 def explain(cfg: FilterConfig, req: Request, streams: list[Stream], services: list[str],
             addons: list[str]) -> list[tuple[Stream, str | None]]:
+    """The sorted list, each with the key that put it above the next one
+    (None when nothing told them apart)."""
     out = sort(cfg, req, streams, services, addons)
     main, cached, uncached, split = _lists(cfg, req)
     why = []
@@ -167,6 +175,8 @@ def explain(cfg: FilterConfig, req: Request, streams: list[Stream], services: li
 
 def sort(cfg: FilterConfig, req: Request, streams: list[Stream], services: list[str],
          addons: list[str]) -> list[Stream]:
+    """Best first. With a list of their own for cached and for uncached
+    results, the two are sorted apart."""
     main, cached, uncached, split = _lists(cfg, req)
     if split:
         ready = [s for s in streams if not _waiting(s)]
@@ -187,6 +197,8 @@ _COUNTED = {
 
 
 def limit(cfg: Limits, streams: list[Stream]) -> list[Stream]:
+    """Cuts a sorted list. "independent" counts each category by itself;
+    "conjunctive" counts each combination, by the lowest of the limits."""
     caps = {k: n for k in _COUNTED if (n := getattr(cfg, k))}
     counts: Counter = Counter()
     out, total = [], 0
@@ -202,6 +214,8 @@ def limit(cfg: Limits, streams: list[Stream]) -> list[Stream]:
             over = bool(caps) and counts[key] >= min(caps.values())
             used = [key]
         else:
+            # AIOStreams counts a result against the limits before the one it
+            # fails; that only wastes places, so it is not copied
             used = [(k, v) for k, v in values.items() if v is not None]
             over = any(counts[u] >= caps[u[0]] for u in used)
         if over:

@@ -7,6 +7,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 def _persisted_secret() -> str:
+    """Stable encryption key across restarts — without it every restart
+    invalidates all existing config tokens. Generated once, stored in
+    .infiniterra-secret (env var INFINITERRA_SECRET_KEY overrides)."""
     path = Path(os.environ.get("INFINITERRA_SECRET_FILE") or ".infiniterra-secret")
     env = os.environ.get("INFINITERRA_SECRET_KEY", "").strip()
     if path.is_dir():
@@ -36,14 +39,16 @@ class Settings(BaseSettings):
     secret_key: str = _persisted_secret()
 
     base_url: str = "http://localhost:8000"
+    # the live Cows addon the Fan Favorite option passes through to
     cows_url: str = "https://cows.infiniterra.live"
+    # the landing page status the Fan Favorite indicators read
     status_url: str = "https://infiniterra.live/api/status"
 
     knaben_url: str = "https://api.knaben.org"
     kimcartoon_url: str = "https://kimcartoon.com.co"
     wcotv_url: str = "https://www.wco.tv"
     anipm_url: str = "https://anipm.pk"
-    tpb_url: str = "https://tpb.party"
+    tpb_url: str = "https://thepiratebay.foundation"
     yts_url: str = "https://yts.bz"
     eztv_url: str = "https://eztvx.to"
     nyaa_url: str = "https://nyaa.si"
@@ -54,6 +59,8 @@ class Settings(BaseSettings):
     torrentclaw_url: str = "https://torrentclaw.to"
     torrentclaw_api_key: str | None = None
     cometnet_enabled: bool = False
+    # API of a CometNet node that runs as its own service. When set, the
+    # built-in node stays off and the other cometnet_* settings are unused.
     cometnet_url: str | None = None
     cometnet_bootstrap_nodes: list[str] = []
     cometnet_peers: list[str] = []
@@ -69,18 +76,30 @@ class Settings(BaseSettings):
     stremthru_url: str = "https://stremthru.13377001.xyz"
     torrentio_url: str = "https://torrentio.strem.fun"
     torrentsdb_url: str = "https://torrentsdb.com"
-    peerflix_url: str = "https://peerflix.mov"
+    peerflix_url: str = "https://addon.peerflix.mov"
     tgx_url: str = "https://torrentgalaxy.net"
     bitsearch_url: str = "https://bitsearch.eu"
     torrentdownloads_url: str = "https://www.torrentdownloads.pro"
     torlock_url: str = "https://torlock.com"
     extto_url: str = "https://extto.org"
     torrentz_url: str = "https://torrentz.cc"
-    kickass_url: str = "https://kickasstorrents.to"
+    kickass_url: str = "https://katcr.to"
     limetorrents_url: str = "https://www.limetorrents.fun"
     uindex_url: str = "https://uindex.org"
     bt4g_url: str = "https://bt4gprx.com"
     rutor_url: str = "https://rutor.is"
+    torrentcsv_url: str = "https://torrents-csv.com"
+    sktorrent_url: str = "https://sktorrent.eu"
+    tamilmv_url: str = "https://www.1tamilmv.de"
+    torrent9_url: str = "https://www7.torrent9.to"
+    nnmclub_url: str = "https://nnmclub.to"
+    megapeer_url: str = "https://megapeer.vip"
+    bitru_url: str = "https://bitru.org"
+    aniliberty_url: str = "https://aniliberty.top"
+    pelispanda_url: str = "https://pelispanda.org"
+    lamovie_url: str = "https://lamovie.org"
+    cinecalidad_url: str = "https://www.cinecalidad.am"
+    mejortorrent_url: str = "https://www48.mejortorrent.eu"
     mediafusion_url: str = "https://mediafusionfortheweebs.midnightignite.me"
     torrentio_np_url: str = "https://torrentio.notprod.fyi"
     torrentio_ru_url: str = "https://torrentio.stremio.ru"
@@ -89,10 +108,22 @@ class Settings(BaseSettings):
     stremthru_torz_url: str = "https://stremthru.13377001.xyz/stremio/torz"
     cauldron_url: str = "https://cauldron.forthewizards.uk"
     orion_url: str = "https://5a0d1888fa64-orion.baby-beamup.club"
+    # the host's own Orion key: only for the status check (one link a check),
+    # never for users' searches, which use their own key
+    orion_api_key: str | None = None
+    # shared with the Gunnz bot: only it may start source checks
+    status_token: str | None = None
     hdhub_url: str = "https://hdhub.thevolecitor.qzz.io"
+    # the local provider runner (~/infiniterra-providers), see scrapers/runner.py
+    providers_url: str = "http://127.0.0.1:52031"
     tsukihime_url: str = "https://api.tsukihime.org"
     dmm_enabled: bool = False
-    dmm_max_age_hours: int = 24
+    # DMM's lists change many times a day; each sync pulls only what changed
+    dmm_max_age_hours: int = 6
+    # shared answers of every source (app/searchcache.py): a database file,
+    # kept up to a day, oldest dropped first past the size cap
+    search_cache_path: str = "/mnt/samsung/infiniterra-cache/search.db"
+    search_cache_max_gb: float = 100.0
     dmm_zip: str | None = None
     flaresolverr_url: str | None = None
     cf_cookies: str | None = None
@@ -100,13 +131,21 @@ class Settings(BaseSettings):
     therarbg_url: str = "https://therarbg.com"
     zilean_url: str = "http://localhost:8181"
     allow_private_upstreams: bool = False
+    # A key to hand out to users, for the configure page's Validate buttons and
+    # formatter preview. It opens nothing else; change it whenever you like.
     member_key: str | None = None
     admin_token: str | None = None
     access_team_url: str | None = None
     access_aud_tag: str | None = None
     config_ttl: int = 0
     cinemeta_url: str = "https://v3-cinemeta.strem.io"
+    stremio_addons_issuer: str | None = None
+    stremio_addons_signature: str | None = None
+    # TMDB key for the filters that compare titles in every language and look at
+    # digital release dates.
     tmdb_api_key: str | None = None
+    # Wikidata has those titles without a key, but only answers programs that
+    # name a contact (an address or website), so it is asked only with this set
     lookup_contact: str | None = None
 
     staging_dir: str = ""

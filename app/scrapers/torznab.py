@@ -1,3 +1,6 @@
+"""Torznab passthrough — Jackett or Prowlarr, from the per-user
+indexerManager config. Unlocks 500+ indexers incl. private trackers."""
+
 import xml.etree.ElementTree as ET
 
 import httpx

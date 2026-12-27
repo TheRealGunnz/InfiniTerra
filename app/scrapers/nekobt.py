@@ -1,3 +1,6 @@
+"""nekoBT — https://nekobt.to Torznab endpoint (nekobt.com is dead).
+Items carry magnet in <link>, seeders/size inside <description>."""
+
 import re
 import xml.etree.ElementTree as ET
 

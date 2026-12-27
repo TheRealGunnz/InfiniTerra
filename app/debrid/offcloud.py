@@ -1,3 +1,9 @@
+"""Offcloud — https://offcloud.com/api (Bearer apikey).
+Cache check: POST /api/cache/info {urls, includeFiles} -> [{cached, files}]
+in the same order.
+Resolve: POST /api/cloud {url} -> {requestId, status} ->
+GET /api/cloud/explore/{rid}?format=detailed -> {files: [{path, size, url}]}."""
+
 import asyncio
 
 from .base import (CachedFile, DebridService, api_json, base_name, magnet_of,

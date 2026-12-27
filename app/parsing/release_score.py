@@ -1,3 +1,9 @@
+"""Release-group quality scoring — community tier list ranked regexes.
+Source: brevityA/Core-Builds Filtering/ranked-regex-patterns.json (upstream:
+vidhin05's regexes snapshot — used by the AIOStreams community). Patterns are
+JavaScript-style /pat/i; 104 of 107 compile under Python re (3 use variable
+lookbehind JS-only — silently skipped)."""
+
 import json
 import re
 from functools import lru_cache
@@ -29,6 +35,7 @@ def _patterns() -> list[tuple[re.Pattern, int]]:
 
 @lru_cache(maxsize=20000)
 def release_score(title: str | None) -> int:
+    """Best tier score (0-100) among matching ranked patterns; 0 = unrated."""
     if not title:
         return 0
     best = 0

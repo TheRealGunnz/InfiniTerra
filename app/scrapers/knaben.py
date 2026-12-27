@@ -1,3 +1,6 @@
+"""Knaben meta-indexer — aggregates 1337x, TPB, TGx, Nyaa, RuTracker etc.
+Public API, no key. https://knaben.org/api/v2/ — keep ~0.5 rps polite."""
+
 import httpx
 
 from .base import Scraper, Torrent

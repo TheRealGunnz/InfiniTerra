@@ -1,3 +1,6 @@
+"""NZB fetch + parse — returns the file list (largest video = playback target)
+with ordered segment message-ids. Phase 1 skips RAR archives entirely."""
+
 import re
 from dataclasses import dataclass, field
 
@@ -66,6 +69,9 @@ def parse_nzb(text: str) -> list[NzbFile]:
 def pick_video(files: list[NzbFile], file_idx: int | None = None,
                season: int | None = None,
                episode: int | None = None) -> NzbFile | None:
+    """Direct-video file selection — RAR/par2 entries rejected upstream.
+    S/E-aware: prefers a file matching sNNeNN when multiple video files
+    exist (multi-episode NZBs); falls back to largest."""
     if not files:
         return None
     video = [f for f in files
@@ -91,6 +97,8 @@ _RE_BARE_EP = re.compile(r"(?<![a-zA-Z0-9])e(\d{1,3})(?![a-zA-Z0-9])", re.I)
 
 
 def ep_match(name: str, episode: int) -> bool:
+    """Bare 'eNN' episode fallback — show.e05.mkv style names the global
+    title parser doesn't cover."""
     m = _RE_BARE_EP.search(name)
     return bool(m) and int(m.group(1)) == episode
 

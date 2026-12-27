@@ -1,3 +1,9 @@
+"""Public torrent indexers — HTML-row scraping, best-effort like x1337x.
+Covers the unique mainstream sources from Meteor/MediaFusion's spider lists:
+TorrentGalaxy, Bitsearch, LimeTorrents, UIndex, BT4G, Rutor.
+These sites rotate domains and sit behind Cloudflare under load — failures
+return [] quietly; base URLs are env-overridable (app/settings.py)."""
+
 import asyncio
 import html as _html
 import re
@@ -14,6 +20,8 @@ _MAX_DETAIL = 8
 
 
 class TorrentGalaxyScraper(Scraper):
+    """TorrentGalaxy (TGx) — torrentgalaxy.net div-table rows carry inline
+    magnets; cells: title|votes|uploader|size|comments|views|S/L|added."""
     name = "tgx"
     _SL = re.compile(
         r'Seeders/Leechers">\s*\[<font color="green"><b>([\d,]+)</b></font>/'
@@ -23,7 +31,8 @@ class TorrentGalaxyScraper(Scraper):
         self.base_url = base_url.rstrip("/")
 
     async def search(self, client, query, media_type, imdb_id=None, season=None, episode=None):
-        url = f"{self.base_url}/?search={urllib.parse.quote_plus(query)}&lang=en"
+        # the old /?search= address now just shows the front page (2026-12)
+        url = f"{self.base_url}/get-posts/keywords:{urllib.parse.quote(query)}/"
         page = await cloudscrape.fetch(client, url)
         if not page or "magnet:" not in page:
             return []
@@ -47,6 +56,8 @@ class TorrentGalaxyScraper(Scraper):
 
 
 class BitsearchScraper(Scraper):
+    """bitsearch.to/eu — inline magnets, HTML-entity-encoded in hrefs.
+    Title is the magnet's dn= param (strip the [bitsearch] prefix)."""
     name = "bitsearch"
 
     def __init__(self, base_url: str):
@@ -62,27 +73,33 @@ class BitsearchScraper(Scraper):
         page = _html.unescape(r.text)
         out = []
         seen = set()
+        prev = 0
         for m in re.finditer(r'href="(magnet:\?xt=urn:btih:([0-9a-fA-F]{40})[^"]*)"',
                              page):
             h = m.group(2).lower()
+            # a row's size and seeders come before its magnet (2026 layout)
+            before, prev = page[prev:m.start()], m.end()
             if h in seen:
                 continue
             seen.add(h)
             dn = re.search(r"dn=([^&]+)", m.group(1))
             title = urllib.parse.unquote_plus(dn.group(1)) if dn else ""
             title = re.sub(r"^\[bitsearch[^]]*\]\s*", "", title)
-            block = page[m.start():m.start() + 1500]
-            sd = re.search(r"(\d+)\s*seed", block, re.I)
-            sm = re.search(r"([\d.,]+\s*[KMGT]i?B)", block, re.I)
+            sds = re.findall(r'data-swarm-field="seeders">(\d+)', before)
+            sms = re.findall(r"([\d.,]+\s*[KMGT]i?B)\b", before)
+            sd = re.search(r"\d+", sds[-1]) if sds else None
+            sm = re.search(r".+", sms[-1]) if sms else None
             out.append(Torrent(
                 info_hash=h, title=title,
-                size=parse_size(sm.group(1)) if sm else None,
-                seeders=int(sd.group(1)) if sd else None,
+                size=parse_size(sm.group(0)) if sm else None,
+                seeders=int(sd.group(0)) if sd else None,
                 tracker="bitsearch", magnet=m.group(1)))
         return out
 
 
 class LimeTorrentsScraper(Scraper):
+    """limetorrents — rows carry itorrents.net/torrent/{HASH}.torrent links;
+    hash is directly extractable, seeds in tdseed. No detail fetch needed."""
     name = "limetorrents"
     _LINK = re.compile(
         r'href="(https?://itorrents\.net/torrent/([0-9a-fA-F]{40})[^"]*)"', re.I)
@@ -115,6 +132,10 @@ class LimeTorrentsScraper(Scraper):
 
 
 class UIndexScraper(Scraper):
+    """uindex.org — row schema per the qb search plugin:
+    <tr> with span.g=seeds, a[href*=details.php]=name, span.b=leechers,
+    td[white-space:nowrap]=size, magnet anchors (entity-escaped).
+    CF-challenged often → falls back to FlareSolverr."""
     name = "uindex"
 
     def __init__(self, base_url: str):
@@ -138,23 +159,30 @@ class UIndexScraper(Scraper):
             h = hash_from_magnet(m.group(1))
             if not h:
                 continue
-            t = (re.search(r'sr-torrent-link"[^>]*title="([^"]{4,300})"', chunk) or
+            # 2026-12 layout first: a.uk-link title=, td.c-size, td.c-seed, <time>
+            t = (re.search(r'class="uk-link"[^>]*title="([^"]{4,300})"', chunk) or
+                 re.search(r'sr-torrent-link"[^>]*title="([^"]{4,300})"', chunk) or
                  re.search(r'sr-torrent-link"[^>]*>([^<]{4,300})</a>', chunk) or
                  re.search(r'details\.php[^"]*"[^>]*>([^<]{4,300})</a>', chunk))
-            sd = (re.search(r'sr-seed">(\d+)</span>', chunk) or
+            sd = (re.search(r'c-seed"><span[^>]*>([\d,]+)</span>', chunk) or
+                  re.search(r'sr-seed">(\d+)</span>', chunk) or
                   re.search(r'<span class="g">(\d+)</span>', chunk))
-            sm = (re.search(r'sr-col-size">([^<]+)', chunk) or
+            sm = (re.search(r'c-size">([^<]+)', chunk) or
+                  re.search(r'sr-col-size">([^<]+)', chunk) or
                   re.search(r'white-space:nowrap[^>]*>\s*([^<]+)', chunk))
             t = re.sub(r"<[^>]+>", "", t.group(1)) if t else ""
             out.append(Torrent(
                 info_hash=h, title=t.strip(),
                 size=parse_size(sm.group(1).strip()) if sm else None,
-                seeders=int(sd.group(1)) if sd else None,
+                seeders=int(sd.group(1).replace(",", "")) if sd else None,
+                posted=(re.search(r'<time datetime="([^"]+)"', chunk) or [None, None])[1],
                 tracker="uindex", magnet=m.group(1)))
         return out
 
 
 class BT4GScraper(Scraper):
+    """bt4g — DHT-crawler index. Rows link /magnet/{enc} pages that embed the
+    real magnet URL-encoded. CF'd → needs CF_COOKIES or FlareSolverr."""
     name = "bt4g"
     _ROW = re.compile(
         r'href="(/magnet/[A-Za-z0-9]+)"[^>]*>(.*?)</a>'
@@ -165,7 +193,29 @@ class BT4GScraper(Scraper):
     def __init__(self, base_url: str):
         self.base_url = base_url.rstrip("/")
 
+    _ITEM = re.compile(
+        r"<item>.*?<link>(magnet:[^<]+)</link>.*?<pubDate>([^<]*)</pubDate>"
+        r".*?CDATA\[(.*?)<br>([^<]*)<br>[^<]*<br>([0-9a-fA-F]{40})", re.S)
+
     async def search(self, client, query, media_type, imdb_id=None, season=None, episode=None):
+        # The search RSS (no challenge, magnets inline, ~0.5 s). The HTML page
+        # needs the solver for the search and again for every detail page,
+        # which took 90-140 s and timed out every time (audit 2026-12-27).
+        try:
+            r = await bounded_get(client, f"{self.base_url}/search", params={
+                "q": query, "page": "rss", "category": "movie",
+                "orderby": "seeders"})
+            if r.status_code == 200 and "<rss" in r.text[:500]:
+                return [Torrent(
+                    info_hash=h.lower(), title=_html.unescape(t).strip(),
+                    size=parse_size(sz) if sz else None, seeders=None,
+                    tracker="bt4g", magnet=_html.unescape(mag), posted=when)
+                    for mag, when, t, sz, h in self._ITEM.findall(r.text)]
+        except httpx.HTTPError:
+            pass
+        return await self._html(client, query)
+
+    async def _html(self, client, query):
         page = await cloudscrape.fetch(
             client, f"{self.base_url}/search?q={urllib.parse.quote_plus(query)}")
         if not page:
@@ -198,6 +248,8 @@ class BT4GScraper(Scraper):
 
 
 class TorrentDownloadsScraper(Scraper):
+    """torrentdownloads.pro — RSS search exposes info_hash/seeders/size
+    inline. No detail fetches."""
     name = "torrentdownloads"
 
     def __init__(self, base_url: str):
@@ -229,6 +281,9 @@ class TorrentDownloadsScraper(Scraper):
 
 
 class TorLockScraper(Scraper):
+    """torlock.com — official Torznab API (per their docs: no key needed).
+    /torznab/api?t=search|tvsearch|movie-search + cat=.
+    Items carry magnet + seeders/peers/size/infohash inline."""
     name = "torlock"
     _NS = "http://torznab.com/schemas/2015/feed"
 
@@ -276,6 +331,8 @@ class TorLockScraper(Scraper):
 
 
 class ExtToScraper(Scraper):
+    """extto.org — /browse/?q= result blocks carry search-magnet-btn links;
+    seeds/size live in the mobile-info cells right after each magnet."""
     name = "extto"
 
     def __init__(self, base_url: str):
@@ -306,6 +363,11 @@ class ExtToScraper(Scraper):
 
 
 class KickassScraper(Scraper):
+    """KAT clone; /usearch/{q}/ rows link to detail pages that carry the
+    magnet (bounded detail fetch, like 1337x). The configured address first,
+    then the other mirrors of the same site when its search fails
+    (kickasstorrents.to's search answers HTTP 500 since 2026-12; checked
+    2026-12-27: katcr.to, kickass.sx and kickass.tw serve the same rows)."""
     name = "kickass"
     _ROW = re.compile(
         r'href="(/[^"]+-t\d+\.html)"[^>]*class="cellMainLink">(.*?)</a>'
@@ -313,24 +375,30 @@ class KickassScraper(Scraper):
         r'.*?green center">\s*([\d,]+)\s*</td>',
         re.S)
 
+    MIRRORS = ("https://katcr.to", "https://kickass.sx", "https://kickass.tw")
+
     def __init__(self, base_url: str):
         self.base_url = base_url.rstrip("/")
+        self.bases = list(dict.fromkeys([self.base_url, *self.MIRRORS]))
 
     async def search(self, client, query, media_type, imdb_id=None, season=None, episode=None):
-        try:
-            r = await bounded_get(client, 
-                f"{self.base_url}/usearch/{urllib.parse.quote_plus(query)}/")
-            if r.status_code != 200:
-                return []
-        except httpx.HTTPError:
-            return []
-        rows = self._ROW.findall(r.text)
+        rows, base = [], self.base_url
+        for base in self.bases:
+            try:
+                r = await bounded_get(client,
+                    f"{base}/usearch/{urllib.parse.quote_plus(query)}/")
+            except httpx.HTTPError:
+                continue
+            if r.status_code == 200:
+                rows = self._ROW.findall(r.text)
+                # a working search that finds nothing is an answer: stop here
+                break
         if not rows:
             return []
 
         async def one(path, title, size, seeds):
             try:
-                d = await bounded_get(client, self.base_url + path)
+                d = await bounded_get(client, base + path)
                 m = _MAGNET.search(d.text)
                 h = hash_from_magnet(m.group(1)) if m else None
                 if not h:
@@ -350,6 +418,8 @@ class KickassScraper(Scraper):
 
 
 class TorrentzScraper(Scraper):
+    """torrentz.cc — Torrentz2-style meta-index; rows are hash-links (no
+    magnets) + size/seeds inline. No Cloudflare currently."""
     name = "torrentz"
     _ROW = re.compile(
         r'<dt><a href="/([0-9a-fA-F]{40})">(.*?)</a>.*?'
@@ -385,6 +455,8 @@ class TorrentzScraper(Scraper):
 
 
 class TorrentClawScraper(Scraper):
+    """torrentclaw.to — JSON API. Rich metadata free, but infoHash/magnet
+    require a free API key (api_key param / Bearer header)."""
     name = "torrentclaw"
 
     def __init__(self, base_url: str, api_key: str | None = None):
@@ -431,6 +503,8 @@ class TorrentClawScraper(Scraper):
 
 
 class RutorScraper(Scraper):
+    """rutor.is/.info — <tr class="gai|tum"> rows: inline magnet, /torrent/
+    anchor title, size in GB col, seeds in green span. Path is /search/{q}."""
     name = "rutor"
 
     def __init__(self, base_url: str):
@@ -438,7 +512,10 @@ class RutorScraper(Scraper):
 
     async def search(self, client, query, media_type, imdb_id=None, season=None, episode=None):
         try:
-            r = await bounded_get(client, f"{self.base_url}/search/{urllib.parse.quote(query, safe='')}")
+            # every word must be in the name, and Russian names drop a leading
+            # article ("1+1 / Intouchables" for "The Intouchables")
+            q = re.sub(r"^(the|a|an)\s+", "", query.strip(), flags=re.I)
+            r = await bounded_get(client, f"{self.base_url}/search/{urllib.parse.quote(q, safe='')}")
             if r.status_code != 200:
                 return []
         except httpx.HTTPError:

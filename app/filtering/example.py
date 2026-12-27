@@ -1,3 +1,5 @@
+"""A handful of made-up results, sorted with someone's settings, so the page can
+show how their sort order will present real ones."""
 from __future__ import annotations
 
 from .attrs import parse_file
@@ -11,6 +13,8 @@ from ..parsing.release_score import release_score
 _GB = 1024 ** 3
 _DAY = 24.0
 
+# name, kind, service slot (0/1 = the person's first/second service, "u" = usenet),
+# cached, size GB, seeders, age days, extra
 _MOVIE = [
     ("Example.Film.2024.2160p.UHD.BluRay.REMUX.DV.HDR10.HEVC.TrueHD.7.1.Atmos-FraMeSToR.mkv", "debrid", 0, True, 62, 41, 320, {}),
     ("Example.Film.2024.2160p.WEB-DL.DV.HDR10.DDP5.1.Atmos.H.265-FLUX.mkv", "debrid", 1, False, 18, 260, 30, {}),
@@ -77,7 +81,7 @@ def run(settings: dict, kind: str, services: list[str], usenet: list[str],
     import copy
     try:
         kept = {s.id for s in Filterer(cfg, req).filter(copy.deepcopy(streams))}
-    except Exception:
+    except Exception:           # the example is a help, never a failure
         kept = {s.id for s in streams}
     f = Filterer(cfg, req)
     f._tag(streams)
@@ -105,6 +109,7 @@ def run(settings: dict, kind: str, services: list[str], usenet: list[str],
     }
 
 
+# label, row in the kind's list, a different stream type, a message
 _SAMPLES = {
     "movie": [("Cached 4K remux", 0, None, None), ("Not cached yet", 1, None, None),
               ("Usenet", 3, None, None), ("Torrent (P2P)", 4, None, None),
@@ -117,6 +122,9 @@ _SAMPLES = {
 
 
 def format_samples(settings: dict | None, kind: str, services: list[str], usenet: list[str]):
+    """A few made-up results for previewing formatter templates, matched
+    against these settings so ranked patterns and expressions show too.
+    Returns (label, stream), the request and the config."""
     cfg = FilterConfig.model_validate(settings or {})
     req = _request(kind)
     debrid = [x for x in services if x] or ["torbox", "realdebrid"]
@@ -145,6 +153,6 @@ def format_samples(settings: dict | None, kind: str, services: list[str], usenet
         f = Filterer(cfg, req)
         f._tag([s for _, s in out])
         score(cfg, [s for _, s in out], f)
-    except Exception:
+    except Exception:           # a preview is a help, never a failure
         pass
     return out, req, cfg

@@ -1,3 +1,5 @@
+"""What already is in a user's debrid account, for the filters that ask."""
+
 import asyncio
 import hashlib
 import logging
@@ -10,6 +12,7 @@ _cache = TTLCache(ttl=600, maxsize=500)
 
 
 def wanted(cfg: FilterConfig) -> bool:
+    """Whether any setting looks at it; nobody's account is listed otherwise."""
     d = cfg.deduplicator
     if d.enabled and (d.libraryBehaviour != "ignore"
                       or d.merge.enabled and "library" in d.merge.fields):
@@ -41,7 +44,7 @@ async def _list(client, svc) -> set[str]:
     if svc.name == "torbox":
         got = await svc.listing(client)
         return _hashes(got, lambda x: x.get("download_finished"))
-    if hasattr(svc, "_find_magnet"):
+    if hasattr(svc, "_find_magnet"):                    # StremThru and its stores
         got = await svc._api(client, "GET", "/magnets", params={"limit": 500, "offset": 0})
         return _hashes(got.get("items") or [],
                        lambda x: x.get("status") in ("cached", "downloaded"))
@@ -49,13 +52,14 @@ async def _list(client, svc) -> set[str]:
 
 
 async def library(client, services: list[tuple[str, object]]) -> dict[str, set[str]]:
+    """service -> hashes of the finished torrents in the account."""
     async def one(name, svc):
         key = hashlib.sha256(f"{name}|{getattr(svc, 'base_url', '')}|"
                              f"{getattr(svc, 'store_name', '')}|{svc.api_key}".encode()).hexdigest()
         if (hit := _cache.get(key)) is None:
             try:
                 hit = await asyncio.wait_for(_list(client, svc), 5)
-            except Exception as e:
+            except Exception as e:      # one account's trouble must not stop the request
                 log.info("could not list the %s library: %s", name, type(e).__name__)
                 return name, set()
             _cache[key] = hit

@@ -1,3 +1,17 @@
+"""StremThru — one API in front of many debrid stores
+(https://github.com/MunifTanjim/stremthru). Its shared cache also knows
+about Real-Debrid, AllDebrid and Debrid-Link, which have no cache check of
+their own any more.
+
+Endpoints, all under {host}/v0/store, all answering {"data": ...}:
+  GET  /user                     account
+  GET  /magnets/check?magnet=    comma-separated hashes -> items[]
+  GET  /magnets?limit&offset     the account's magnets -> items[]
+  GET  /magnets/{id}             one magnet with its files
+  POST /magnets {magnet}         add
+  POST /link/generate {link}     direct link
+Headers: X-StremThru-Store-Name + X-StremThru-Store-Authorization."""
+
 import asyncio
 from urllib.parse import quote, urlparse
 
@@ -25,6 +39,7 @@ class StremThruService(DebridService):
         super().__init__(api_key)
         self.store_name = store_name or "torbox"
         self.short = _STORE_BADGES.get(self.store_name, "ST")
+        # the operator's own default may be a LAN address; a user's may not
         self._trusted = not base_url
         self.base_url = (base_url or trusted_url
                          or get_settings().stremthru_url).rstrip("/")
@@ -101,6 +116,8 @@ class StremThruService(DebridService):
 
 
 class PikPakService(StremThruService):
+    """PikPak has no public API, so it goes through StremThru. The key field
+    holds "email:password"."""
     name = "pikpak"
 
     def __init__(self, api_key: str, base_url: str | None = None):
@@ -108,6 +125,7 @@ class PikPakService(StremThruService):
 
 
 def _files(item: dict) -> list[CachedFile]:
+    # index -1 means the store does not know the torrent order
     return [CachedFile(f["index"] if (f.get("index") or 0) >= 0
                        and f.get("index") is not None else None,
                        f.get("name"), f.get("size"), f.get("link"))

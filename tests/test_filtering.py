@@ -1,3 +1,6 @@
+"""The filters. The recorded cases hold what AIOStreams' own code answered to
+the same random settings and results, step by step."""
+
 import asyncio
 import copy
 import gzip
@@ -176,6 +179,7 @@ def test_page_options_and_checks():
     assert r["settings"]["excludedEncodes"] == ["HEVC"] and "junk" not in r["settings"]
     assert c.post("/api/filters/check", json={
         "settings": {"deduplicator": {"cached": "x"}}}).status_code == 422
+    # a list on this machine must not be fetched for anyone
     r = c.post("/api/filters/check", json={"urls": ["http://127.0.0.1:1/x.json"]}).json()
     assert r["urls"][0]["error"] == "not a public web address"
 
@@ -227,6 +231,7 @@ def test_library_is_only_listed_when_asked_for():
 
 
 def test_debrid_results_go_through_the_filters(monkeypatch):
+    """The whole way: scraped, looked up, filtered by the file inside, linked."""
     from app.debrid.base import CachedFile
     from app.metadata import MetaInfo
 
@@ -260,7 +265,7 @@ def test_debrid_results_go_through_the_filters(monkeypatch):
     monkeypatch.setattr(pipeline, "_build_scrapers", lambda c: [Source()])
     monkeypatch.setattr(pipeline, "build_service", lambda *a: Svc())
     pipeline.stream_cache._data.clear()
-    pipeline._INDEX_CACHE.clear()
+    # b isn't cached, and the file inside d turns out to be 480p
     cfg = UserConfig(debridServices=[{"service": "torbox", "apiKey": "k"}], filtering={
         "excludeUncached": True, "excludedResolutions": ["480p"],
         "sortCriteria": {"global": [{"key": "resolution", "direction": "asc"}]},
@@ -278,13 +283,14 @@ def test_tv_preset_locks_out_what_the_tv_cannot_play():
     assert f.includedAudioTags == ["AAC"] and f.preferredVisualTags == ["SDR"]
     assert "DV Only" in f.excludedVisualTags
     assert FilterConfig.model_validate({"tvPreset": "nope"}).tvPreset is None
-    for k, p in tv.PRESETS.items():
+    for k, p in tv.PRESETS.items():     # every value is one the filters know
         for cat, vals in p["block"].items():
             assert set(vals) <= set(getattr(__import__("app.filtering.config", fromlist=["CATEGORIES"]), "CATEGORIES")[cat]), k
     streams = [_make(1, name="Film.2024.2160p.WEB-DL.DV.DTS-HD.MA.5.1.HEVC-GRP.mkv"),
                _make(2, name="Film.2024.2160p.WEB-DL.DV.HDR10.DDP5.1.HEVC-GRP.mkv"),
                _make(3, name="Film.2024.1080p.WEB-DL.AV1.DDP5.1-GRP.mkv"),
                _make(4, name="Film.2024.2160p.WEB-DL.DV.DDP5.1.HEVC-GRP.mkv")]
+    # an include expression or list can't bring them back
     keep_all = {"includedStreamExpressions": [{"expression": "streams", "enabled": True}],
                 "includedResolutions": ["2160p", "1080p"]}
     assert set(_run({**keep_all, "tvPreset": "tizen4"}, streams)) == {"2"}
@@ -304,11 +310,13 @@ def test_sorting_follows_each_key_and_direction():
     assert order([{"key": "resolution", "direction": "asc"}]) == ["3", "2", "1"]
     assert order([{"key": "size", "direction": "asc"}]) == ["3", "2", "1"]
     assert order([{"key": "seeders", "direction": "desc"}]) == ["3", "2", "1"]
-    assert order([{"key": "age", "direction": "asc"}]) == ["2", "1", "3"]
+    assert order([{"key": "age", "direction": "asc"}]) == ["2", "1", "3"]          # newer first
     assert order([{"key": "cached", "direction": "desc"}, {"key": "size", "direction": "desc"}]) == ["2", "3", "1"]
+    # cached and uncached apart, each by its own list
     split = {"global": [{"key": "cached", "direction": "desc"}], "cached": [{"key": "size", "direction": "asc"}],
              "uncached": [{"key": "size", "direction": "desc"}]}
     assert _run({"sortCriteria": split}, [a, b, c]) == ["3", "2", "1"]
+    # movies replace "everything"
     assert _run({"sortCriteria": {"global": [{"key": "size", "direction": "asc"}],
                                   "movies": [{"key": "size", "direction": "desc"}]}}, [a, b, c]) == ["1", "2", "3"]
 

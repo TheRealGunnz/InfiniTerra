@@ -13,6 +13,7 @@ _SIZE_UNITS = {"b": 1, "kb": 1e3, "mb": 1e6, "gb": 1e9, "tb": 1e12,
 
 
 def parse_size(s: str | int | float | None) -> int | None:
+    """'1.4 GiB' / '6.9 GB' / 7421234567 -> bytes"""
     if s is None:
         return None
     if isinstance(s, (int, float)):
@@ -45,7 +46,46 @@ def hash_from_magnet(magnet: str | None) -> str | None:
         return None
 
 
+def hash_from_torrent(data: bytes | None) -> str | None:
+    """The info hash of a .torrent file: the SHA-1 of its bencoded "info"
+    dictionary, exactly as stored. None for anything that isn't one."""
+    import hashlib
+
+    def skip(i: int, depth: int = 0) -> int:
+        if depth > 64:
+            raise ValueError("too deep")
+        c = data[i:i + 1]
+        if c == b"i":
+            return data.index(b"e", i) + 1
+        if c in (b"l", b"d"):
+            i += 1
+            while data[i:i + 1] != b"e":
+                i = skip(i, depth + 1)
+            return i + 1
+        if c.isdigit():
+            colon = data.index(b":", i)
+            return colon + 1 + int(data[i:colon])
+        raise ValueError("not bencode")
+
+    if not data or data[:1] != b"d":
+        return None
+    try:
+        i = 1
+        while data[i:i + 1] != b"e":
+            colon = data.index(b":", i)
+            key_end = colon + 1 + int(data[i:colon])
+            key = data[colon + 1:key_end]
+            end = skip(key_end)
+            if key == b"info" and data[key_end:key_end + 1] == b"d":
+                return hashlib.sha1(data[key_end:end]).hexdigest()
+            i = end
+    except (ValueError, IndexError):
+        return None
+    return None
+
+
 def age_hours(posted) -> float | None:
+    """Hours since a date given as a unix time, ISO 8601 or a mail-style date."""
     if posted in (None, "", 0, "0"):
         return None
     try:
@@ -61,6 +101,7 @@ def age_hours(posted) -> float | None:
             at = (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).timestamp()
     except (TypeError, ValueError, IndexError, OverflowError):
         return None
+    # usenet and BitTorrent are no older than this; anything else is no date
     return max(0.0, (time.time() - at) / 3600) if math.isfinite(at) and at > 3e8 else None
 
 
@@ -74,12 +115,12 @@ class Torrent:
     magnet: str | None = None
     file_idx: int | None = None
     trusted: bool = False
-    posted: object = None
-    filename: str | None = None
-    folder: str | None = None
+    posted: object = None               # when, in any form age_hours() reads
+    filename: str | None = None         # the file inside, when a source says so
+    folder: str | None = None           # and the name of the torrent around it
     languages: list[str] = field(default_factory=list)
-    provider: str = ""
-    age: float | None = None
+    provider: str = ""                  # the source that found it
+    age: float | None = None            # hours
 
     def __post_init__(self):
         self.title = "".join(c for c in str(self.title)[:512] if ord(c) >= 32)
@@ -104,4 +145,4 @@ class Scraper(ABC):
         season: int | None = None,
         episode: int | None = None,
     ) -> list[Torrent]:
-        pass
+        """Return raw torrents matching the query. Never raise — return [] on failure."""

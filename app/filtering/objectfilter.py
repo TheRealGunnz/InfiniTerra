@@ -1,3 +1,6 @@
+"""Conditions on one audio or subtitle track: `key`, `key=a|b`, `key~a|b`,
+with a leading `!` to negate. Case does not matter."""
+
 import regex
 
 _CONDITION = regex.compile(r"^(!?)\s*([A-Za-z]+)\s*(?:([=~])(.*))?$")
@@ -38,5 +41,6 @@ def _one(condition: str):
 
 
 def compile_filter(conditions):
+    """`resolve(path)` gives the values a `{section.property}` stands for."""
     tests = [_one(c) for c in conditions]
     return lambda obj, resolve=None: all(t(obj, resolve) for t in tests)

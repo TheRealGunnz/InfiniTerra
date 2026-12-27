@@ -1,3 +1,6 @@
+"""Kitsu id -> anime titles. kitsu.app/api/edge/anime/{id} — free JSON:API.
+Release names use romaji (en_jp) most often; we collect every variant."""
+
 import httpx
 
 from ..cache import meta_cache

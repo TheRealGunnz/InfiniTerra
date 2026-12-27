@@ -1,3 +1,5 @@
+"""Lists of patterns or expressions kept elsewhere, fetched by address."""
+
 import asyncio
 import logging
 
@@ -10,16 +12,18 @@ from .config import FilterConfig
 from .sel import names_in
 
 log = logging.getLogger("infiniterra.filters")
-_good = TTLCache(ttl=24 * 3600, maxsize=500)
+_good = TTLCache(ttl=24 * 3600, maxsize=500)        # the last answer that worked
 _fresh = TTLCache(ttl=3600, maxsize=500)
 _MARK = regex.compile(r"^<SYNCED:\s*(.+?)>$")
 MAX_ITEMS = 2000
 
 
 async def fetch(client, url: str) -> tuple[list[dict], str | None]:
+    """(items, what went wrong). An old copy is used when the site is down."""
     if _fresh.get(url):
         return _good.get(url) or [], None
     try:
+        # public addresses only, whatever this server may reach itself
         if not await url_allowed(url, allow_private=False):
             return [], "not a public web address"
         r = await bounded_get(client, url, max_bytes=2_000_000, allow_private=False, timeout=5)
@@ -82,6 +86,8 @@ def _text(item, field) -> str:
 
 
 async def resolve(client, cfg: FilterConfig) -> FilterConfig:
+    """The settings with every synced list put in its place: where its
+    <SYNCED: address> mark is, or else at the end."""
     jobs = [(lst, what, field) for lst in ("Preferred", "Excluded", "Included", "Required",
                                            "Ranked")
             for what, field in (("Regex", "pattern"), ("StreamExpression", "expression"))]

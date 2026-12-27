@@ -1,3 +1,6 @@
+"""TorBox — https://api-docs.torbox.app
+Best-in-class instant availability: /torrents/checkcached (batch ~100)."""
+
 import httpx
 
 from .base import CachedFile, DebridService, jdict, pick_file

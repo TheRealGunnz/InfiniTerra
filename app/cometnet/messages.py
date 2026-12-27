@@ -1,3 +1,6 @@
+"""CometNet wire protocol — MsgPack messages, canonical signing.
+Mirrors comet.cometnet.protocol (v1.0)."""
+
 import time
 from enum import Enum
 from typing import Literal
@@ -216,6 +219,7 @@ def validate_security(msg: BaseMessage, sender_id: str,
                       public_key_hex: str,
                       future_tol: float = 60.0,
                       past_tol: float = 300.0) -> bool:
+    """Sender match + timestamp window + signature check."""
     if not sender_id or msg.sender_id != sender_id or not public_key_hex:
         return False
     now = time.time()

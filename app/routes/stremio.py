@@ -14,12 +14,17 @@ _ADDON_ID = "com.infiniterra.stremio"
 
 async def _manifest(configured: bool, cows: bool = False) -> dict:
     fan = await cowsaddon.manifest() if cows else None
-    return {
+    s = get_settings()
+    listing = {"stremioAddonsConfig": {"issuer": s.stremio_addons_issuer,
+                                       "signature": s.stremio_addons_signature}} \
+        if s.stremio_addons_issuer and s.stremio_addons_signature else {}
+    return {**listing,
         "id": _ADDON_ID,
         "name": "InfiniTerra",
-        "description": "Self-hosted torrent-scraping addon with debrid resolution — the streams they don't want you to find.",
+        "description": "All-in-One scraper — the streams they don't want you to find.",
         "version": __version__,
         "logo": get_settings().base_url.rstrip("/") + "/assets/logo-animated-256.png",
+        # Fan Favorite: whatever the live Cows addon offers, passed through
         "resources": [{"name": "stream", "types": ["movie", "series", "anime"],
                        "idPrefixes": ["tt", "kitsu", *(fan["idPrefixes"] if fan else [])]}] + ([
             {"name": "meta", "types": fan["types"], "idPrefixes": fan["idPrefixes"]},
@@ -37,6 +42,7 @@ async def _manifest(configured: bool, cows: bool = False) -> dict:
 
 @router.get("/manifest.json")
 async def manifest_bare():
+    """Reachable for Stremio's probe, but Stremio only offers Configure."""
     return await _manifest(configured=False)
 
 
@@ -48,11 +54,14 @@ async def manifest_configured(secret: str):
     return await _manifest(configured=True, cows=cfg.enableCows247)
 
 
+
 _STREAM_BUCKET: dict[str, list] = {}
 _STREAM_RPM = 60
 
 
 def _throttle(ip: str, rpm: int = _STREAM_RPM):
+    """Per-IP token bucket — 60 stream requests/min. Public /stream routes
+    fan out to ~24 scrapers per cache miss; this is the only throttle."""
     import time
     now = time.monotonic()
     t, w = _STREAM_BUCKET.get(ip, [rpm, now])
@@ -70,6 +79,7 @@ async def stream_default(media_type: str, video_id: str, request: Request):
     _throttle(request.client.host if request.client else "?")
     if media_type not in ("movie", "series", "anime"):
         return {"streams": []}
+    # a configuration is required: point anyone without one at the configure page
     return {"streams": [{
         "name": "InfiniTerra",
         "description": "Set up InfiniTerra first.\nOpen this to configure it, then install your own link.",
@@ -91,6 +101,7 @@ async def stream(secret: str, media_type: str, video_id: str, request: Request):
         return {"streams": await cowsaddon.streams(media_type, video_id)}
     kind = "series" if media_type == "anime" else media_type
     streams = await get_streams(config, kind, video_id, secret)
+    # after so many episodes in a row, the next one waits for a click
     if kind == "series" and playmode.still_there(secret, video_id, config.areYouStillThere):
         streams = playmode.without_autoplay(streams)
     return {"streams": streams}

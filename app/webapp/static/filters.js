@@ -1,4 +1,6 @@
 "use strict";
+// The Filters and Results tabs. Everything on them edits one object, the
+// `filtering` part of a configuration; its key names are AIOStreams'.
 const Filters = (() => {
   let F = null, O = null;
   const MASKED = "__it_keep__";
@@ -17,6 +19,7 @@ const Filters = (() => {
     ["StreamTypes", "Stream type"], ["VisualTags", "Visual tag"], ["AudioTags", "Audio tag"],
     ["AudioChannels", "Audio channel"], ["Languages", "Language"], ["Subtitles", "Subtitle"]];
   const CATS2 = [["Networks", "Network"], ["Editions", "Edition"], ["Indexers", "Indexer"], ["Services", "Service"]];
+  // key: [name, what it looks at, "best first" when descending, when ascending]
   const PREF = (what) => [`in your Preferred ${what}, in their order`, `not in your Preferred ${what} first`];
   const SORT_INFO = {
     cached: ["Cached", "ready to play now", "cached first", "uncached first"],
@@ -51,6 +54,7 @@ const Filters = (() => {
   const sortName = k => SORT_INFO[k]?.[0] || k;
   const sortSays = (k, dir) => (SORT_INFO[k] || [])[dir === "asc" ? 3 : 2] || dir;
 
+  // ---------------------------------------------------------------- helpers
   function h(tag, props, ...kids) {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(props || {})) {
@@ -81,6 +85,7 @@ const Filters = (() => {
   const services = () => Object.keys(SERVICE_LABELS);
   const label = (kind, v) => (kind === "stream" ? STREAM_LABELS[v] : kind === "service" ? SERVICE_LABELS[v] : null) || v;
 
+  // --------------------------------------------------------------- controls
   function check(path, text) {
     return h("label", {}, h("input", {type: "checkbox", checked: !!at(path), onchange: e => put(path, e.target.checked)}), " " + text);
   }
@@ -98,6 +103,7 @@ const Filters = (() => {
         put(path, isNaN(n) ? blank : n * scale);
       }}));
   }
+  // two boxes; an empty one means no limit on that side
   function range(path, text, scale, top, step = 1) {
     const box = side => h("input", {type: "number", min: 0, step, placeholder: side ? "no maximum" : "no minimum",
       "aria-label": `${text}, ${side ? "highest" : "lowest"}`, className: "narrow"});
@@ -114,6 +120,7 @@ const Filters = (() => {
     return h("label", {}, text, h("textarea", {rows, placeholder, spellcheck: false, value: (at(path) || []).join("\n"),
       onchange: e => put(path, [...new Set(e.target.value.split("\n").map(x => x.trim()).filter(Boolean))])}));
   }
+  // moving things in a list by mouse; the buttons do it on a phone
   function draggable(box, done) {
     let held = null;
     box.addEventListener("dragstart", e => { held = e.target.closest?.(".pref-item"); e.stopPropagation(); });
@@ -130,6 +137,7 @@ const Filters = (() => {
     h("button", {type: "button", className: "mini", title, "aria-label": title, disabled: !list[i + d], onclick: () => {
       const l = [...list]; [l[i], l[i + d]] = [l[i + d], l[i]]; save(l);
     }}, sign));
+  // a list of known values: chips plus a menu to add one
   function chips(path, options, {ordered = false, kind = null, onadd = null, redraw = null} = {}) {
     const box = h("div", {className: "chips" + (ordered ? " ordered" : "")});
     const draw = () => {
@@ -156,15 +164,17 @@ const Filters = (() => {
     if (redraw) redraw[path] = draw;
     return box;
   }
+  // excluded / required / included / preferred of one property
   function four(cat) {
     const options = O.categories[cat] || (cat === "Indexers" ? () => ["Unknown", ...sources()] : cat === "Services" ? services : null);
     const kind = cat === "StreamTypes" ? "stream" : cat === "Services" ? "service" : null, redraw = {};
     const grid = h("div", {className: "fl-grid"});
     for (const l of LISTS) {
-      if (l === "preferred" && cat === "Services") continue;
+      if (l === "preferred" && cat === "Services") continue;     // their order is the Sources tab's
       const path = l + cat;
       const box = h("div", {className: `fl-box fl-${l}`}, name(LIST_HELP[l]));
       if (options) box.append(chips(path, options, {ordered: l === "preferred", kind, redraw, onadd: v => {
+        // a value can't be both thrown out and wanted
         for (const other of l === "excluded" ? ["required", "included", "preferred"] : ["excluded"]) {
           const cur = F[other + cat] || [], rest = cur.filter(x => !v.includes(x));
           if (rest.length !== cur.length) { put(other + cat, rest); redraw[other + cat]?.(); }
@@ -175,6 +185,7 @@ const Filters = (() => {
     }
     return grid;
   }
+  // a list of small records, such as patterns with a name and points
   function records(path, fields, blankRow) {
     const box = h("div", {className: "records"});
     const draw = () => {
@@ -207,6 +218,7 @@ const Filters = (() => {
     return d;
   }
   const textOf = x => typeof x === "string" ? x : x.pattern ?? x.expression ?? "";
+  // checks every pattern or expression of a section, and its synced lists
   function checker(what) {
     const regex = what === "Regex", field = regex ? "patterns" : "expressions";
     const suffix = regex ? "RegexPatterns" : "StreamExpressions";
@@ -230,6 +242,7 @@ const Filters = (() => {
     return h("div", {}, h("div", {className: "actions"}, btn), out);
   }
 
+  // what a synced list holds, with a switch and points for each entry
   function viewer(what) {
     const regex = what === "Regex", field = regex ? "pattern" : "expression", store = regex ? "regexOverrides" : "selOverrides";
     const box = h("div", {});
@@ -303,6 +316,7 @@ const Filters = (() => {
   }
   const DEDUP = [["disabled", "Keep every copy"], ["single_result", "One copy"], ["per_service", "One per service"], ["per_addon", "One per source"]];
 
+  // --------------------------------------------------------------- sections
   const SECTIONS = [
     ["Cache", ["excludeUncached", "excludeCached"], () => [
       hint("Cached means the debrid service already has it, so it plays at once. Real-Debrid, AllDebrid and some others don't tell; their results are shown as not known and stay."),
@@ -410,7 +424,11 @@ const Filters = (() => {
         row(numb("digitalReleaseFilter.tolerance", "Days early that are fine", {max: 365, blank: 0}),
           check("digitalReleaseFilter.checkResultAge", "Also compare each result's own age"),
           check("digitalReleaseFilter.showInfoOnFilter", "Say so in the list")), scope("digitalReleaseFilter")),
-      block("TMDB key (optional)", hint("Adds titles in other languages and exact digital release dates. Free at themoviedb.org; either kind of key works."),
+      block("TMDB key (optional)", hint("Adds titles in other languages and exact digital release dates. ",
+          (typeof SERVER_INFO !== "undefined" && SERVER_INFO.tmdbKeyDefault)
+            ? "This server already uses its own key for everyone, so leave this empty unless you want your own. " : "",
+          "A key is free at ", h("a", {href: "https://www.themoviedb.org/settings/api", target: "_blank", rel: "noopener"}, "themoviedb.org"),
+          " (Settings → API); either kind of key works."),
         h("label", {}, "Key ", h("input", {type: "password", autocomplete: "off", value: F.tmdbApiKey || "", onchange: e => put("tmdbApiKey", e.target.value.trim() || null)})))]],
     ["Copy or paste settings", [], () => {
       const area = h("textarea", {rows: 5, spellcheck: false, placeholder: "Paste an AIOStreams export, or filters copied from here"});
@@ -428,7 +446,7 @@ const Filters = (() => {
               const names = new Set(sources()), clean = o => { for (const [k, v] of Object.entries(o || {})) {
                 if (/addons$/i.test(k) && Array.isArray(v)) o[k] = v.filter(x => names.has(x)); else if (v && typeof v === "object" && !Array.isArray(v)) clean(v); } };
               clean(known);
-              if (F.tvPreset && !known.tvPreset) known.tvPreset = F.tvPreset;
+              if (F.tvPreset && !known.tvPreset) known.tvPreset = F.tvPreset;     // the TV stays
               const key = F.tmdbApiKey, good = (await ask({settings: known})).settings;
               set({...good, ...(key ? {tmdbApiKey: key} : {})});
               document.getElementById("filter-note").textContent = `Took over ${n} settings. Save to keep them.`;
@@ -441,10 +459,12 @@ const Filters = (() => {
     }],
   ];
 
+  // ----------------------------------------------------------------- sorting
   const SORT_LISTS = [["global", "Everything"], ["movies", "Movies"], ["series", "Series"], ["anime", "Anime"],
     ["cached", "Cached results"], ["uncached", "Uncached results"], ["cachedMovies", "Cached, movies"], ["uncachedMovies", "Uncached, movies"],
     ["cachedSeries", "Cached, series"], ["uncachedSeries", "Uncached, series"], ["cachedAnime", "Cached, anime"], ["uncachedAnime", "Uncached, anime"]];
   const SORT_NAMES = Object.fromEntries(SORT_LISTS);
+  // what a movie, series or anime request will use; the same rules as the server
   function sortFor(kind) {
     const c = F.sortCriteria || {}, K = kind[0].toUpperCase() + kind.slice(1), has = k => (c[k] || []).length;
     const main = has(kind) ? kind : "global";
@@ -521,6 +541,7 @@ const Filters = (() => {
       h("h3", {className: "sort-h"}, "Source order"), ...sourceOrder()];
   }
 
+  // ----------------------------------------------------------------- drawing
   let marks = [], timer = 0;
   function touched() { clearTimeout(timer); timer = setTimeout(() => { mark(); guide.later(); }, 60); }
   function mark() {
@@ -550,6 +571,8 @@ const Filters = (() => {
     tvShow();
   }
 
+  // ----------------------------------------------------------------- presets
+  // what the chosen TV can't play: always in Excluded, never in the other lists
   function tvLock(path) {
     const m = /^(excluded|required|included|preferred)(Encodes|VisualTags|AudioTags)$/.exec(path);
     const blocked = (m && F && O.tvPresets?.[F.tvPreset]?.block[m[2]]) || [];
@@ -572,6 +595,7 @@ const Filters = (() => {
     if (!F || !O.tvPresets) return;
     const old = O.tvPresets[F.tvPreset], p = O.tvPresets[id];
     for (const c of ["Encodes", "VisualTags", "AudioTags"]) {
+      // leaving a TV gives back what only it had locked out
       let ex = (F["excluded" + c] || []).filter(v => !(old?.block[c] || []).includes(v));
       if (p) {
         const b = p.block[c];
@@ -593,10 +617,12 @@ const Filters = (() => {
       ? `Set for ${p.label}. The Encode, Visual tag and Audio tag sections below show it. Save to keep it.`
       : "No TV preset. What it had locked out is allowed again. Save to keep it.";
   }
-  async function applyBuild(id) {
+  // ---------------------------------------------------------- ready-made builds
+  // quiet: no question first (the Simple setup), and says whether it worked
+  async function applyBuild(id, {quiet = false} = {}) {
     const note = document.getElementById("build-note"), btn = document.getElementById("build-go");
-    if (!F) return;
-    if (!confirm("This replaces your Filters, Results and Mode settings. Your language lists and TMDB key stay. Sources, Services and the Formatter aren't changed. Continue?")) return;
+    if (!F) return false;
+    if (!quiet && !confirm("This replaces your Filters, Results and Mode settings. Your language lists and TMDB key stay. Sources, Services and the Formatter aren't changed. Continue?")) return false;
     btn.disabled = true; note.className = "hint"; note.textContent = "Setting it up…";
     try {
       const r = await fetch(`/api/filters/builds/${encodeURIComponent(id)}`);
@@ -611,9 +637,11 @@ const Filters = (() => {
       note.className = "ok";
       note.textContent = `${b.label} is set. Check Sources, Services and the Formatter, then save.` +
         (b.slowSources.length ? ` For faster searches, turn these slow or down sources off on the Sources tab: ${b.slowSources.join(", ")}.` : "");
+      return true;
     } catch (e) {
       note.className = "err";
       note.textContent = "The build didn't load. Try again in a moment.";
+      return false;
     } finally {
       btn.disabled = false;
     }
@@ -637,6 +665,9 @@ const Filters = (() => {
     .then(o => { O = o; tvMenu(); set(o.fresh); })
     .catch(() => { document.getElementById("filters").replaceChildren(h("p", {className: "err"}, "The filters didn't load. Reload the page before saving.")); });
   document.getElementById("tv-hint").textContent = TV_HELP;
+  // ------------------------------------------------- the floating sort guide
+  // made-up results, sorted on the server with these very settings, so a
+  // newcomer sees what their order does
   const guide = (() => {
     let kind = "movie", wait = 0, asked = 0, last = null;
     const KINDS = [["movie", "Movie"], ["series", "Episode"], ["anime", "Anime"]];

@@ -1,3 +1,16 @@
+"""The stream formatter: AIOStreams' template language, ported line for line
+from packages/core/src/formatters (engine/parser.ts, compile.ts, modifiers.ts,
+fields.ts, sentinels.ts, comparators.ts, utils.ts and base.ts).
+
+A template is text with `{section.property::modifier...}` expressions,
+`["true"||"false"||"absent"]` checks, `{? ... ?}` groups that disappear when
+a field inside them is empty, and `{tools.newLine}` / `{tools.removeLine}`.
+The reference is https://aiostreams.org/reference/custom-formatter.
+
+Values follow JavaScript's rules (truthiness, String(), strict equality) so a
+template renders here exactly as it does in AIOStreams; tests compare the two.
+"""
+
 import base64 as _b64
 import json
 import math
@@ -12,7 +25,7 @@ from .cache import TTLCache as _TTL
 
 DATA = json.loads((Path(__file__).parent / "data" / "formatter.json").read_text())
 
-MAX_TEMPLATE_LENGTH = 15000
+MAX_TEMPLATE_LENGTH = 15000     # AIOStreams' MAX_FORMATTER_TEMPLATE_LENGTH default
 MAX_RENDER_LENGTH = 8000
 MAX_TEMPLATE_DEPTH = 5
 MAX_EACH_RENDERS = 256
@@ -20,6 +33,7 @@ MAX_EACH_RENDERS = 256
 NEW_LINE = "\u0011"
 REMOVE_LINE = "\u0012"
 
+# ---------------------------------------------------------------- JavaScript
 
 _JS_WS = "\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 _NON_WS = regex.compile(f"[^{_JS_WS}]")
@@ -30,6 +44,7 @@ _JS_NUMBER = regex.compile(r"^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$")
 
 
 class _Undefined:
+    """JavaScript's undefined: a field that does not exist, unlike None (null)."""
     __slots__ = ()
 
     def __repr__(self):
@@ -73,6 +88,7 @@ def js_num_str(n) -> str:
 
 
 def js_str(v) -> str:
+    """String(v)."""
     if v is None:
         return "null"
     if v is UNDEFINED:
@@ -91,6 +107,7 @@ def js_str(v) -> str:
 
 
 def js_number(s: str) -> float:
+    """Number(s) for a string."""
     t = _js_trim(s)
     if t == "":
         return 0
@@ -142,12 +159,15 @@ def _to_fixed(x: float, digits: int) -> Decimal:
 
 
 def _parse_float_fixed(x: float, digits: int) -> float:
+    """parseFloat(x.toFixed(digits))."""
     return float(_to_fixed(x, digits))
 
 
 def _js_lt(a, b) -> bool:
     return a < b
 
+
+# ---------------------------------------------------------------- fields
 
 FIELD_REGISTRY = {
     "config": ["addonName"],
@@ -226,6 +246,8 @@ def _resolve_values(source, pv):
     return [js_str(v)]
 
 
+# ---------------------------------------------------------------- sentinels
+
 def _has_sentinel(text: str) -> bool:
     return NEW_LINE in text or REMOVE_LINE in text
 
@@ -237,6 +259,8 @@ def _sanitise(text: str) -> str:
 def _substitute_tools(text: str) -> str:
     return text.replace("{tools.newLine}", NEW_LINE).replace("{tools.removeLine}", REMOVE_LINE)
 
+
+# ---------------------------------------------------------------- formatting helpers
 
 def _format_bytes(n, k, rnd=False) -> str:
     if n == 0:
@@ -434,11 +458,15 @@ def make_small(s: str) -> str:
     return "".join(_SMALL_CAPS.get(c.upper(), c) for c in s)
 
 
+# ---------------------------------------------------------------- languages
+
 _QUALIFIER = regex.compile(r"^(.*\S)\s*\(([^()]+)\)$")
 _REGIONS = {"latin america": "419", "latam": "419", "la": "419"}
 
 
 def _language_name(v):
+    """AIOStreams' normaliseLanguage: a name or code, and failing that the name
+    with its "(region)" qualifier read as a region code or dropped."""
     from .filtering.attrs import language_name
     raw = v.strip()
     if len(raw) > 64:
@@ -485,6 +513,8 @@ def _to_language_emoji(v: str) -> str:
 def _map_languages(value, convert):
     return list(dict.fromkeys(x for x in (convert(js_str(i)) for i in value) if x))
 
+
+# ---------------------------------------------------------------- modifiers
 
 _DIGITS = "0123456789+-=()"
 _SUB = "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎"
@@ -753,7 +783,7 @@ def _replace_in(value, search, rep):
     return [rep if js_str(x).lower() == t else x for x in value]
 
 
-_NA = object()
+_NA = object()      # "this modifier does not apply to the value": undefined in AIOStreams
 
 
 def _compile_conditional(lower: str):
@@ -1006,7 +1036,10 @@ def compile_modifier(source: str):
         or _compile_plain(lower)
 
 
+# ---------------------------------------------------------------- parser
+
 def _xor(a, b):
+    """(a || b) && !(a && b)"""
     either = a if js_truthy(a) else b
     both = b if js_truthy(a) else a
     return either if not js_truthy(either) else not js_truthy(both)
@@ -1105,6 +1138,7 @@ def _scan_quoted(sc) -> bool:
 
 
 def scan_template_argument(text: str, start: int):
+    """(content, end) of an each('...') argument, or None."""
     q = text[start] if start < len(text) else None
     if q not in ('"', "'"):
         return None
@@ -1468,6 +1502,8 @@ def parse_template(template: str) -> list:
     return nodes
 
 
+# ---------------------------------------------------------------- compiler
+
 class _State(threading.local):
     budget = MAX_RENDER_LENGTH
     each = MAX_EACH_RENDERS
@@ -1695,6 +1731,9 @@ def compile_template(template: str):
 
 
 def render(template: str | None, pv: dict) -> str:
+    """Render a template the way AIOStreams' BaseFormatter does: blank lines and
+    lines holding {tools.removeLine} are dropped, {tools.newLine} becomes a
+    line break."""
     if not template or len(template) > MAX_TEMPLATE_LENGTH:
         return ""
     if "debug" not in pv and "debug." in template.lower():
@@ -1721,6 +1760,8 @@ def _debug(pv: dict) -> dict:
     return {"json": json.dumps(body, ensure_ascii=False, separators=(",", ":")),
             "jsonf": json.dumps(body, ensure_ascii=False, indent=2)}
 
+
+# ---------------------------------------------------------------- the values
 
 def _sort_by_preference(items, prefs):
     if items is None:
@@ -1768,6 +1809,8 @@ def _language_variants(values, user_values):
 
 
 def _chain(lst, *mods):
+    """AIOStreams' applyModifiers: a step that gives undefined keeps the value
+    it was given, except the first, whose undefined drops the value."""
     if lst is None:
         return None
     out = []
@@ -1785,6 +1828,9 @@ def _chain(lst, *mods):
 def build_value(s=None, *, req=None, cfg=None, service: dict | None = None,
                 addon_name: str = "InfiniTerra", max_regex: float | None = None,
                 max_se: float | None = None, overrides: dict | None = None) -> dict:
+    """What a template can read about one result, field for field as in
+    AIOStreams' convertStreamToParseValue. `s` is a filtering Stream, `req` the
+    filtering Request and `cfg` the FilterConfig."""
     f = s.file if s is not None else None
 
     def lists(key):

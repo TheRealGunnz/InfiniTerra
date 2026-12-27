@@ -1,3 +1,4 @@
+"""Fan Favorite passes the live Cows addon through, unchanged."""
 import pytest
 from fastapi.testclient import TestClient
 

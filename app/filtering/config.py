@@ -1,3 +1,6 @@
+"""The filter settings. Key names and values are AIOStreams', so its exported
+settings can be pasted in; `migrate` turns InfiniTerra's older ones into them."""
+
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, create_model, model_validator
@@ -10,6 +13,7 @@ MAX_LIST = 2000
 
 
 def _known(values: list[str]):
+    """A list of known values: right spelling, no repeats, others dropped."""
     by_low = {v.lower(): v for v in values}
 
     def fix(v):
@@ -30,6 +34,7 @@ Texts = Annotated[list[str], BeforeValidator(_texts)]
 
 
 def _tidy_range(v):
+    """Two numbers, lowest first; anything else means no range."""
     try:
         a, b = (float(x) for x in v)
     except (TypeError, ValueError):
@@ -64,6 +69,7 @@ class ByType(Model):
 
 
 class Sizes(Model):
+    # AIOStreams leaves these out when unset
     global_: ByType = Field(default_factory=ByType, alias="global")
     resolution: dict[str, ByType] = Field(default_factory=dict)
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
@@ -113,6 +119,7 @@ class Override(Model):
 
 
 def _filled(field: str):
+    """Rows left empty on the page are not errors."""
     def fix(v):
         if not isinstance(v, list):
             return []
@@ -170,6 +177,7 @@ class DigitalRelease(Scope):
 
 
 class Limits(Model):
+    """0 or missing means no limit."""
     mode: Literal["independent", "conjunctive"] = "independent"
     service: int | None = Field(None, ge=0)
     addon: int | None = Field(None, ge=0)
@@ -178,7 +186,7 @@ class Limits(Model):
     streamType: int | None = Field(None, ge=0)
     indexer: int | None = Field(None, ge=0)
     releaseGroup: int | None = Field(None, ge=0)
-    serviceResolution: int | None = Field(None, ge=0)
+    serviceResolution: int | None = Field(None, ge=0)   # InfiniTerra's own
     global_: int | None = Field(None, ge=0, alias="global")
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
@@ -323,12 +331,15 @@ class FilterConfig(_Lists):
     sortCriteria: SortCriteria = Field(default_factory=SortCriteria)
 
     tmdbApiKey: str | None = Field(None, max_length=400)
+    # InfiniTerra's own: the order of the sources, for the "addon" sort key
     sourceOrder: Texts = Field(default_factory=list, max_length=200)
+    # InfiniTerra's own: the TV whose unplayable formats stay excluded
     tvPreset: Annotated[str | None, BeforeValidator(
         lambda v: v if isinstance(v, str) and v in TV_PRESETS else None)] = None
 
     @model_validator(mode="after")
     def _tv_locks(self):
+        """What the chosen TV can't play is always excluded, and can't be wanted."""
         for cat, vals in tv_blocked(self.tvPreset).items():
             setattr(self, "excluded" + cat, list(dict.fromkeys([*getattr(self, "excluded" + cat), *vals])))
             for kind in ("required", "included", "preferred"):
@@ -342,6 +353,7 @@ class FilterConfig(_Lists):
 
 
 def fresh() -> FilterConfig:
+    """What a new configuration starts with."""
     return FilterConfig.model_validate({
         "excludeUncached": True, "preferredResolutions": C.RESOLUTIONS,
         "preferredQualities": C.QUALITIES,
@@ -356,6 +368,8 @@ def fresh() -> FilterConfig:
                          "cached": "per_service", "uncached": "per_service",
                          "p2p": "single_result"}})
 
+
+# ------------------------------------------------ InfiniTerra's older settings
 
 _QUALITY = {"remux": ["BluRay REMUX"], "bluray": ["BluRay"], "bdrip": ["BluRay"],
             "brrip": ["BluRay"], "uhdrip": ["BluRay"], "webdl": ["WEB-DL"], "web": ["WEB-DL"],
@@ -406,6 +420,7 @@ def _translate(table, values) -> list[str]:
 
 
 def _resolutions(values) -> list[str]:
+    """240p and 144p used to count as unknown."""
     out = []
     for v in values or []:
         out += ["240p", "144p", "Unknown"] if v == "unknown" else [v]
@@ -417,6 +432,7 @@ def _num(v) -> float | None:
 
 
 def migrate(old: Any) -> FilterConfig:
+    """InfiniTerra's settings from before the AIOStreams-style filters."""
     d: dict[str, Any] = {}
     lists = old.filters or {}
     for cat, (name, table) in _OLD.items():
@@ -424,9 +440,12 @@ def migrate(old: Any) -> FilterConfig:
         for lst in LISTS:
             d[lst + name] = _translate(table, cur.get(lst))
         if cat in ("quality", "encode", "visualTags", "audioTags", "audioChannels"):
+            # TV presets put what a TV plays here, which let those results
+            # past every other filter; preferring them is what was meant
             d["preferred" + name] = list(dict.fromkeys(
                 d["preferred" + name] + d["included" + name]))
             d["included" + name] = []
+    # "every DTS" and "BluRay rips" must not drag in what was left allowed
     old_q = {str(v).lower() for v in (lists.get("quality") or {}).get("excluded") or []}
     if "bluray" not in old_q:
         d["excludedQualities"] = [q for q in d["excludedQualities"] if q != "BluRay"]
@@ -486,6 +505,7 @@ def migrate(old: Any) -> FilterConfig:
     dd = old.dedup or {}
     per = "per_addon" if dd.get("mode") == "per-provider" else "per_service"
     d["deduplicator"] = {
+        # the same torrent was never shown twice, whatever this said
         "enabled": True,
         "keys": ["infoHash"] if dd.get("enabled") is False else ["infoHash", "smartDetect"],
         "smartDetectAttributes": ["resolution", "encode", "quality", "releaseGroup", "size"],
