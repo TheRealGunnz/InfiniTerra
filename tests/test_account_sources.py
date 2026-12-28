@@ -205,3 +205,9 @@ def test_torrentio_is_one_source_with_its_mirrors_behind_it():
         assert [b.name for b in built] == ["torrentio"], picked
         assert built[0].bases[0].startswith(s.torrentio_url.rstrip("/"))
     assert _build_scrapers(UserConfig(providers=["eztv"]))[0].name == "eztv"
+
+
+def test_addon_seeders_read_with_either_people_emoji():
+    from app.scrapers.addon import _SEEDERS
+    assert _SEEDERS.search("💾 5 GB 👤 12").group(1) == "12"
+    assert _SEEDERS.search("🔗 IlCorsaroNero 👥 82").group(1) == "82"

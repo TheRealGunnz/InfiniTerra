@@ -147,6 +147,7 @@ def _build_scrapers(config: UserConfig):
         "mejortorrent": MejorTorrentScraper(s.mejortorrent_url),
         "torrentio": AddonScraper("torrentio", s.torrentio_url),
         "peerflix": AddonScraper("peerflix", s.peerflix_url, reads_kitsu=False),
+        "ilcorsaroviola": AddonScraper("ilcorsaroviola", s.ilcorsaroviola_url),
         "mediafusion": MediaFusionScraper("mediafusion", s.mediafusion_url, reads_kitsu=False),
         "meteor": AddonScraper("meteor", s.meteor_url),
         "comet": AddonScraper("comet", comet_url(s.comet_url), reads_kitsu=False),

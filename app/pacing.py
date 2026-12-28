@@ -21,7 +21,7 @@ LIMITS = {
     # Stremio addons: one lookup a title. Torrentio refused 36 at once.
     "torrentio": (8, 0.5),
     "comet": (8, 0.5), "meteor": (8, 0.5), "mediafusion": (8, 0.5),
-    "stremthru_torz": (8, 0.5), "cauldron": (8, 0.5), "peerflix": (4, 1.0),
+    "stremthru_torz": (8, 0.5), "cauldron": (8, 0.5), "peerflix": (4, 1.0), "ilcorsaroviola": (4, 1.0),
     "orion": (4, 2.0),
     # a search page and an episode page a title; untested past that
     "miruro": (4, 1.0),

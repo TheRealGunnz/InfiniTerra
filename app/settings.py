@@ -77,6 +77,8 @@ class Settings(BaseSettings):
     stremthru_url: str = "https://stremthru.13377001.xyz"
     torrentio_url: str = "https://torrentio.strem.fun"
     peerflix_url: str = "https://addon.peerflix.mov"
+    # IlCorsaroViola (stremio-italia.eu): its database of ~4.8M torrents
+    ilcorsaroviola_url: str = "https://icv.stremio-italia.eu"
     tgx_url: str = "https://torrentgalaxy.net"
     bitsearch_url: str = "https://bitsearch.eu"
     torrentdownloads_url: str = "https://www.torrentdownloads.pro"

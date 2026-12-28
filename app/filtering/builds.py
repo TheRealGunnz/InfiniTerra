@@ -34,7 +34,7 @@ SOURCE_SLOW_MS = 3000
 
 # what each source covers; the rest of the order comes from the status checks
 _BROAD = {"torrentio", "comet", "mediafusion", "meteor",
-          "stremthru_torz", "peerflix", "zilean", "dmm", "cometnet", "knaben",
+          "stremthru_torz", "peerflix", "ilcorsaroviola", "zilean", "dmm", "cometnet", "knaben",
           "bitsearch", "therarbg", "tpb", "extto", "torrentz", "tgx", "bt4g", "torlock",
           "torrentdownloads", "x1337x", "uindex", "cauldron", "torrentclaw", "orion",
           "limetorrents", "kickass", "torrentcsv", "extremlym"}

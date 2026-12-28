@@ -59,6 +59,7 @@ CASES = {
     "tamilmv": [OPP, M("Vikram", None, 2022)],
     "onelou": [OPP, DUNE2],
     "pepetorrent": [INTOUCH, OPP],
+    "ilcorsaroviola": [OPP, BB],
     **dict.fromkeys(["pelispanda", "cinecalidad", "lamovie"], [OPP, DUNE2]),
     "mejortorrent": [OPP],
     **dict.fromkeys(["nnmclub", "megapeer", "bitru", "rutor", "sktorrent", "rutracker"],

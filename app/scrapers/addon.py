@@ -14,7 +14,7 @@ import httpx
 from ..filtering.attrs import languages_from_flags
 from .base import Scraper, Torrent, parse_size
 
-_SEEDERS = re.compile(r"👤\s*(\d+)")
+_SEEDERS = re.compile(r"[👤👥]\s*(\d+)")       # 👥: IlCorsaroViola
 _SIZE = re.compile(r"💾\s*([\d.,]+\s*[KMGT]?i?B)", re.IGNORECASE)
 _TRACKER = re.compile(r"(?:⚙️|🔍|🔎)\s*([^\n|•]+)")
 _FILE_LINE = re.compile(r"^(?:📄|📁|📂)\s*(.+)$", re.MULTILINE)

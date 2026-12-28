@@ -65,7 +65,7 @@ SOURCES = {
     "zilean": ("Zilean", T), "torrentclaw": ("TorrentClaw", T),
     "dmm": ("DMM Hashlists", T), "cometnet": ("CometNet", T),
     "comet": ("Comet", A), "torrentio": ("Torrentio", A),
-    "peerflix": ("Peerflix", A),
+    "peerflix": ("Peerflix", A), "ilcorsaroviola": ("IlCorsaroViola (Italian)", A),
     "meteor": ("Meteor", A), "mediafusion": ("MediaFusion", A),
     "stremthru_torz": ("StremThru Torz", A), "cauldron": ("Cauldron", A),
     "orion": ("Orion", A),
@@ -314,6 +314,7 @@ LANGUAGE = {
     "rutor": "Russian", "nnmclub": "Russian", "megapeer": "Russian", "bitru": "Russian",
     "rutracker": "Russian", "aniliberty": "Russian",
     "pelispanda": "Spanish", "mejortorrent": "Spanish",
+    "ilcorsaroviola": "Italian",
 }
 _GROUP_ORDER = {T: 0, A: 1, D: 2}
 
