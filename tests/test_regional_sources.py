@@ -1,5 +1,5 @@
-"""The sources TorrentsDB also reads (2026-12-23): Torrents-CSV, SkTorrent,
-1TamilMV and Torrent9, parsed from trimmed copies of their real pages."""
+"""The sources TorrentsDB also read (2026-12-23): Torrents-CSV, SkTorrent and
+1TamilMV, parsed from trimmed copies of their real pages."""
 
 import asyncio
 
@@ -7,8 +7,7 @@ import httpx
 import pytest
 
 from app.scrapers import regional
-from app.scrapers.regional import (SkTorrentScraper, TamilMVScraper, Torrent9Scraper,
-                                   TorrentsCsvScraper)
+from app.scrapers.regional import SkTorrentScraper, TamilMVScraper, TorrentsCsvScraper
 
 H1, H2, H3 = "a" * 40, "b" * 40, "c" * 40
 
@@ -20,7 +19,7 @@ def plain_get(monkeypatch):
     monkeypatch.setattr(regional, "bounded_get", get)
     monkeypatch.setattr(regional, "_paused", {})
     monkeypatch.setattr(regional, "_strikes", {})
-    for cls in (Torrent9Scraper, SkTorrentScraper, TamilMVScraper):
+    for cls in (SkTorrentScraper, TamilMVScraper):
         monkeypatch.setattr(cls, "gate", regional.Gate(100, 0.01))
 
 
@@ -84,58 +83,55 @@ TM_TOPIC = f"""
 """
 
 
-def test_tamilmv_reads_matching_topics_only():
-    got, asked = run(TamilMVScraper("https://tm"), "Sardar",
-                     {"/search/": TM_SEARCH, "topic/170364": TM_TOPIC})
+TM_API = {"results": [
+    {"tid": 183, "title": "Sardar 2 (2026) Tamil WEB-DL", "priority": True},       # another film
+    {"tid": 999, "title": "Sardar (2022) Songs - Music Album", "priority": True},  # music
+    {"tid": 170400, "title": "Sardar (2022) Tamil HDRip - Google Drive", "priority": False},
+    {"tid": 170364, "title": "Sardar (2022) Tamil TRUE WEB-DL - [1080p] - ESub", "priority": True}]}
+
+
+def test_tamilmv_reads_matching_topics_official_first():
+    got, asked = run(TamilMVScraper("https://tm"), "Sardar 2022",
+                     {"/search/api/search.php": TM_API, "topic/170364": TM_TOPIC})
     assert [t.info_hash for t in got] == [H1, H2]
     assert got[0].title == "Sardar (2022) Tamil TRUE WEB-DL - 1080p - AVC - 9.8GB - ESub.mkv"
-    assert got[0].size == 9_800_000_000
+    assert got[0].size == 9_800_000_000 and all(t.official for t in got)
     assert not any("topic/999" in u or "topic/183" in u for u in asked)
+    topics = [u for u in asked if "/topic/" in u]
+    assert "topic/170364" in topics[0], "the official post is opened first"
 
 
-@pytest.mark.parametrize("query", ["Sardar 2022", "Show S01E02", "Show S01"])
-def test_tamilmv_and_torrent9_skip_queries_the_sites_cant_take(query):
-    for sc in (TamilMVScraper("https://tm"), Torrent9Scraper("https://t9")):
-        got, asked = run(sc, query, {})
-        assert got == [] and asked == []
+def test_official_releases_rank_with_the_middle_tier():
+    from app.pipeline import _candidate
+    from app.scrapers.base import Torrent
+    t = Torrent(info_hash=H1, title="Film (2022) Tamil WEB-DL 1080p", size=1, seeders=None,
+                tracker="tamilmv", official=True)
+    assert _candidate(t, "1", "p2p").release_score >= 40
+    t.official = False
+    assert _candidate(t, "1", "p2p").release_score < 40
 
 
-T9_SEARCH = """
-<tr><td><a title="Oppenheimer FRENCH BluRay 1080p 2023" href="/torrent/109794/oppenheimer-french-bluray-1080p-2023"><h3>x</h3></a></td>
-<td style="font-size:12px">16/11/2023</td>
-<td style="font-size:12px">17.8Go</td>
-<td><span class="seed_ok">354 <img></span></td><td>49</td></tr>
-<tr><td><a title="Expendables 4 TRUEFRENCH" href="/torrent/1/expendables-4-truefrench"><h3>x</h3></a></td>
-<td style="font-size:12px">01/01/2023</td>
-<td style="font-size:12px">1.2Go</td>
-<td><span class="seed_ok">999 <img></span></td><td>1</td></tr>
-"""
-T9_DETAIL = f'<a class="btn download" href="magnet:?xt=urn:btih:{H3}&tr=udp://x">dl</a>'
-
-
-def test_torrent9_results_with_magnets_from_their_pages():
-    got, asked = run(Torrent9Scraper("https://t9"), "Oppenheimer",
-                     {"/search_torrent/": T9_SEARCH, "/torrent/109794": T9_DETAIL})
-    assert [(t.info_hash, t.title, t.seeders) for t in got] == [
-        (H3, "Oppenheimer FRENCH BluRay 1080p 2023", 354)]
-    assert got[0].size == 17_800_000_000
-    assert not any("/torrent/1/" in u for u in asked), "popular torrents aren't results"
+@pytest.mark.parametrize("query", ["Show S01E02", "Show S01"])
+def test_tamilmv_skips_episode_codes(query):
+    # a year is fine: TamilMV searches the name and picks topics by the year
+    got, asked = run(TamilMVScraper("https://tm"), query, {})
+    assert got == [] and asked == []
 
 
 def test_registered_everywhere():
     from app import source_status
     from app.config_model import UserConfig
     from app.pipeline import _build_scrapers
-    names = ["torrentcsv", "sktorrent", "tamilmv", "torrent9"]
+    names = ["torrentcsv", "sktorrent", "tamilmv"]
     assert all(n in source_status.SOURCES for n in names)
     built = _build_scrapers(UserConfig(providers=names))
     assert sorted(s.name for s in built) == sorted(names)
 
 
 def test_a_site_that_limits_us_is_left_alone(monkeypatch):
-    got, asked = run(Torrent9Scraper("https://t9"), "Oppenheimer", {"/search_torrent/": ""})
+    got, asked = run(SkTorrentScraper("https://sk"), "Oppenheimer", {"/torrent/": ""})
     assert got == [] and len(asked) == 1
-    got, asked = run(Torrent9Scraper("https://t9"), "Dune", {"/search_torrent/": T9_SEARCH})
+    got, asked = run(SkTorrentScraper("https://sk"), "Dune", {"/torrent/": "<p>x</p>"})
     assert got == [] and asked == [], "paused after the empty page"
     monkeypatch.setattr(regional, "_paused", {})
     got, _ = run(TorrentsCsvScraper("https://csv"), "Film", {"/service/search": {"torrents": []}})

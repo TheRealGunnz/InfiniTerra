@@ -117,12 +117,12 @@ def test_freshness_follows_the_age_of_the_title():
 
 def test_the_pace_holds_users_back_briefly_and_refreshes_more():
     pacing._budgets.clear()
-    b = pacing.budget("torrent9")            # 3 at once, then one every 4 s
-    assert asyncio.run(pacing.take("torrent9"))
-    assert pacing.spare("torrent9") is False  # refreshes leave the last 2 to users
-    assert asyncio.run(pacing.take("torrent9")) and asyncio.run(pacing.take("torrent9"))
+    b = pacing.budget("sktorrent")           # 3 at once, then one every 3 s
+    assert asyncio.run(pacing.take("sktorrent"))
+    assert pacing.spare("sktorrent") is False  # refreshes leave the last 2 to users
+    assert asyncio.run(pacing.take("sktorrent")) and asyncio.run(pacing.take("sktorrent"))
     t0 = time.monotonic()
-    assert asyncio.run(pacing.take("torrent9")) is False   # 4 s away: not waited for
+    assert asyncio.run(pacing.take("sktorrent")) is False   # 3 s away: not waited for
     assert time.monotonic() - t0 < 0.1
     assert asyncio.run(pacing.take("dmm"))                  # ours: no limit
     assert b.burst == 3

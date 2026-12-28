@@ -89,8 +89,7 @@ class Settings(BaseSettings):
     rutor_url: str = "https://rutor.is"
     torrentcsv_url: str = "https://torrents-csv.com"
     sktorrent_url: str = "https://sktorrent.eu"
-    tamilmv_url: str = "https://www.1tamilmv.de"
-    torrent9_url: str = "https://www7.torrent9.to"
+    tamilmv_url: str = "https://www.1tamilmv.nl"
     onelou_url: str = "https://www.1lou.me"
     pepetorrent_url: str = "https://portail.pepetorrent.org"
     pepetorrent_api_key: str | None = None
@@ -109,6 +108,7 @@ class Settings(BaseSettings):
     cinecalidad_url: str = "https://www.cinecalidad.am"
     mejortorrent_url: str = "https://www48.mejortorrent.eu"
     mediafusion_url: str = "https://mediafusionfortheweebs.midnightignite.me"
+    # Torrentio mirrors: asked only when torrentio_url fails (pipeline)
     torrentio_np_url: str = "https://torrentio.notprod.fyi"
     torrentio_ru_url: str = "https://torrentio.stremio.ru"
     meteor_url: str = "https://meteorfortheweebs.midnightignite.me"

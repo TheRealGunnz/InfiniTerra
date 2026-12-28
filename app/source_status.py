@@ -48,7 +48,7 @@ SOURCES = {
     "kickass": ("Kickass Torrents", T), "torrentcsv": ("Torrents-CSV", T),
     "extremlym": ("ExtremlymTorrents", T),
     "sktorrent": ("SkTorrent (Czech/Slovak)", T), "tamilmv": ("1TamilMV (Indian)", T),
-    "torrent9": ("Torrent9 (French)", T), "onelou": ("1lou (Chinese)", T),
+    "onelou": ("1lou (Chinese)", T),
     "pepetorrent": ("Pepetorrent (French)", T),
     "nnmclub": ("NNM-Club (Russian)", T), "rutracker": ("Rutracker (Russian)", T),
     "megapeer": ("MegaPeer (Russian)", T), "bitru": ("Bitru (Russian)", T),
@@ -62,8 +62,6 @@ SOURCES = {
     "zilean": ("Zilean", T), "torrentclaw": ("TorrentClaw", T),
     "dmm": ("DMM Hashlists", T), "cometnet": ("CometNet", T),
     "comet": ("Comet", A), "torrentio": ("Torrentio", A),
-    "torrentio_np": ("Torrentio (notprod)", A),
-    "torrentio_ru": ("Torrentio (stremio.ru)", A),
     "peerflix": ("Peerflix", A),
     "meteor": ("Meteor", A), "mediafusion": ("MediaFusion", A),
     "stremthru_torz": ("StremThru Torz", A), "cauldron": ("Cauldron", A),
@@ -95,10 +93,10 @@ _EXAMPLES = {
     "seadex": ("One Piece", "anime", "anilist:21", None, None),
     "tsukihime": ("One Piece", "series", "tt0388629", 1, 1),
     "eztv": ("Breaking Bad", "series", "tt0903747", None, None),
-    "tamilmv": ("Sardar", "movie", None, None, None),
+    "tamilmv": ("Oppenheimer", "movie", "tt15398776", None, None),
     "onelou": ("Oppenheimer", "movie", "tt15398776", None, None),
     "pepetorrent": ("Intouchables", "movie", "tt1675434", None, None),
-    **dict.fromkeys(("torrent9", "pelispanda", "cinecalidad", "mejortorrent", "lamovie"),
+    **dict.fromkeys(("pelispanda", "cinecalidad", "mejortorrent", "lamovie"),
                     ("Oppenheimer", "movie", "tt15398776", None, None)),
     **dict.fromkeys(("nnmclub", "megapeer", "bitru", "rutracker"),
                     ("Intouchables", "movie", "tt1675434", None, None)),
@@ -108,11 +106,12 @@ _EXAMPLES = {
     "anipm": ("One Piece", "series", None, 1, 1),
     # provider runner sources: something each one carries
     "moviesdrives": ("Project Hail Mary", "movie", "tt12042730", None, None),
-    # Oppenheimer: its links sit on file hosts that answer; RRR's are mostly Google Drive (429s)
-    "hdhub4u": ("Oppenheimer", "movie", "tt15398776", None, None),
-    "4khdhub": ("Oppenheimer", "movie", "tt15398776", None, None),
+    # titles the user checked on each site by hand (2026-12-28)
+    "hdhub4u": ("Ghost Soldier", "movie", "tt38686316", None, None),
+    "4khdhub": ("Ghost Soldier", "movie", "tt38686316", None, None),
+    "vidrock": ("Deadpool & Wolverine", "movie", "tt6263850", None, None),
     "cinejoy": ("The Batman", "movie", "tt1877830", None, None),
-    "kisskh": ("A Business Proposal", "series", "tt14819828", 1, 1),
+    "kisskh": ("Perfect Crown", "series", "tt39333617", 1, 1),
     **dict.fromkeys(("anikoto", "reanime"), ("One Piece", "series", "tt0388629", 1, 1)),
 }
 
@@ -189,11 +188,11 @@ def _scraper(name: str):
                             reads_kitsu=False)
     if name in direct:
         return direct[name]()
-    if name in ("torrentio", "torrentio_np", "torrentio_ru"):
-        # each mirror alone: searches fail over between them, which would
-        # hide one that's down
+    if name == "torrentio":
+        # the main address alone: searches fail over to the mirrors, which
+        # would hide it being down
         from .scrapers.addon import AddonScraper
-        return AddonScraper(name, getattr(s, f"{name}_url"))
+        return AddonScraper(name, s.torrentio_url)
     return _build_scrapers(UserConfig(providers=[name]))[0]
 
 
@@ -304,7 +303,7 @@ def every_provider() -> list[str]:
 # status board each language's sources sit together, after the general ones
 LANGUAGE = {
     "onelou": "Chinese", "sktorrent": "Czech/Slovak",
-    "torrent9": "French", "pepetorrent": "French", "tamilmv": "Indian",
+    "pepetorrent": "French", "tamilmv": "Indian",
     "cinecalidad": "Latino", "lamovie": "Latino",
     "rutor": "Russian", "nnmclub": "Russian", "megapeer": "Russian", "bitru": "Russian",
     "rutracker": "Russian", "aniliberty": "Russian",

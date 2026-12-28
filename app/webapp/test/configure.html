@@ -435,7 +435,10 @@
   .wopt label { margin:0; }
   .wopt .hint { margin:6px 0 0; }
   #wiz .dbrid-enable-row, #wiz #p2p-note, #wiz .unet-enable-row, #wiz .unet-adv,
-  #wiz .im-enable-row { display:none !important; }
+  #wiz .im-enable-row, #wiz .showhide { display:none !important; }
+  /* the Enable checkbox on the left, a Show/Hide button for the form on the right */
+  .enable-line { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  button.showhide { padding:4px 14px; font-size:.85rem; min-width:64px; }
   .wtv { margin:0 0 18px; padding:12px 16px; border:1px solid rgba(63,180,240,.35); border-radius:14px; color:var(--dim); font-size:13px; }
   .wtv p { margin:4px 0; }
   #adv-back { margin:0 0 14px; }
@@ -636,7 +639,7 @@ if (!/^\/test\/[A-Za-z0-9_-]{8,32}\/configure\/?$/.test(location.pathname) &&
   <div class="tab on" id="t-src">
     <fieldset id="debrid-fs">
       <legend>Debrid services</legend>
-      <label class="dbrid-enable-row"><input type="checkbox" id="dbrid-enable" onchange="dbridToggle()"> Enable debrid services</label>
+      <div class="enable-line"><label class="dbrid-enable-row"><input type="checkbox" id="dbrid-enable" onchange="dbridToggle()"> Enable debrid services</label><button type="button" class="ghost showhide" data-box="dbrid-box" aria-controls="dbrid-box" aria-expanded="false">Show</button></div>
       <div id="dbrid-box" style="display:none;margin-top:8px">
         <div id="debrid-rows"></div>
         <button type="button" class="ghost" onclick="addDebrid()">+ Add service</button>
@@ -648,7 +651,7 @@ if (!/^\/test\/[A-Za-z0-9_-]{8,32}\/configure\/?$/.test(location.pathname) &&
     </fieldset>
     <fieldset id="unet-fs">
       <legend>Usenet</legend>
-      <label class="unet-enable-row"><input type="checkbox" id="unet-enable" onchange="unetToggle()"> Enable usenet</label>
+      <div class="enable-line"><label class="unet-enable-row"><input type="checkbox" id="unet-enable" onchange="unetToggle()"> Enable usenet</label><button type="button" class="ghost showhide" data-box="unet-box" aria-controls="unet-box" aria-expanded="false">Show</button></div>
       <div id="unet-box" style="display:none;margin-top:8px">
         <p class="hint" style="margin-bottom:8px"><strong>Easynews</strong> — searches and plays by itself.
           No account yet? <a href="https://signup.easynews.com/" target="_blank" rel="noopener">Sign up for Easynews</a>.</p>
@@ -735,7 +738,7 @@ if (!/^\/test\/[A-Za-z0-9_-]{8,32}\/configure\/?$/.test(location.pathname) &&
     </fieldset>
     <fieldset id="im-fs">
       <legend>Indexer manager</legend>
-      <label class="im-enable-row"><input type="checkbox" id="im-enable" onchange="imToggle()"> Enable indexer manager</label>
+      <div class="enable-line"><label class="im-enable-row"><input type="checkbox" id="im-enable" onchange="imToggle()"> Enable indexer manager</label><button type="button" class="ghost showhide" data-box="im-box" aria-controls="im-box" aria-expanded="false">Show</button></div>
       <div id="im-box" style="display:none;margin-top:8px">
         <label>Type
           <select id="im-type"><option value="jackett">Jackett</option><option value="prowlarr">Prowlarr</option></select>
@@ -1103,25 +1106,25 @@ const ST_INSTANCES = [
 const PROVIDER_GROUPS = [
   ["General", ["knaben","tpb","x1337x","yts","eztv","tgx","bitsearch","limetorrents",
     "uindex","bt4g","rutor","torrentdownloads","torlock","extto","torrentz","kickass","torrentcsv","extremlym"]],
-  ["Other languages", ["sktorrent","tamilmv","torrent9","pepetorrent","onelou","nnmclub","rutracker","megapeer","bitru",
+  ["Other languages", ["sktorrent","tamilmv","pepetorrent","onelou","nnmclub","rutracker","megapeer","bitru",
     "aniliberty","pelispanda","cinecalidad","lamovie","mejortorrent"]],
   ["Anime", ["nyaa","animetosho","tokyotosho","subsplease","nekobt","seadex","tsukihime"]],
   ["Direct streams", ["kimcartoon","wcotv","anipm","hdhub","4khdhub","hdhub4u","moviesdrives","cinejoy","vidrock",
     "kisskh","anikoto","reanime"]],
   ["Aggregators & self-hosted", ["therarbg","zilean","torrentclaw","dmm","cometnet"]],
-  ["Other Stremio addons", ["comet","torrentio","torrentio_np","torrentio_ru","peerflix",
+  ["Other Stremio addons", ["comet","torrentio","peerflix",
     "meteor","mediafusion","stremthru_torz","cauldron","orion"]],
 ];
 const PROVIDERS = PROVIDER_GROUPS.flatMap(g => g[1]);
 const NEEDS_KEY = new Set(["torrentclaw", "orion"]);
 // releases in other languages: ticked only by choice
-const OPT_IN = new Set(["sktorrent", "tamilmv", "torrent9", "pepetorrent", "onelou", "nnmclub", "rutracker", "megapeer", "bitru",
+const OPT_IN = new Set(["sktorrent", "tamilmv", "pepetorrent", "onelou", "nnmclub", "rutracker", "megapeer", "bitru",
   "aniliberty", "pelispanda", "cinecalidad", "lamovie", "mejortorrent", "kisskh", "anikoto", "reanime"]);
 // aggregators whose results the direct sources and the other addons already
 // bring (measured 2026-12-24: under 1% of results only they had; the
 // Torrentio mirrors return Torrentio's own; Peerflix is down): still offered,
 // ticked only by choice
-const REDUNDANT = new Set(["torrentio_np", "torrentio_ru", "mediafusion", "cauldron",
+const REDUNDANT = new Set(["mediafusion", "cauldron",
   "peerflix"]);
 
 function tab(btn) {
@@ -1611,6 +1614,21 @@ function dbridToggle() {
   if (on && document.getElementById("debrid-rows").children.length === 0)
     addDebrid();  
 }
+// Show/Hide: opens or closes a box's form without touching its checkbox; the
+// label follows the form however it was opened (checkbox, wizard, a loaded config)
+function showHideSync(btn) {
+  const open = document.getElementById(btn.dataset.box).style.display !== "none";
+  btn.textContent = open ? "Hide" : "Show";
+  btn.setAttribute("aria-expanded", String(open));
+}
+document.querySelectorAll("button.showhide").forEach(btn => {
+  const box = document.getElementById(btn.dataset.box);
+  btn.addEventListener("click", () => {
+    box.style.display = box.style.display === "none" ? "" : "none";
+  });
+  new MutationObserver(() => showHideSync(btn)).observe(box, {attributes: true, attributeFilter: ["style"]});
+  showHideSync(btn);
+});
 function imToggle() {
   const on = document.getElementById("im-enable").checked;
   document.getElementById("im-box").style.display = on ? "" : "none";

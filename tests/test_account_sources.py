@@ -190,3 +190,18 @@ def test_mediafusion_configures_once_and_falls_back(monkeypatch):
     asyncio.run(run())
     assert asked == ["https://mf/stream/movie/tt1.json"] * 2    # plain address, tried once
     assert len(posts) == 2
+
+
+def test_torrentio_is_one_source_with_its_mirrors_behind_it():
+    from app import source_status
+    from app.config_model import UserConfig
+    from app.pipeline import _build_scrapers
+    from app.settings import get_settings
+    s = get_settings()
+    assert "torrentio" in source_status.SOURCES
+    assert not {"torrentio_np", "torrentio_ru"} & set(source_status.SOURCES)
+    for picked in (["torrentio"], ["torrentio_np"], ["torrentio_ru", "torrentio"]):
+        built = _build_scrapers(UserConfig(providers=picked))
+        assert [b.name for b in built] == ["torrentio"], picked
+        assert built[0].bases[0].startswith(s.torrentio_url.rstrip("/"))
+    assert _build_scrapers(UserConfig(providers=["eztv"]))[0].name == "eztv"

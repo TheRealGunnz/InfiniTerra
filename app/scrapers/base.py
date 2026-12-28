@@ -115,6 +115,7 @@ class Torrent:
     magnet: str | None = None
     file_idx: int | None = None
     trusted: bool = False
+    official: bool = False              # the site's own staff posted it (1TamilMV): ranked up
     posted: object = None               # when, in any form age_hours() reads
     filename: str | None = None         # the file inside, when a source says so
     folder: str | None = None           # and the name of the torrent around it

@@ -12,15 +12,14 @@ import pytest
 from app.parsing.titles import parse_title
 from app.scrapers import regional, russian, spanish
 from app.scrapers.base import hash_from_torrent
-from app.scrapers.regional import CHROME, Gate, Torrent9Scraper
+from app.scrapers.regional import CHROME, Gate
 from app.scrapers.russian import (AniLibertyScraper, BitruScraper, MegaPeerScraper,
                                   NnmClubScraper, ru_title)
 from app.scrapers.spanish import CinecalidadScraper, MejorTorrentScraper, PelisPandaScraper
 
 H1, H2, H3 = "a" * 40, "b" * 40, "c" * 40
-REAL_T9_GATE = Torrent9Scraper.gate   # before the fixture swaps it
 GATED = (NnmClubScraper, MegaPeerScraper, BitruScraper, AniLibertyScraper,
-         PelisPandaScraper, CinecalidadScraper, MejorTorrentScraper, Torrent9Scraper)
+         PelisPandaScraper, CinecalidadScraper, MejorTorrentScraper)
 
 
 @pytest.fixture(autouse=True)
@@ -206,13 +205,6 @@ def test_mejortorrent_keeps_named_films_and_hashes_their_files(monkeypatch):
         (hashlib.sha1(info).hexdigest(), "Oppenheimer 2023 BluRay 720p")]
     assert len(asked) == 1
     assert run(MejorTorrentScraper("https://mt"), "Breaking Bad", {}, "series") == ([], [])
-
-
-def test_torrent9_asks_as_chrome_and_keeps_to_its_pace(monkeypatch):
-    _, asked = run(Torrent9Scraper("https://t9"), "Oppenheimer", {"/search_torrent/": "<p>none</p>"})
-    assert asked and asked[0][1] == CHROME["User-Agent"]
-    # the site allows 4 at once, then one every 3 seconds
-    assert REAL_T9_GATE.burst <= 3 and REAL_T9_GATE.every >= 3.5
 
 
 def test_the_pace_lets_a_burst_through_then_skips_what_would_wait():

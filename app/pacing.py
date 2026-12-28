@@ -19,12 +19,10 @@ RESERVE = 2
 DEFAULT = (6, 1.0)
 LIMITS = {
     # Stremio addons: one lookup a title. Torrentio refused 36 at once.
-    "torrentio": (8, 0.5), "torrentio_np": (8, 0.5), "torrentio_ru": (8, 0.5),
+    "torrentio": (8, 0.5),
     "comet": (8, 0.5), "meteor": (8, 0.5), "mediafusion": (8, 0.5),
     "stremthru_torz": (8, 0.5), "cauldron": (8, 0.5), "peerflix": (4, 1.0),
     "orion": (4, 2.0),
-    # measured: a burst of 4 searches, then one every 3 seconds
-    "torrent9": (3, 4.0),
     # 429s past their Retry-After when pushed
     "sktorrent": (3, 3.0), "tamilmv": (3, 3.0),
     # a search costs up to 11 requests (topics, .torrent files); its own Gate

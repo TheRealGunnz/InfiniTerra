@@ -11,7 +11,7 @@ _UA = "Mozilla/5.0 (X11; Linux x86_64) Firefox/140"
 
 
 def _referer(url: str, target: str) -> dict:
-    if "wco.tv" in url or "wcostream" in target:
+    if "wco.tv" in url or "wcostream" in url or "wcostream" in target:
         return {"Referer": "https://embed.wcostream.com/"}
     if "anipm.pk" in url or "settlar" in target:
         return {"Referer": "https://embed.settlar.io/", "Origin": "https://embed.settlar.io"}
@@ -21,7 +21,7 @@ def _referer(url: str, target: str) -> dict:
 
 
 async def _resolve(url: str) -> str | None:
-    if "wco.tv" in url:
+    if "wco.tv" in url or "wcostream.tv" in url:
         from .scrapers.wcotv import resolve_wco as resolver
     elif "anipm.pk" in url:
         from .scrapers.anipm import resolve_anipm as resolver

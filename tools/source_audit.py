@@ -48,27 +48,32 @@ DUNE2, INTOUCH = M("Dune: Part Two", "tt15239678", 2024), M("The Intouchables", 
 BB, SEV = S("Breaking Bad", "tt0903747", 1, 1), S("Severance", "tt11280740", 2, 1)
 OP, FRIEREN = A("One Piece", "tt0388629"), A("Frieren", "tt22248376", alias="Sousou no Frieren")
 GEN = [OPP, SHAW, BB, SEV]
+# titles the user checked on each site by hand (2026-12-28)
+GHOST, DEADPOOL = M("Ghost Soldier", "tt38686316", 2026), M("Deadpool & Wolverine", "tt6263850", 2024)
 CASES = {
     "eztv": [BB, SEV], "yts": [OPP, SHAW],
     **dict.fromkeys(["nyaa", "animetosho", "tokyotosho", "subsplease", "nekobt"], [OP, FRIEREN]),
     "seadex": [dict(OP, imdb="anilist:21", kind="anime-id"),
                dict(FRIEREN, imdb="anilist:154587", kind="anime-id")],
     "tsukihime": [dict(OP, s=1, e=1, kind="anime-ep"), dict(FRIEREN, s=1, e=1, kind="anime-ep")],
-    "tamilmv": [M("Sardar", None, 2022), M("Vikram", None, 2022)],
+    "tamilmv": [OPP, M("Vikram", None, 2022)],
     "onelou": [OPP, DUNE2],
     "pepetorrent": [INTOUCH, OPP],
-    **dict.fromkeys(["torrent9", "pelispanda", "cinecalidad", "mejortorrent", "lamovie"], [OPP, DUNE2]),
+    **dict.fromkeys(["pelispanda", "cinecalidad", "lamovie"], [OPP, DUNE2]),
+    "mejortorrent": [OPP],
     **dict.fromkeys(["nnmclub", "megapeer", "bitru", "rutor", "sktorrent", "rutracker"],
                     [INTOUCH, OPP]),
     "aniliberty": [A("Naruto Shippuden", None, alias="Naruto: Shippuuden"), FRIEREN],
     "kimcartoon": [S("One Piece", None, 1, 1), S("Frieren", None, 1, 1)],
-    "wcotv": [S("The Wingfeather Saga", None, 4, 7), S("SpongeBob SquarePants", "tt0206512", 1, 1)],
+    "wcotv": [S("The Wingfeather Saga", None, 4, 7), S("Courage the Cowardly Dog", "tt0220880", 1, 1)],
     "anipm": [S("One Piece", None, 1, 1), S("Frieren", None, 1, 1)],
-    "kisskh": [S("A Business Proposal", "tt14819828", 1, 1), S("Queen of Tears", "tt29587979", 1, 1)],
+    "kisskh": [S("Perfect Crown", "tt39333617", 1, 1), S("A Business Proposal", "tt14819828", 1, 1)],
     **dict.fromkeys(["anikoto", "reanime"], [S("One Piece", "tt0388629", 1, 1),
                                              S("Frieren", "tt22248376", 1, 1)]),
-    **dict.fromkeys(["moviesdrives", "hdhub4u", "cinejoy", "vidrock", "4khdhub", "hdhub"],
-                    [OPP, M("RRR", "tt8178634", 2022), BB]),
+    "moviesdrives": [OPP, M("RRR", "tt8178634", 2022), BB],
+    **dict.fromkeys(["hdhub4u", "4khdhub", "hdhub"], [GHOST, OPP]),
+    "cinejoy": [OPP, BB],
+    "vidrock": [DEADPOOL],
     "orion": [OPP],     # 100 links a day: one title
 }
 DIRECT = {"kimcartoon", "wcotv", "anipm", "hdhub", *RUNNER}
@@ -153,7 +158,7 @@ async def run_case(name, c):
                 off=[t.title[:90] for t in ts if t not in rel][:4])
 
 
-_ONE_AT_A_TIME = asyncio.Lock()     # the Torrentio mirrors 429 when asked together
+_ONE_AT_A_TIME = asyncio.Lock()     # Torrentio 429s when asked many at once
 
 
 async def audit(name, sem):

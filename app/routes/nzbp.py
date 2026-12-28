@@ -143,7 +143,7 @@ async def direct_playback(secret: str, token: str, request: Request):
     from fastapi.responses import RedirectResponse
     from ..scrapers.kimcartoon import resolve_direct
     from ..scrapers.wcotv import resolve_wco
-    if "wco.tv" in url:
+    if "wco.tv" in url or "wcostream.tv" in url:
         resolver = resolve_wco
     elif "anipm.pk" in url:
         from ..scrapers.anipm import resolve_anipm

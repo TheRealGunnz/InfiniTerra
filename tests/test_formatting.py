@@ -33,7 +33,8 @@ def test_renders_exactly_as_aiostreams():
 
 def test_presets_and_snippets_are_aiostreams_own():
     ids = [p["id"] for p in DATA["presets"]]
-    assert ids == ["gdrive", "lightgdrive", "minimalisticgdrive", "prism", "tamtaro",
+    # InfiniTerra's own preset first (promoted from /test/configure 2026-12-27), then AIOStreams'
+    assert ids == ["infiniterra", "gdrive", "lightgdrive", "minimalisticgdrive", "prism", "tamtaro",
                    "torrentio", "torbox"]
     names = {p["id"]: p["label"] for p in DATA["presets"]}
     assert names["gdrive"] == "Google Drive" and names["minimalisticgdrive"] == "Minimalistic"
@@ -79,8 +80,8 @@ def test_preview_and_presets_endpoints():
     api._FORMAT_BUCKET.clear()
     c = TestClient(create_app())
     got = c.get("/api/format/presets").json()
-    assert len(got["presets"]) == 7 and "track" in got["fields"]
-    gd = got["presets"][0]
+    assert len(got["presets"]) == 8 and "track" in got["fields"]
+    gd = next(p for p in got["presets"] if p["id"] == "gdrive")
     r = c.post("/api/format-preview", json={"name": gd["name"], "title": gd["description"],
                                             "kind": "series", "services": ["torbox"],
                                             "settings": {"preferredLanguages": ["English"]}}).json()

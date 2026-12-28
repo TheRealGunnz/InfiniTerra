@@ -21,7 +21,6 @@ SOURCE_LANGS = {
     "pelispanda": ("es-MX", "es-ES"),
     "cinecalidad": ("es-MX", "es-ES"),
     "mejortorrent": ("es-ES", "es-MX"),
-    "torrent9": ("fr-FR",),
     "rutor": ("ru-RU",),
     "megapeer": ("ru-RU",),
 }

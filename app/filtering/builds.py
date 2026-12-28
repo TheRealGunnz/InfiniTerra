@@ -33,13 +33,13 @@ MBPS = 1_000_000
 SOURCE_SLOW_MS = 3000
 
 # what each source covers; the rest of the order comes from the status checks
-_BROAD = {"torrentio", "torrentio_np", "torrentio_ru", "comet", "mediafusion", "meteor",
+_BROAD = {"torrentio", "comet", "mediafusion", "meteor",
           "stremthru_torz", "peerflix", "zilean", "dmm", "cometnet", "knaben",
           "bitsearch", "therarbg", "tpb", "extto", "torrentz", "tgx", "bt4g", "torlock",
           "torrentdownloads", "x1337x", "uindex", "cauldron", "torrentclaw", "orion",
           "limetorrents", "kickass", "torrentcsv", "extremlym"}
 _SECTOR = {"yts": "movies", "eztv": "TV", "rutor": "Russian", "sktorrent": "Czech/Slovak",
-           "tamilmv": "Indian", "torrent9": "French", "onelou": "Chinese", "pepetorrent": "French", "nnmclub": "Russian", "rutracker": "Russian",
+           "tamilmv": "Indian", "onelou": "Chinese", "pepetorrent": "French", "nnmclub": "Russian", "rutracker": "Russian",
            "megapeer": "Russian", "bitru": "Russian", "aniliberty": "Russian anime",
            "pelispanda": "Spanish", "cinecalidad": "Latin American Spanish",
            "lamovie": "Latin American Spanish",

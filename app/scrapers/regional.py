@@ -1,10 +1,11 @@
-"""Sources TorrentsDB also reads (2026-12-23), each checked to work without an
-account: Torrents-CSV (general, JSON API), SkTorrent (Czech/Slovak), 1TamilMV
-(Indian languages, forum) and Torrent9 (French); ExtremlymTorrents, with a
-throwaway account (2026-12-28); and the pacing the regional sources share. Never raise: [] on failure.
+"""Sources TorrentsDB also read (2026-12-23), each checked to work without an
+account: Torrents-CSV (general, JSON API), SkTorrent (Czech/Slovak) and 1TamilMV
+(Indian languages, forum); ExtremlymTorrents, with a throwaway account
+(2026-12-28); and the pacing the regional sources share. Never raise: [] on failure.
 Base URLs are env-overridable (app/settings.py), as these sites move."""
 
 import asyncio
+import dataclasses
 import html as _html
 import re
 import time
@@ -29,7 +30,7 @@ _YEAR = re.compile(r"\b(19|20)\d{2}\b")
 _PAUSE = 120
 _paused: dict[str, float] = {}
 _strikes: dict[str, int] = {}
-# some sites (Torrent9) send Firefox user agents empty pages
+# some sites send Firefox user agents empty pages
 CHROME = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                         "(KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"}
 
@@ -193,16 +194,19 @@ class SkTorrentScraper(Scraper):
 
 
 class TamilMVScraper(Scraper):
-    """1TamilMV: a forum; its topic search finds the releases, and each topic
-    page lists one magnet per version, named in the magnet's dn."""
+    """1TamilMV: a forum. Its search (search/api/search.php, JSON; 2026-12-28)
+    gives each topic's id and title, and "priority" for an official TMV post
+    (started by staff). Official topics are opened first and their releases
+    carry official=True (a release score of at least 40); each topic page
+    lists one magnet per version, named in the magnet's dn."""
     name = "tamilmv"
     gate = Gate(burst=3, every=3.0)
 
     def __init__(self, base_url: str):
         self.base_url = base_url.rstrip("/")
 
-    # one search page / topic page serves both of a film's queries ("Name
-    # Year" and "Name") for a minute: no extra load on the forum
+    # one search / topic page serves both of a film's queries ("Name Year"
+    # and "Name") for a minute: no extra load on the forum
     _shared: dict = {}
 
     async def _once(self, key, make):
@@ -217,53 +221,62 @@ class TamilMVScraper(Scraper):
         self._shared[key] = (time.monotonic() + 60, task)
         return await asyncio.shield(task)
 
+    async def _search(self, client, term) -> list[dict] | None:
+        url = f"{self.base_url}/search/api/search.php"
+        if _resting(url) or not await self.gate.take():
+            return None
+        try:
+            r = await bounded_get(client, url, headers={**CHROME, "Accept": "application/json"},
+                                  params={"q": term, "sort": "relevance", "page": 1, "per_page": 50})
+            if _limited(url, r) or r.status_code != 200:
+                return None
+            res = r.json().get("results")
+        except (httpx.HTTPError, ValueError, AttributeError):
+            return None
+        return res if isinstance(res, list) else None
+
     async def search(self, client, query, media_type, imdb_id=None, season=None, episode=None):
         if _EPISODE.search(query):
             return []
-        # The forum's search finds nothing once a year is in the words, so
-        # search the name and use the year to pick topics: by name alone,
-        # "Sardar" gave only Sardar 2 (2026) and "Kantara" its music albums
-        # (audit 2026-12-27)
+        # by name: the year picks topics (by name alone, "Sardar" gave only
+        # Sardar 2 and "Kantara" its music albums; audit 2026-12-27)
         ym = _YEAR.search(query)
         year = int(ym.group(0)) if ym else None
         name = _YEAR.sub("", query).strip()
         if not name:
             return []
-        # its search needs every word to be 3+ letters: "Sardar 2" finds
-        # nothing, "Sardar" finds Sardar 2; the short words are checked below
-        term = " ".join(w for w in name.split() if len(re.sub(r"\W", "", w)) >= 3) or name
-        q = urllib.parse.quote_plus(term)
-        page = await self._once(("s", term.lower()), lambda: _page(
-            client, f"{self.base_url}/index.php?/search/&q={q}"
-                    "&quick=1&type=forums_topic", gate=self.gate))
-        if not page:
+        hits = await self._once(("s", name.lower()), lambda: self._search(client, name))
+        if not hits:
             return []
-        words = [w for w in re.findall(r"[a-z0-9]+", name.lower())
-                 if len(w) > 1 or w.isdigit()][:4]
+        words = [w for w in re.findall(r"[a-z0-9]+", name.lower()) if len(w) > 1 or w.isdigit()][:4]
         topics = []
-        for m in re.finditer(r"index\.php\?/forums/topic/(\d+)-([a-z0-9-]+)", page):
-            if m.group(1) in {t[0] for t in topics}:
+        for h in hits:
+            if not isinstance(h, dict) or not str(h.get("tid") or "").isdigit():
                 continue
-            slug = m.group(2)
-            parts = slug.split("-")
-            if not all(w in parts for w in words[:2]):
+            tid, title = str(h["tid"]), str(h.get("title") or "")
+            low = re.findall(r"[a-z0-9]+", title.lower())
+            if not all(w in low for w in words[:2]):
                 continue
-            if {"music", "songs", "song", "album", "trailer"} & set(parts):
+            if {"music", "songs", "song", "album", "trailer"} & set(low):
                 continue
             if year is not None:
-                years = [int(x) for x in parts if _YEAR.fullmatch(x)]
+                years = [int(x) for x in low if _YEAR.fullmatch(x)]
                 if not any(abs(y - year) <= 1 for y in years):
                     continue
-            topics.append((m.group(1), slug))
+            if tid not in {t[0] for t in topics}:
+                topics.append((tid, re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:80] or "topic",
+                               bool(h.get("priority"))))
+        # official posts first, so they're the ones opened
+        topics.sort(key=lambda t: not t[2])
         res = await asyncio.gather(*(
             self._once(("t", tid), lambda tid=tid, slug=slug: self._topic(client, tid, slug))
-            for tid, slug in topics[:_MAX_DETAIL]))
+            for tid, slug, _ in topics[:_MAX_DETAIL]))
         out, seen = [], set()
-        for got in res:
+        for (tid, slug, official), got in zip(topics, res):
             for t in got:
                 if t.info_hash not in seen:
                     seen.add(t.info_hash)
-                    out.append(t)
+                    out.append(dataclasses.replace(t, official=official))
         return out
 
     async def _topic(self, client, tid, slug) -> list[Torrent]:
@@ -284,52 +297,6 @@ class TamilMVScraper(Scraper):
                                size=parse_size(size.group(1)) if size else None,
                                seeders=None, tracker="tamilmv", magnet=magnet))
         return out
-
-
-class Torrent9Scraper(Scraper):
-    """Torrent9 (torrent9.to): French releases. Results carry name, size
-    ("17.8Go") and seeders; the magnet is on each result's own page.
-    Measured 2026-12-24: searches allow a burst of 4, then about one every 3
-    seconds, answering 429 beyond that; result pages aren't limited. Firefox
-    user agents get empty pages. So searches go at most 3 at once, then one
-    every 4 seconds, as Chrome."""
-    name = "torrent9"
-    gate = Gate(burst=3, every=4.0)
-    _ROW = re.compile(
-        r'<a title="([^"]+)" href="(/torrent/\d+/[^"]+)".*?<td[^>]*>[^<]*</td>\s*'
-        r'<td[^>]*>([\d.,]+\s*[KMGT]o)</td>.*?class="seed_ok">\s*(\d+)', re.S)
-
-    def __init__(self, base_url: str):
-        self.base_url = base_url.rstrip("/")
-
-    async def search(self, client, query, media_type, imdb_id=None, season=None, episode=None):
-        if _EPISODE.search(query) or _YEAR.search(query):
-            return []
-        q = urllib.parse.quote_plus(query.lower())
-        page = await _page(client, f"{self.base_url}/search_torrent/{q}.html",
-                           gate=self.gate, headers=CHROME)
-        if not page:
-            return []
-        words = [w for w in re.findall(r"[a-z0-9]+", query.lower()) if len(w) > 1][:2]
-        rows, seen = [], set()
-        for m in self._ROW.finditer(page):
-            title, path = _html.unescape(m.group(1)), m.group(2)
-            # the page also lists popular torrents that aren't results
-            if path in seen or not all(w in path.lower() for w in words):
-                continue
-            seen.add(path)
-            size = m.group(3).replace("o", "B")
-            rows.append((title, path, parse_size(size), int(m.group(4))))
-        rows.sort(key=lambda r: -r[3])
-
-        async def one(title, path, size, seeders):
-            detail = await _page(client, f"{self.base_url}{path}", headers=CHROME)
-            mm = re.search(r'href="(magnet:\?xt=urn:btih:[^"]+)"', detail or "")
-            h = hash_from_magnet(mm.group(1)) if mm else None
-            return Torrent(info_hash=h, title=title, size=size, seeders=seeders,
-                           tracker="torrent9", magnet=mm.group(1)) if h else None
-        got = await asyncio.gather(*(one(*r) for r in rows[:4]))
-        return [t for t in got if t]
 
 
 class ExtremlymScraper(Scraper):

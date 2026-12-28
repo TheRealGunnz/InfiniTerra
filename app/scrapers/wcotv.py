@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import re
 import secrets
@@ -48,15 +49,17 @@ async def resolve_wco(client, page_url: str) -> str | None:
     → getvidlink.php?v=<server>/<path> → {"enc": evid} → getvid?evid=… → 302.
     """
     try:
-        html = await _fetch(client, page_url)
-        if not html:
-            return None
-        m = _EMBED_IFRAME.search(_unhide(html))
-        if not m:
-            slug = page_url.rstrip("/").rsplit("/", 1)[-1]
-            html = await _fetch(
-                client, f"https://www.wcostream.tv/{slug}")
+        # wcostream.tv, WCO's own "faster" mirror (2026-12-28), carries the
+        # player on the episode page; wco.tv's page often doesn't (it was
+        # the fallback before), so it's asked first and wco.tv second
+        slug = page_url.rstrip("/").rsplit("/", 1)[-1]
+        m = None
+        for url in dict.fromkeys((f"https://www.wcostream.tv/{slug}", page_url)):
+            html = await _fetch(client, url)
             m = _EMBED_IFRAME.search(_unhide(html or ""))
+            if m:
+                page_url = url
+                break
         if not m:
             return None
         emb = m.group(1).replace("&amp;", "&")
@@ -72,15 +75,21 @@ async def resolve_wco(client, page_url: str) -> str | None:
 
         await bounded_get(client, emb, headers={
             **_UA, "Referer": page_url})
-        nonce = secrets.token_hex(16)
-        await client.post(f"{host}/ad-verify",
-                          json={"nonce": nonce, "status": "clear", "id": pid},
-                          headers={**_UA, "Referer": emb})
-        r = await bounded_get(
-            client, f"{host}/inc/embed/video-js.php?{qs}&n={nonce}",
-            headers={**_UA, "Referer": emb,
-                     "Sec-Fetch-Dest": "iframe", "Sec-Fetch-Mode": "navigate",
-                     "Sec-Fetch-Site": "same-origin"})
+        # the player page now and then answers 503 and works when asked
+        # again (1 in 4 tries, 2026-12-28): a second go, with a new nonce
+        for attempt in range(2):
+            nonce = secrets.token_hex(16)
+            await client.post(f"{host}/ad-verify",
+                              json={"nonce": nonce, "status": "clear", "id": pid},
+                              headers={**_UA, "Referer": emb})
+            r = await bounded_get(
+                client, f"{host}/inc/embed/video-js.php?{qs}&n={nonce}",
+                headers={**_UA, "Referer": emb,
+                         "Sec-Fetch-Dest": "iframe", "Sec-Fetch-Mode": "navigate",
+                         "Sec-Fetch-Site": "same-origin"})
+            if r.status_code != 503:
+                break
+            await asyncio.sleep(1)
         if r.status_code != 200:
             return None
         m2 = re.search(r'getvidlink\.php\?v=([^"\']+)', r.text)
@@ -96,7 +105,8 @@ async def resolve_wco(client, page_url: str) -> str | None:
             headers={**_UA, "Referer": f"{host}/inc/embed/video-js.php?{qs}&n={nonce}",
                      "X-Requested-With": "XMLHttpRequest"})
         d = r.json() or {}
-        evid = d.get("enc")
+        # the best of what's offered: full HD, then HD, then the default
+        evid = d.get("fhd") or d.get("hd") or d.get("enc")
         srv = d.get("server") or d.get("cdn") or f"https://{server}.wcostream.com"
         if not evid:
             return None
@@ -151,8 +161,11 @@ class WCOTvScraper(Scraper):
                 # Falls 1x1 -> 2x1, Avatar 1x1 -> a Book 2 page; audit 2026-12-27)
                 slug2 = url.rstrip("/").rsplit("/", 1)[-1]
                 want_s = season or 1
-                pat = (rf"/{re.escape(slug2)}-episode-{episode}(?:-[^\"/]*)?/?" if want_s == 1
-                       else rf"/{re.escape(slug2)}-season-{want_s}-episode-{episode}(?:-[^\"/]*)?/?")
+                # some shows name season 1 too (Courage the Cowardly Dog:
+                # /courage-the-cowardly-dog-season-1-episode-1-...; 2026-12-28)
+                sea = rf"{re.escape(slug2)}-season-{want_s}-episode-{episode}"
+                pat = (rf"/(?:{re.escape(slug2)}-episode-{episode}|{sea})(?:-[^\"/]*)?/?"
+                       if want_s == 1 else rf"/{sea}(?:-[^\"/]*)?/?")
                 pick = next((m.group(1) for m in re.finditer(
                     rf'href="((?:https?://[^"/]*)?{pat})"', h)), None)
                 if not pick:

@@ -107,6 +107,10 @@ def _rest_429(name: str, r) -> None:
     pacing.rest(name, asked)
 
 
+# Torrentio's strem.fun answers httpx's own user agent with a 403 page (any
+# other name gets through; 2026-12-28), so addons are asked under ours
+_UA = {"User-Agent": "Mozilla/5.0 (compatible; InfiniTerra)"}
+
 class AddonScraper(Scraper):
     by_id = True     # looks up by IMDb ID: the query text doesn't matter
     def __init__(self, name: str, base_url: str, reads_kitsu: bool = True,
@@ -132,7 +136,7 @@ class AddonScraper(Scraper):
             async def get():
                 try:
                     r = await (client.get(url, timeout=50) if self.local
-                               else revalidated_get(client, url))
+                               else revalidated_get(client, url, headers=_UA))
                     if r.status_code == 429:
                         _rest_429(self.name, r)
                     r.raise_for_status()
@@ -267,7 +271,8 @@ class MirroredAddonScraper(AddonScraper):
                         continue
                     try:
                         r = await asyncio.wait_for(revalidated_get(
-                            client, f"{base}/stream/{media_type}/{vid}.json"), self._EACH)
+                            client, f"{base}/stream/{media_type}/{vid}.json", headers=_UA),
+                            self._EACH)
                     except (httpx.HTTPError, asyncio.TimeoutError):
                         self._mark_down(base, 300)
                         continue

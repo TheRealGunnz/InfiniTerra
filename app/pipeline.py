@@ -47,7 +47,7 @@ from .scrapers.knaben import KnabenScraper
 from .scrapers.nekobt import NekoBTScraper
 from .scrapers.nyaa import NyaaScraper
 from .scrapers.regional import (ExtremlymScraper, SkTorrentScraper, TamilMVScraper,
-                                Torrent9Scraper, TorrentsCsvScraper)
+                                TorrentsCsvScraper)
 from .scrapers.chinese import OneLouScraper
 from .scrapers.french import PepetorrentScraper
 from .scrapers.russian import (AniLibertyScraper, BitruScraper, MegaPeerScraper,
@@ -132,7 +132,6 @@ def _build_scrapers(config: UserConfig):
         "extremlym": ExtremlymScraper(s.extremlym_url, s.extremlym_user, s.extremlym_pass),
         "sktorrent": SkTorrentScraper(s.sktorrent_url),
         "tamilmv": TamilMVScraper(s.tamilmv_url),
-        "torrent9": Torrent9Scraper(s.torrent9_url),
         "onelou": OneLouScraper(s.onelou_url),
         "pepetorrent": PepetorrentScraper(s.pepetorrent_url, s.pepetorrent_api_key),
         "nnmclub": NnmClubScraper(s.nnmclub_url),
@@ -148,8 +147,6 @@ def _build_scrapers(config: UserConfig):
         "torrentio": AddonScraper("torrentio", s.torrentio_url),
         "peerflix": AddonScraper("peerflix", s.peerflix_url, reads_kitsu=False),
         "mediafusion": MediaFusionScraper("mediafusion", s.mediafusion_url, reads_kitsu=False),
-        "torrentio_np": AddonScraper("torrentio_np", s.torrentio_np_url),
-        "torrentio_ru": AddonScraper("torrentio_ru", s.torrentio_ru_url),
         "meteor": AddonScraper("meteor", s.meteor_url),
         "comet": AddonScraper("comet", comet_url(s.comet_url), reads_kitsu=False),
         "stremthru_torz": AddonScraper("stremthru_torz", stremthru_torz_url(s.stremthru_torz_url)),
@@ -159,14 +156,12 @@ def _build_scrapers(config: UserConfig):
     if config.orionApiKey:
         pool["orion"] = AddonScraper(
             "orion", orion_url(s.orion_url, config.orionApiKey), reads_kitsu=False)
-    # the three Torrentio entries are mirrors with the same answers: one
-    # source, asked at the first mirror that answers (the user's picks first)
-    tio_urls = {"torrentio": s.torrentio_url, "torrentio_np": s.torrentio_np_url,
-                "torrentio_ru": s.torrentio_ru_url}
-    tio = [n for n in tio_urls if n in config.providers]
-    pool.pop("torrentio_np"); pool.pop("torrentio_ru")
+    # Torrentio: one source, asked at strem.fun first and at its mirrors
+    # (same answers) when that fails. The mirrors were sources of their own
+    # until 2026-12-28; a config that still names one means Torrentio.
     pool["torrentio"] = MirroredAddonScraper(
-        "torrentio", [tio_urls[n] for n in tio + [n for n in tio_urls if n not in tio]])
+        "torrentio", [s.torrentio_url, s.torrentio_np_url, s.torrentio_ru_url])
+    tio = {"torrentio", "torrentio_np", "torrentio_ru"} & set(config.providers)
     chosen = set(config.providers) | ({"torrentio"} if tio else set())
     scrapers = [p for name, p in pool.items() if name in chosen]
     for name, p in pool.items():
@@ -294,7 +289,9 @@ def _candidate(t: Torrent, sid: str, kind: str, service: str | None = None,
         service=service, cached=cached, filename=name, folder=folder, size=size,
         folder_size=folder_size, age=t.age, seeders=t.seeders,
         info_hash=t.info_hash if kind in ("debrid", "p2p") else None, file_idx=t.file_idx,
-        indexer=indexer, id_matched=t.trusted, release_score=release_score(t.title),
+        indexer=indexer, id_matched=t.trusted,
+        # a release the site's own staff posted ranks with the middle tier at least
+        release_score=max(release_score(t.title), 40) if t.official else release_score(t.title),
         exempt=t.tracker in _EXEMPT,
         file=parse_file(name, folder, size, folder_size, t.languages), payload=payload)
 
@@ -319,7 +316,7 @@ _PARSE_CACHE: dict[str, object] = {}
 _QUERY_ONLY = {
     "knaben", "tpb", "x1337x", "tgx", "bitsearch", "limetorrents", "uindex", "bt4g",
     "rutor", "torrentdownloads", "extto", "torrentz", "kickass", "torrentcsv", "extremlym",
-    "sktorrent", "tamilmv", "torrent9", "pepetorrent", "nnmclub", "rutracker", "megapeer", "bitru", "aniliberty",
+    "sktorrent", "tamilmv", "pepetorrent", "nnmclub", "rutracker", "megapeer", "bitru", "aniliberty",
     "pelispanda", "cinecalidad", "mejortorrent", "nyaa", "animetosho", "tokyotosho",
     "nekobt", "subsplease", "zilean"}
 # searches being made now, by cache key: a second user asking the same waits
