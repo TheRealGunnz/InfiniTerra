@@ -75,7 +75,6 @@ class Settings(BaseSettings):
     cometnet_trusted_pools: list[str] = []
     stremthru_url: str = "https://stremthru.13377001.xyz"
     torrentio_url: str = "https://torrentio.strem.fun"
-    torrentsdb_url: str = "https://torrentsdb.com"
     peerflix_url: str = "https://addon.peerflix.mov"
     tgx_url: str = "https://torrentgalaxy.net"
     bitsearch_url: str = "https://bitsearch.eu"
@@ -92,6 +91,15 @@ class Settings(BaseSettings):
     sktorrent_url: str = "https://sktorrent.eu"
     tamilmv_url: str = "https://www.1tamilmv.de"
     torrent9_url: str = "https://www7.torrent9.to"
+    onelou_url: str = "https://www.1lou.me"
+    pepetorrent_url: str = "https://portail.pepetorrent.org"
+    pepetorrent_api_key: str | None = None
+    rutracker_url: str = "https://rutracker.org"
+    rutracker_user: str | None = None
+    rutracker_pass: str | None = None
+    extremlym_url: str = "https://extremlymtorrents.ws"
+    extremlym_user: str | None = None
+    extremlym_pass: str | None = None
     nnmclub_url: str = "https://nnmclub.to"
     megapeer_url: str = "https://megapeer.vip"
     bitru_url: str = "https://bitru.org"

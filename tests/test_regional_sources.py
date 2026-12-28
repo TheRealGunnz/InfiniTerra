@@ -140,3 +140,61 @@ def test_a_site_that_limits_us_is_left_alone(monkeypatch):
     monkeypatch.setattr(regional, "_paused", {})
     got, _ = run(TorrentsCsvScraper("https://csv"), "Film", {"/service/search": {"torrents": []}})
     assert got == []
+
+
+def _torrent(name: bytes) -> bytes:
+    """A minimal .torrent: its info dict decides the hash."""
+    info = b"d4:name" + str(len(name)).encode() + b":" + name + b"6:lengthi1ee"
+    return b"d8:announce3:x:y4:info" + info + b"e"
+
+
+def test_onelou(monkeypatch):
+    import hashlib
+    from app.scrapers import chinese
+    from app.scrapers.chinese import OneLouScraper
+    monkeypatch.setattr(chinese, "bounded_get", lambda c, u, **kw: c.get(u, **{
+        k: v for k, v in kw.items() if k != "max_bytes"}))
+    monkeypatch.setattr(OneLouScraper, "gate", regional.Gate(100, 0.01))
+    monkeypatch.setattr(OneLouScraper, "_hashes", {})
+    monkeypatch.setattr(OneLouScraper, "_topics", {})
+    film, ep2, ep3 = b"Film.2020.1080p-GRP", b"Show.S01E02.720p-GRP", b"Show.S01E03.720p-GRP"
+
+    def h(name):
+        info = b"d4:name" + str(len(name)).encode() + b":" + name + b"6:lengthi1ee"
+        return hashlib.sha1(info).hexdigest()
+
+    def attach(aid, name):
+        return (f'<li aid="{aid}"><a href="attach-download-{aid}.htm" target="_blank">'
+                f'<i class="icon filetype torrent"></i>\n {name} </a></li>')
+    pages = {
+        "search.php": {"ok": True, "data": {"hits": [
+            {"tid": 1, "fid": 3, "subject": "电影 Film.2020.1080p-GRP 2.5GB"},
+            {"tid": 2, "fid": 3, "subject": "Other.Film.2020"},          # not the name
+            {"tid": 3, "fid": 8, "subject": "Film 2020 OST"},            # music forum
+            {"tid": 4, "fid": 3, "subject": "Film.1985.720p"},           # another year
+            {"tid": 5, "fid": 2, "subject": "[剧集][Show 第一季] Show S01"}]}},
+        "thread-1.htm": attach(11, "Film.2020.1080p-GRP[1LOU.ME].torrent"),
+        "thread-5.htm": attach(51, "Show.S01E02.720p-GRP.torrent")
+                        + attach(52, "Show.S01E03.720p-GRP.mkv.torrent"),
+        "attach-download-11.htm": _torrent(film),
+        "attach-download-51.htm": _torrent(ep2),
+        "attach-download-52.htm": _torrent(ep3),
+    }
+
+    def handler(req):
+        url = str(req.url)
+        for key, body in pages.items():
+            if key in url:
+                if isinstance(body, dict):
+                    return httpx.Response(200, json=body)
+                return httpx.Response(200, **({"content": body} if isinstance(body, bytes) else {"text": body}))
+        return httpx.Response(404)
+
+    async def go(q, mt, s=None, e=None):
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            return await OneLouScraper("https://lou").search(c, q, mt, None, s, e)
+    got = asyncio.run(go("Film 2020", "movie"))
+    assert [(t.info_hash, t.title, t.size) for t in got] == [
+        (h(film), "Film.2020.1080p-GRP", 2_500_000_000)]
+    got = asyncio.run(go("Show S01E03", "series", 1, 3))
+    assert [(t.info_hash, t.title) for t in got] == [(h(ep3), "Show.S01E03.720p-GRP")]

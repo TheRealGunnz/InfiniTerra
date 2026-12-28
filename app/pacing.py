@@ -22,23 +22,31 @@ LIMITS = {
     "torrentio": (8, 0.5), "torrentio_np": (8, 0.5), "torrentio_ru": (8, 0.5),
     "comet": (8, 0.5), "meteor": (8, 0.5), "mediafusion": (8, 0.5),
     "stremthru_torz": (8, 0.5), "cauldron": (8, 0.5), "peerflix": (4, 1.0),
-    # TorrentsDB refuses most of our searches (429, audit 2026-12-27): a very
-    # slow lane, one search every two minutes, until its sources (YTS, EZTV,
-    # 1337x, TorrentCSV...) are all native and it can go
-    "torrentsdb": (1, 120.0), "orion": (4, 2.0),
+    "orion": (4, 2.0),
     # measured: a burst of 4 searches, then one every 3 seconds
     "torrent9": (3, 4.0),
     # 429s past their Retry-After when pushed
     "sktorrent": (3, 3.0), "tamilmv": (3, 3.0),
+    # a search costs up to 11 requests (topics, .torrent files); its own Gate
+    # paces them, this paces the searches
+    "onelou": (3, 3.0),
+    # its key allows 6000 requests per 10 minutes
+    "pepetorrent": (8, 0.5),
     # behind Cloudflare: bursts bring the check (and a 15-second solve) back
     "bitru": (3, 3.0), "mejortorrent": (3, 3.0), "bt4g": (3, 3.0),
     "nnmclub": (4, 2.0), "megapeer": (4, 2.0),
+    # logged in, behind Cloudflare: a search and up to 6 topic pages
+    "rutracker": (3, 3.0),
+    # logged in: a search and up to 8 .torrent files
+    "extremlym": (3, 3.0),
 }
 # answered on this host: no budget and nothing to save
 LOCAL = {"dmm", "cometnet"}
 
 # after a "too many requests" a source rests: its Retry-After, at least this
-REST_AFTER_429 = {"torrentsdb": 3600.0}
+# (TorrentsDB had an hour here; it was dropped 2026-12-28, once every source it
+# read that still worked was native)
+REST_AFTER_429: dict[str, float] = {}
 REST_DEFAULT = 600.0
 _resting: dict[str, float] = {}
 

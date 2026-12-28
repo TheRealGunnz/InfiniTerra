@@ -257,3 +257,46 @@ def test_registered_everywhere():
     assert sorted(s.name for s in built) == sorted(names)
     page = open("app/webapp/configure.html").read()
     assert all(f'"{n}"' in page for n in names)
+
+
+def test_limetorrents_reads_both_rss_orders_and_skips_other_sections(monkeypatch):
+    import asyncio
+    import httpx
+    from app.scrapers import publicindex
+    from app.scrapers.publicindex import LimeTorrentsScraper
+
+    async def get(client, url, **kw):
+        kw.pop("max_bytes", None)
+        return await client.get(url, **kw)
+    monkeypatch.setattr(publicindex, "bounded_get", get)
+
+    def item(h, title, cat, seeds):
+        return (f"<item><title>{title}</title><pubDate>02 Dec 2026 10:25:32 +0200</pubDate>"
+                f"<category>{cat}</category><size>6758129692</size>"
+                f"<description>Seeds: {seeds} , Leechers 5</description>"
+                f'<enclosure url="https://itorrents.net/torrent/{h.upper()}.torrent?title=x" '
+                'type="application/x-bittorrent" /></item>')
+
+    def feed(*items):
+        # Cloudflare's script after the feed must not break it
+        return ("<?xml version='1.0' encoding='UTF-8' ?><rss version=\"2.0\"><channel>"
+                + "".join(items) + "</channel></rss><script>(function(){x<y})()</script>")
+    newest = feed(item("a" * 40, "Film 2020 1080p", "Movies", 2),
+                  item("b" * 40, "Film 2020 OST", "Music", 50))
+    seeded = feed(item("c" * 40, "Film 2020 720p &amp; more", "TV shows", 900),
+                  item("a" * 40, "Film 2020 1080p", "Movies", 2))
+    asked = []
+
+    def handler(req):
+        asked.append(str(req.url))
+        assert "Chrome" in req.headers["user-agent"]
+        return httpx.Response(200, text=seeded if "sort=seeds" in str(req.url) else newest)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            return await LimeTorrentsScraper("https://lime").search(c, "Film 2020", "movie")
+    got = asyncio.run(run())
+    assert [(t.info_hash, t.title, t.size, t.seeders) for t in got] == [
+        ("a" * 40, "Film 2020 1080p", 6758129692, 2),
+        ("c" * 40, "Film 2020 720p & more", 6758129692, 900)]
+    assert all("/searchrss/Film%202020/" in u for u in asked) and len(asked) == 2

@@ -2,18 +2,21 @@
 read, each checked to work without an account (2026-12-24): NNM-Club and
 MegaPeer (search and result pages open to guests), Bitru (behind Cloudflare,
 so through FlareSolverr) and AniLiberty (AniLibria's anime dubs, a JSON API).
-Rutracker, Kinozal and Toloka need an account, so they aren't here (Knaben
-already carries Rutracker). Never raise: [] on failure."""
+Kinozal and Toloka need an account and aren't here. Rutracker does too, and
+is, with a throwaway account (2026-12-28, RutrackerScraper below).
+Never raise: [] on failure."""
 
 import asyncio
 import html as _html
 import re
+import time
 import urllib.parse
 
 import httpx
 
 from .base import Scraper, Torrent, hash_from_magnet, parse_size
-from .regional import CHROME, Gate, _page, cf_page
+from .regional import CHROME, Gate, _limited, _page, _resting, cf_page
+from ..urlvalidate import bounded_get
 
 _MAX_DETAIL = 6
 _MAGNET = re.compile(r'(magnet:\?xt=urn:btih:[^"\'<>\s]+)')
@@ -260,3 +263,135 @@ class AniLibertyScraper(Scraper):
                                    magnet=t.get("magnet"), languages=["Russian"],
                                    posted=t.get("created_at") or t.get("updated_at")))
         return out
+
+
+# Rutracker sections that look like video but aren't the film: phone and PSP
+# encodes, trailers, separate dubbing tracks, soundtracks
+_RT_NOT_VIDEO = re.compile(r"смартфон|кпк|3gp|psp|трейлер|дорожк|саундтрек|soundtrack|"
+                           r"lossless|lossy", re.I)
+_RT_ROW = re.compile(r'<tr id="trs-tr-(\d+)".*?</tr>', re.S)
+
+
+class RutrackerScraper(Scraper):
+    """Rutracker (rutracker.org): the biggest Russian tracker. Its search and
+    topic pages need an account (INFINITERRA_RUTRACKER_USER/_PASS, a
+    throwaway made 2026-12-28) and sit behind Cloudflare: FlareSolverr clears
+    the check, then the login is posted with the solver's cookie and user
+    agent (FlareSolverr itself doesn't post forms). Both are kept and redone
+    when a page comes back refused or logged out. Search rows give section,
+    name, size and seeders; the magnet is on each topic's page."""
+    name = "rutracker"
+    # a search is one results page and up to 6 topic pages
+    gate = Gate(burst=8, every=1.0, patience=5.0)
+    _session: tuple[str, str] | None = None       # (user agent, cookie header)
+    _failed_at = 0.0
+    _lock: asyncio.Lock | None = None
+    # topic id -> (until, info hash): a topic's torrent is replaced now and then
+    _hashes: dict[str, tuple[float, str]] = {}
+
+    def __init__(self, base_url: str, user: str | None, password: str | None,
+                 solver_url: str | None):
+        self.base_url = base_url.rstrip("/")
+        self.user, self.password = user, password
+        self.solver_url = (solver_url or "").rstrip("/")
+
+    async def _login(self, client, stale: tuple | None) -> tuple[str, str] | None:
+        cls = type(self)
+        if cls._lock is None:
+            cls._lock = asyncio.Lock()
+        async with cls._lock:
+            if cls._session is not stale:      # another search logged in meanwhile
+                return cls._session
+            # a failed login waits ten minutes: repeated failures bring a captcha
+            if time.monotonic() - cls._failed_at < 600:
+                return None
+            cls._session = None
+            try:
+                r = await client.post(self.solver_url, timeout=100, json={
+                    "cmd": "request.get", "url": f"{self.base_url}/forum/login.php",
+                    "maxTimeout": 90000})
+                sol = r.json().get("solution") or {}
+                ua = sol.get("userAgent") or ""
+                jar = {c["name"]: c["value"] for c in sol.get("cookies") or []
+                       if c.get("name") and c.get("value") is not None}
+                form = urllib.parse.urlencode({
+                    "login_username": self.user, "login_password": self.password,
+                    "login": "вход"}, encoding="cp1251")
+                r = await client.post(
+                    f"{self.base_url}/forum/login.php", content=form, timeout=30,
+                    follow_redirects=False, headers={
+                        "User-Agent": ua, "Cookie": "; ".join(f"{k}={v}" for k, v in jar.items()),
+                        "Content-Type": "application/x-www-form-urlencoded",
+                        "Referer": f"{self.base_url}/forum/login.php"})
+                for k, v in r.cookies.items():
+                    jar[k] = v
+            except (httpx.HTTPError, ValueError, AttributeError, KeyError, TypeError):
+                jar, ua = {}, ""
+            if not jar.get("bb_session"):
+                cls._failed_at = time.monotonic()
+                return None
+            cls._session = (ua, "; ".join(f"{k}={v}" for k, v in jar.items()))
+            return cls._session
+
+    async def _get(self, client, path: str) -> str | None:
+        """A page as the logged-in user; logs in again once if refused."""
+        if _resting(self.base_url) or not await self.gate.take():
+            return None
+        session = type(self)._session or await self._login(client, None)
+        for attempt in (0, 1):
+            if not session:
+                return None
+            try:
+                r = await bounded_get(client, f"{self.base_url}/forum/{path}", headers={
+                    "User-Agent": session[0], "Cookie": session[1]})
+            except (httpx.HTTPError, ValueError, RuntimeError):
+                return None
+            if r.status_code == 429:
+                _limited(self.base_url, r)
+                return None
+            text = r.content.decode("cp1251", "replace") if r.status_code == 200 else ""
+            if text and "logout" in text.lower():
+                return text
+            if attempt == 0:
+                session = await self._login(client, session)
+        return None
+
+    async def search(self, client, query, media_type, imdb_id=None, season=None, episode=None):
+        if not (self.user and self.password and self.solver_url):
+            return []
+        q = urllib.parse.quote_plus(_site_query(query), encoding="cp1251", errors="ignore")
+        page = await self._get(client, f"tracker.php?nm={q}")
+        if not page:
+            return []
+        rows = []
+        for m in _RT_ROW.finditer(page):
+            row = m.group(0)
+            cat = re.search(r'tracker\.php\?f=\d+">([^<]+)', row)
+            topic = re.search(r'viewtopic\.php\?t=(\d+)">([^<]+)</a>', row)
+            if not topic or not cat:
+                continue
+            section = _html.unescape(cat.group(1))
+            if _NOT_VIDEO.search(section) or _RT_NOT_VIDEO.search(section):
+                continue
+            size = re.search(r'tor-size" data-ts_text="(\d+)"', row)
+            seeds = re.search(r'<b class="seedmed">(\d+)</b>', row)
+            rows.append((topic.group(1), ru_title(topic.group(2)),
+                         int(size.group(1)) if size else None,
+                         int(seeds.group(1)) if seeds else None))
+        rows.sort(key=lambda r: -(r[3] or 0))
+
+        async def one(tid, title, size, seeders):
+            hit = self._hashes.get(tid)
+            h = hit[1] if hit and hit[0] > time.monotonic() else None
+            if not h:
+                detail = await self._get(client, f"viewtopic.php?t={tid}")
+                mm = _MAGNET.search(detail or "")
+                h = hash_from_magnet(mm.group(1)) if mm else None
+                if h:
+                    if len(self._hashes) > 20000:
+                        self._hashes.clear()
+                    self._hashes[tid] = (time.monotonic() + 86400, h)
+            return Torrent(info_hash=h, title=title, size=size, seeders=seeders,
+                           tracker="rutracker", languages=["Russian"]) if h else None
+        got = await asyncio.gather(*(one(*r) for r in rows[:_MAX_DETAIL]))
+        return [t for t in got if t]

@@ -42,12 +42,15 @@ SOURCES = {
     "therarbg": ("TheRARBG", T), "tgx": ("TorrentGalaxy", T),
     "eztv": ("EZTV", T), "yts": ("YTS", T), "x1337x": ("1337x", T),
     "bitsearch": ("Bitsearch", T), "limetorrents": ("LimeTorrents", T),
-    "uindex": ("UIndex", T), "bt4g": ("BT4G", T), "rutor": ("Rutor", T),
+    "uindex": ("UIndex", T), "bt4g": ("BT4G", T), "rutor": ("Rutor (Russian)", T),
     "torrentdownloads": ("TorrentDownloads", T), "torlock": ("Torlock", T),
     "extto": ("ExtTo", T), "torrentz": ("Torrentz", T),
     "kickass": ("Kickass Torrents", T), "torrentcsv": ("Torrents-CSV", T),
+    "extremlym": ("ExtremlymTorrents", T),
     "sktorrent": ("SkTorrent (Czech/Slovak)", T), "tamilmv": ("1TamilMV (Indian)", T),
-    "torrent9": ("Torrent9 (French)", T), "nnmclub": ("NNM-Club (Russian)", T),
+    "torrent9": ("Torrent9 (French)", T), "onelou": ("1lou (Chinese)", T),
+    "pepetorrent": ("Pepetorrent (French)", T),
+    "nnmclub": ("NNM-Club (Russian)", T), "rutracker": ("Rutracker (Russian)", T),
     "megapeer": ("MegaPeer (Russian)", T), "bitru": ("Bitru (Russian)", T),
     "aniliberty": ("AniLiberty (Russian anime)", T),
     "pelispanda": ("PelisPanda (Spanish)", T), "cinecalidad": ("Cinecalidad (Latino)", T),
@@ -61,7 +64,7 @@ SOURCES = {
     "comet": ("Comet", A), "torrentio": ("Torrentio", A),
     "torrentio_np": ("Torrentio (notprod)", A),
     "torrentio_ru": ("Torrentio (stremio.ru)", A),
-    "torrentsdb": ("TorrentsDB", A), "peerflix": ("Peerflix", A),
+    "peerflix": ("Peerflix", A),
     "meteor": ("Meteor", A), "mediafusion": ("MediaFusion", A),
     "stremthru_torz": ("StremThru Torz", A), "cauldron": ("Cauldron", A),
     "orion": ("Orion", A),
@@ -70,13 +73,19 @@ SOURCES = {
     **{n: (label, D) for n, (label, _) in _RUNNER.items()},
 }
 NEEDS_KEY = {"torrentclaw", "orion"}
+# run with the server's own account (a key or a login), for everyone: in "all
+# indexers" whenever the server has it
+HOST_KEY = {"pepetorrent", "rutracker", "extremlym"}
 
 
 def paused(name: str) -> bool:
     """A source that needs a key is checked only when the host has its own."""
     s = get_settings()
-    own = {"torrentclaw": s.torrentclaw_api_key, "orion": s.orion_api_key}
-    return name in NEEDS_KEY and not own.get(name)
+    own = {"torrentclaw": s.torrentclaw_api_key, "orion": s.orion_api_key,
+           "pepetorrent": s.pepetorrent_api_key,
+           "rutracker": s.rutracker_user and s.rutracker_pass and s.flaresolverr_url,
+           "extremlym": s.extremlym_user and s.extremlym_pass}
+    return name in NEEDS_KEY | HOST_KEY and not own.get(name)
 
 _MOVIE = ("The Shawshank Redemption 1994", "movie", "tt0111161", None, None)
 _ANIME = ("One Piece", "series", "tt0388629", None, None)
@@ -87,9 +96,11 @@ _EXAMPLES = {
     "tsukihime": ("One Piece", "series", "tt0388629", 1, 1),
     "eztv": ("Breaking Bad", "series", "tt0903747", None, None),
     "tamilmv": ("Sardar", "movie", None, None, None),
+    "onelou": ("Oppenheimer", "movie", "tt15398776", None, None),
+    "pepetorrent": ("Intouchables", "movie", "tt1675434", None, None),
     **dict.fromkeys(("torrent9", "pelispanda", "cinecalidad", "mejortorrent", "lamovie"),
                     ("Oppenheimer", "movie", "tt15398776", None, None)),
-    **dict.fromkeys(("nnmclub", "megapeer", "bitru"),
+    **dict.fromkeys(("nnmclub", "megapeer", "bitru", "rutracker"),
                     ("Intouchables", "movie", "tt1675434", None, None)),
     "aniliberty": ("Naruto Shippuden", "series", None, None, None),
     "kimcartoon": ("One Piece", "series", None, 1, 1),
@@ -97,7 +108,9 @@ _EXAMPLES = {
     "anipm": ("One Piece", "series", None, 1, 1),
     # provider runner sources: something each one carries
     "moviesdrives": ("Project Hail Mary", "movie", "tt12042730", None, None),
-    "hdhub4u": ("RRR", "movie", "tt8178634", None, None),
+    # Oppenheimer: its links sit on file hosts that answer; RRR's are mostly Google Drive (429s)
+    "hdhub4u": ("Oppenheimer", "movie", "tt15398776", None, None),
+    "4khdhub": ("Oppenheimer", "movie", "tt15398776", None, None),
     "cinejoy": ("The Batman", "movie", "tt1877830", None, None),
     "kisskh": ("A Business Proposal", "series", "tt14819828", 1, 1),
     **dict.fromkeys(("anikoto", "reanime"), ("One Piece", "series", "tt0388629", 1, 1)),
@@ -284,15 +297,37 @@ def every_provider() -> list[str]:
     s = get_settings()
     zilean = bool(s.zilean_url and "localhost" not in s.zilean_url)
     return [n for n in SOURCES if available(n) and n not in NEEDS_KEY
-            and (n != "zilean" or zilean)]
+            and not (n in HOST_KEY and paused(n)) and (n != "zilean" or zilean)]
+
+
+# the language of a source's releases, where it isn't mostly English: on the
+# status board each language's sources sit together, after the general ones
+LANGUAGE = {
+    "onelou": "Chinese", "sktorrent": "Czech/Slovak",
+    "torrent9": "French", "pepetorrent": "French", "tamilmv": "Indian",
+    "cinecalidad": "Latino", "lamovie": "Latino",
+    "rutor": "Russian", "nnmclub": "Russian", "megapeer": "Russian", "bitru": "Russian",
+    "rutracker": "Russian", "aniliberty": "Russian",
+    "pelispanda": "Spanish", "mejortorrent": "Spanish",
+}
+_GROUP_ORDER = {T: 0, A: 1, D: 2}
+
+
+def _board_order(r: dict):
+    """Within each group: the general sources A to Z, then each language's
+    sources together, the languages A to Z and their sources A to Z."""
+    lang = LANGUAGE.get(r["id"])
+    return (_GROUP_ORDER.get(r["group"], 9), lang is not None, lang or "",
+            r["label"].casefold())
 
 
 def statuses() -> list[dict]:
     rows = _load()
-    return [{"id": name, "label": label, "group": group,
-             "needsKey": paused(name), "checking": name in _checking,
-             **rows.get(name, {})}
-            for name, (label, group) in SOURCES.items() if available(name)]
+    out = [{"id": name, "label": label, "group": group, "language": LANGUAGE.get(name),
+            "needsKey": paused(name), "checking": name in _checking,
+            **rows.get(name, {})}
+           for name, (label, group) in SOURCES.items() if available(name)]
+    return sorted(out, key=_board_order)
 
 
 def row(name: str) -> dict | None:

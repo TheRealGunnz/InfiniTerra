@@ -97,22 +97,79 @@ class BitsearchScraper(Scraper):
         return out
 
 
+# the RSS refuses httpx's own user agent (403)
+_BROWSER = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                          "(KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"}
+
+
 class LimeTorrentsScraper(Scraper):
-    """limetorrents — rows carry itorrents.net/torrent/{HASH}.torrent links;
-    hash is directly extractable, seeds in tdseed. No detail fetch needed."""
+    """limetorrents: its search page takes 30-40 seconds to finish (measured
+    2026-12-28: the top comes at once, the results half a minute later), but
+    its RSS search (/searchrss/{query}/) answers in under a second with the
+    same fields: name, size in bytes, seeds, date, and the info hash in the
+    itorrents.net enclosure. It gives 40 a query: newest first, or the most
+    seeded with ?sort=seeds; both are asked and merged (up to 80, where the
+    page gave 40). The page is the fallback if the RSS fails."""
     name = "limetorrents"
     _LINK = re.compile(
         r'href="(https?://itorrents\.net/torrent/([0-9a-fA-F]{40})[^"]*)"', re.I)
+    _HASH = re.compile(r"itorrents\.net/torrent/([0-9a-fA-F]{40})", re.I)
+    # its sections: Movies, TV shows, Anime, Music, Games, Applications, Other
+    _VIDEO = re.compile(r"movie|tv|anime", re.I)
 
     def __init__(self, base_url: str):
         self.base_url = base_url.rstrip("/")
 
     async def search(self, client, query, media_type, imdb_id=None, season=None, episode=None):
+        q = urllib.parse.quote(query, safe="")
+        feeds = await asyncio.gather(*(self._rss(client, f"{self.base_url}/searchrss/{q}/{tail}")
+                                       for tail in ("", "?sort=seeds")))
+        if all(f is None for f in feeds):
+            return await self._page(client, q)
+        out, seen = [], set()
+        for feed in feeds:
+            for t in feed or []:
+                if t.info_hash not in seen:
+                    seen.add(t.info_hash)
+                    out.append(t)
+        return out
+
+    async def _rss(self, client, url) -> list[Torrent] | None:
         try:
-            r = await bounded_get(client, f"{self.base_url}/search/all/{urllib.parse.quote(query, safe='')}/")
+            r = await bounded_get(client, url, headers=_BROWSER)
+            if r.status_code != 200:
+                return None
+            # Cloudflare appends a script after the feed
+            text = r.text
+            end = text.rfind("</rss>")
+            root = safe_xml(text[:end + 6] if end >= 0 else text)
+        except (httpx.HTTPError, ValueError, RuntimeError):
+            return None
+        except Exception:      # a broken feed: ElementTree.ParseError
+            return None
+        out = []
+        for item in root.iter("item"):
+            enc = item.find("enclosure")
+            m = self._HASH.search(enc.get("url", "") if enc is not None else "")
+            cat = item.findtext("category") or ""
+            if not m or (cat and not self._VIDEO.search(cat)):
+                continue
+            h = m.group(1).lower()
+            seeds = re.search(r"Seeds:\s*([\d,]+)", item.findtext("description") or "")
+            out.append(Torrent(
+                info_hash=h, title=_html.unescape(item.findtext("title") or "").strip(),
+                size=parse_size((item.findtext("size") or "").strip() or None),
+                seeders=int(seeds.group(1).replace(",", "")) if seeds else None,
+                tracker="limetorrents", magnet=f"magnet:?xt=urn:btih:{h}",
+                posted=item.findtext("pubDate")))
+        return out
+
+    async def _page(self, client, q) -> list[Torrent]:
+        try:
+            r = await bounded_get(client, f"{self.base_url}/search/all/{q}/", headers=_BROWSER)
             if r.status_code != 200:
                 return []
-        except httpx.HTTPError:
+        except (httpx.HTTPError, ValueError, RuntimeError):
             return []
         out = []
         for m in self._LINK.finditer(r.text):

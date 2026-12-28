@@ -55,10 +55,21 @@ async def plays(url: str, headers: dict | None = None) -> tuple[bool, str]:
 
 
 async def any_plays(found, tries: int = 3) -> tuple[bool, str]:
-    """True when one of the first few results plays."""
-    last = "no links"
-    for t in list(found)[:tries]:
+    """True when one of the first few results plays. A file host that refused
+    (403/429, e.g. a throttled Google Drive) is skipped for the rest of the list,
+    so the links on other hosts still get a turn."""
+    from urllib.parse import urlparse
+    last, tried, refused = "no links", 0, set()
+    for t in list(found)[:12]:
+        host = urlparse(t.magnet).netloc
+        if host in refused:
+            continue
         ok, last = await plays(t.magnet, getattr(t, "proxy_headers", None))
         if ok:
             return True, last
+        if last.startswith(("HTTP 403", "HTTP 429")):
+            refused.add(host)
+        tried += 1
+        if tried >= tries:
+            break
     return False, last

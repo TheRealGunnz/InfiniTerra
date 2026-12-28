@@ -55,8 +55,11 @@ CASES = {
                dict(FRIEREN, imdb="anilist:154587", kind="anime-id")],
     "tsukihime": [dict(OP, s=1, e=1, kind="anime-ep"), dict(FRIEREN, s=1, e=1, kind="anime-ep")],
     "tamilmv": [M("Sardar", None, 2022), M("Vikram", None, 2022)],
+    "onelou": [OPP, DUNE2],
+    "pepetorrent": [INTOUCH, OPP],
     **dict.fromkeys(["torrent9", "pelispanda", "cinecalidad", "mejortorrent", "lamovie"], [OPP, DUNE2]),
-    **dict.fromkeys(["nnmclub", "megapeer", "bitru", "rutor", "sktorrent"], [INTOUCH, OPP]),
+    **dict.fromkeys(["nnmclub", "megapeer", "bitru", "rutor", "sktorrent", "rutracker"],
+                    [INTOUCH, OPP]),
     "aniliberty": [A("Naruto Shippuden", None, alias="Naruto: Shippuuden"), FRIEREN],
     "kimcartoon": [S("One Piece", None, 1, 1), S("Frieren", None, 1, 1)],
     "wcotv": [S("The Wingfeather Saga", None, 4, 7), S("SpongeBob SquarePants", "tt0206512", 1, 1)],
@@ -170,7 +173,7 @@ async def _audit(name, sem):
             except Exception as e:
                 res.append(dict(case="Oppenheimer", error=str(e)[:100]))
             return name, res
-        if name in ss.NEEDS_KEY and ss.paused(name):
+        if ss.paused(name):
             return name, [dict(case="-", skipped="needs a key the server doesn't have")]
         res = []
         for c in CASES.get(name, GEN):

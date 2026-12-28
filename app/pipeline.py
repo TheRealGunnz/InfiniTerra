@@ -33,7 +33,8 @@ from .nzb_services import build_nzb_service
 from .usenet import EasynewsSource, UsenetRefused, usenet_query
 from .scrapers.newznab import NewznabScraper
 from .scrapers import Torrent
-from .scrapers.addon import (AddonScraper, DirectAddonScraper, MirroredAddonScraper, cauldron_url,
+from .scrapers.addon import (AddonScraper, DirectAddonScraper, MediaFusionScraper,
+                             MirroredAddonScraper, cauldron_url,
                              comet_url, hdhub_url, orion_url,
                              stremthru_torz_url)
 from .scrapers.tsukihime import TsukiHimeScraper
@@ -45,10 +46,12 @@ from .scrapers.anipm import AniPMScraper
 from .scrapers.knaben import KnabenScraper
 from .scrapers.nekobt import NekoBTScraper
 from .scrapers.nyaa import NyaaScraper
-from .scrapers.regional import (SkTorrentScraper, TamilMVScraper, Torrent9Scraper,
-                                TorrentsCsvScraper)
+from .scrapers.regional import (ExtremlymScraper, SkTorrentScraper, TamilMVScraper,
+                                Torrent9Scraper, TorrentsCsvScraper)
+from .scrapers.chinese import OneLouScraper
+from .scrapers.french import PepetorrentScraper
 from .scrapers.russian import (AniLibertyScraper, BitruScraper, MegaPeerScraper,
-                               NnmClubScraper)
+                               NnmClubScraper, RutrackerScraper)
 from .scrapers.spanish import CinecalidadScraper, MejorTorrentScraper, LaMovieScraper, PelisPandaScraper
 from .scrapers.publicindex import (BT4GScraper, BitsearchScraper,
                                    ExtToScraper, LimeTorrentsScraper, RutorScraper,
@@ -126,10 +129,15 @@ def _build_scrapers(config: UserConfig):
         "torrentz": TorrentzScraper(s.torrentz_url),
         "kickass": KickassScraper(s.kickass_url),
         "torrentcsv": TorrentsCsvScraper(s.torrentcsv_url),
+        "extremlym": ExtremlymScraper(s.extremlym_url, s.extremlym_user, s.extremlym_pass),
         "sktorrent": SkTorrentScraper(s.sktorrent_url),
         "tamilmv": TamilMVScraper(s.tamilmv_url),
         "torrent9": Torrent9Scraper(s.torrent9_url),
+        "onelou": OneLouScraper(s.onelou_url),
+        "pepetorrent": PepetorrentScraper(s.pepetorrent_url, s.pepetorrent_api_key),
         "nnmclub": NnmClubScraper(s.nnmclub_url),
+        "rutracker": RutrackerScraper(s.rutracker_url, s.rutracker_user, s.rutracker_pass,
+                                      s.flaresolverr_url),
         "megapeer": MegaPeerScraper(s.megapeer_url),
         "bitru": BitruScraper(s.bitru_url),
         "aniliberty": AniLibertyScraper(s.aniliberty_url),
@@ -138,9 +146,8 @@ def _build_scrapers(config: UserConfig):
         "cinecalidad": CinecalidadScraper(s.cinecalidad_url),
         "mejortorrent": MejorTorrentScraper(s.mejortorrent_url),
         "torrentio": AddonScraper("torrentio", s.torrentio_url),
-        "torrentsdb": AddonScraper("torrentsdb", s.torrentsdb_url),
         "peerflix": AddonScraper("peerflix", s.peerflix_url, reads_kitsu=False),
-        "mediafusion": AddonScraper("mediafusion", s.mediafusion_url, reads_kitsu=False),
+        "mediafusion": MediaFusionScraper("mediafusion", s.mediafusion_url, reads_kitsu=False),
         "torrentio_np": AddonScraper("torrentio_np", s.torrentio_np_url),
         "torrentio_ru": AddonScraper("torrentio_ru", s.torrentio_ru_url),
         "meteor": AddonScraper("meteor", s.meteor_url),
@@ -311,8 +318,8 @@ _PARSE_CACHE: dict[str, object] = {}
 # "Breaking Bad" asked for one episode serves every other episode too
 _QUERY_ONLY = {
     "knaben", "tpb", "x1337x", "tgx", "bitsearch", "limetorrents", "uindex", "bt4g",
-    "rutor", "torrentdownloads", "extto", "torrentz", "kickass", "torrentcsv",
-    "sktorrent", "tamilmv", "torrent9", "nnmclub", "megapeer", "bitru", "aniliberty",
+    "rutor", "torrentdownloads", "extto", "torrentz", "kickass", "torrentcsv", "extremlym",
+    "sktorrent", "tamilmv", "torrent9", "pepetorrent", "nnmclub", "rutracker", "megapeer", "bitru", "aniliberty",
     "pelispanda", "cinecalidad", "mejortorrent", "nyaa", "animetosho", "tokyotosho",
     "nekobt", "subsplease", "zilean"}
 # searches being made now, by cache key: a second user asking the same waits

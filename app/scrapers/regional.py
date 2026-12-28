@@ -1,7 +1,7 @@
 """Sources TorrentsDB also reads (2026-12-23), each checked to work without an
 account: Torrents-CSV (general, JSON API), SkTorrent (Czech/Slovak), 1TamilMV
-(Indian languages, forum) and Torrent9 (French); and the pacing the
-regional sources share. Never raise: [] on failure.
+(Indian languages, forum) and Torrent9 (French); ExtremlymTorrents, with a
+throwaway account (2026-12-28); and the pacing the regional sources share. Never raise: [] on failure.
 Base URLs are env-overridable (app/settings.py), as these sites move."""
 
 import asyncio
@@ -12,7 +12,7 @@ import urllib.parse
 
 import httpx
 
-from .base import Scraper, Torrent, hash_from_magnet, parse_size
+from .base import Scraper, Torrent, hash_from_magnet, hash_from_torrent, parse_size
 from ..urlvalidate import bounded_get
 
 _MAX_DETAIL = 6
@@ -329,4 +329,129 @@ class Torrent9Scraper(Scraper):
             return Torrent(info_hash=h, title=title, size=size, seeders=seeders,
                            tracker="torrent9", magnet=mm.group(1)) if h else None
         got = await asyncio.gather(*(one(*r) for r in rows[:4]))
+        return [t for t in got if t]
+
+
+class ExtremlymScraper(Scraper):
+    """ExtremlymTorrents (extremlymtorrents.ws): general releases, many with
+    Romanian subtitles. Search and .torrent files need an account
+    (INFINITERRA_EXTREMLYM_USER/_PASS, a throwaway made 2026-12-28); its
+    login leaves two lasting cookies (uid, pass), redone when a page sends us
+    back to the login. Rows give name (cut short past ~70 letters), size and
+    seeders; magnets are for paying members only, so the hash and full name
+    come from each result's .torrent (download.php), and are kept. Many rows
+    (old copies of RARBG's) have no .torrent ("File not found", an HTML page):
+    those are remembered for a day and skipped."""
+    name = "extremlym"
+    gate = Gate(burst=8, every=1.0, patience=5.0)
+    _cookie: str | None = None
+    _failed_at = 0.0
+    _lock: asyncio.Lock | None = None
+    # id -> (until, hash, name); an empty hash: the site has no file for it
+    _hashes: dict[str, tuple[float, str, str]] = {}
+    _ROW = re.compile(
+        r'torrents\.php\?cat=(\d+)">.*?alt="([^"]*)".*?file\.php\?id=(\d+).*?<b>([^<]+)</b>'
+        r'.*?<td class=ttable_col2 align=center>([\d.,]+\s*[KMGT]B)</td>\s*'
+        r'<td class=ttable_col1 align=center><b><font color=green><b>(\d+)</b>', re.S)
+    _NOT_VIDEO = re.compile(r"porn|xxx|\+18|music|muzic|game|jocuri|app|soft|ebook|carti", re.I)
+
+    def __init__(self, base_url: str, user: str | None, password: str | None):
+        self.base_url = base_url.rstrip("/")
+        self.user, self.password = user, password
+
+    async def _login(self, client, stale: str | None) -> str | None:
+        cls = type(self)
+        if cls._lock is None:
+            cls._lock = asyncio.Lock()
+        async with cls._lock:
+            if cls._cookie is not stale:
+                return cls._cookie
+            if time.monotonic() - cls._failed_at < 600:
+                return None
+            cls._cookie = None
+            try:
+                r = await client.post(f"{self.base_url}/account-loginy.php", timeout=30,
+                                      follow_redirects=False, headers=CHROME, data={
+                                          "username": self.user, "password": self.password})
+                jar = {k: v for k, v in r.cookies.items()}
+            except httpx.HTTPError:
+                jar = {}
+            if not (jar.get("uid") and jar.get("pass")):
+                cls._failed_at = time.monotonic()
+                return None
+            cls._cookie = "; ".join(f"{k}={v}" for k, v in jar.items())
+            return cls._cookie
+
+    async def _get(self, client, path: str, max_bytes: int = 5_000_000):
+        if _resting(self.base_url) or not await self.gate.take():
+            return None
+        cookie = type(self)._cookie or await self._login(client, None)
+        for attempt in (0, 1):
+            if not cookie:
+                return None
+            try:
+                async with client.stream("GET", f"{self.base_url}/{path}", follow_redirects=False,
+                                         headers={**CHROME, "Cookie": cookie}) as r:
+                    loc = r.headers.get("location") or ""
+                    body = b""
+                    if r.status_code == 200:
+                        async for chunk in r.aiter_bytes(64 * 1024):
+                            body += chunk
+                            if len(body) > max_bytes:
+                                return None
+            except httpx.HTTPError:
+                return None
+            if r.status_code == 429:
+                _limited(self.base_url, r)
+                return None
+            if r.status_code == 200:
+                return body
+            if "login" not in loc or attempt:
+                return None
+            cookie = await self._login(client, cookie)
+        return None
+
+    async def search(self, client, query, media_type, imdb_id=None, season=None, episode=None):
+        if not (self.user and self.password):
+            return []
+        q = urllib.parse.quote_plus(query.strip())
+        raw = await self._get(client, f"torrents-search.php?search={q}")
+        if not raw:
+            return []
+        page = raw.decode("utf-8", "replace")
+        rows, seen = [], set()
+        for row in page.split("<tr>")[1:]:
+            m = self._ROW.search(row)
+            if not m:
+                continue
+            tid = m.group(3)
+            if tid in seen or self._NOT_VIDEO.search(m.group(2)):
+                continue
+            seen.add(tid)
+            rows.append((tid, _html.unescape(m.group(4)).strip(), parse_size(m.group(5)),
+                         int(m.group(6))))
+        rows.sort(key=lambda r: -r[3])
+        now = time.monotonic()
+        rows = [r for r in rows if not ((hit := self._hashes.get(r[0]))
+                                       and hit[0] > now and not hit[1])]
+
+        async def one(tid, title, size, seeders):
+            hit = self._hashes.get(tid)
+            if not hit or hit[0] <= time.monotonic():
+                data = await self._get(client, f"download.php?id={tid}")
+                if data is None:            # not asked (paced) or failed: try again later
+                    return None
+                h = hash_from_torrent(data) or ""
+                nm = re.search(rb"4:name(\d+):", data) if h else None
+                name = data[nm.end():nm.end() + int(nm.group(1))].decode("utf-8", "replace") \
+                    if nm else ""
+                if len(self._hashes) > 20000:
+                    self._hashes.clear()
+                hit = self._hashes[tid] = (time.monotonic() + (30 * 86400 if h else 86400), h, name)
+            if not hit[1]:
+                return None
+            full = hit[2] if hit[2] and title.endswith("...") else title
+            return Torrent(info_hash=hit[1], title=full or title, size=size, seeders=seeders,
+                           tracker="extremlym")
+        got = await asyncio.gather(*(one(*r) for r in rows[:8]))
         return [t for t in got if t]

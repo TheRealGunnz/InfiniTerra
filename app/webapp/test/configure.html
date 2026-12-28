@@ -1102,27 +1102,27 @@ const ST_INSTANCES = [
 ];
 const PROVIDER_GROUPS = [
   ["General", ["knaben","tpb","x1337x","yts","eztv","tgx","bitsearch","limetorrents",
-    "uindex","bt4g","rutor","torrentdownloads","torlock","extto","torrentz","kickass","torrentcsv"]],
-  ["Other languages", ["sktorrent","tamilmv","torrent9","nnmclub","megapeer","bitru",
+    "uindex","bt4g","rutor","torrentdownloads","torlock","extto","torrentz","kickass","torrentcsv","extremlym"]],
+  ["Other languages", ["sktorrent","tamilmv","torrent9","pepetorrent","onelou","nnmclub","rutracker","megapeer","bitru",
     "aniliberty","pelispanda","cinecalidad","lamovie","mejortorrent"]],
   ["Anime", ["nyaa","animetosho","tokyotosho","subsplease","nekobt","seadex","tsukihime"]],
   ["Direct streams", ["kimcartoon","wcotv","anipm","hdhub","4khdhub","hdhub4u","moviesdrives","cinejoy","vidrock",
     "kisskh","anikoto","reanime"]],
   ["Aggregators & self-hosted", ["therarbg","zilean","torrentclaw","dmm","cometnet"]],
-  ["Other Stremio addons", ["comet","torrentio","torrentio_np","torrentio_ru","torrentsdb","peerflix",
+  ["Other Stremio addons", ["comet","torrentio","torrentio_np","torrentio_ru","peerflix",
     "meteor","mediafusion","stremthru_torz","cauldron","orion"]],
 ];
 const PROVIDERS = PROVIDER_GROUPS.flatMap(g => g[1]);
 const NEEDS_KEY = new Set(["torrentclaw", "orion"]);
 // releases in other languages: ticked only by choice
-const OPT_IN = new Set(["sktorrent", "tamilmv", "torrent9", "nnmclub", "megapeer", "bitru",
+const OPT_IN = new Set(["sktorrent", "tamilmv", "torrent9", "pepetorrent", "onelou", "nnmclub", "rutracker", "megapeer", "bitru",
   "aniliberty", "pelispanda", "cinecalidad", "lamovie", "mejortorrent", "kisskh", "anikoto", "reanime"]);
 // aggregators whose results the direct sources and the other addons already
 // bring (measured 2026-12-24: under 1% of results only they had; the
-// Torrentio mirrors return Torrentio's own; TorrentsDB rate-limits everyone and
-// Peerflix is down): still offered, ticked only by choice
+// Torrentio mirrors return Torrentio's own; Peerflix is down): still offered,
+// ticked only by choice
 const REDUNDANT = new Set(["torrentio_np", "torrentio_ru", "mediafusion", "cauldron",
-  "torrentsdb", "peerflix"]);
+  "peerflix"]);
 
 function tab(btn) {
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b===btn));

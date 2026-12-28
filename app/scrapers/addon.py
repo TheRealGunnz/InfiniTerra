@@ -1,6 +1,6 @@
 """Generic "Stremio addon as source" scraper (Comet pattern).
 Any addon endpoint serving /stream/{type}/{id}.json with infoHash streams
-becomes an indexer: Torrentio, TorrentsDB, Peerflix, MediaFusion, Comet,
+becomes an indexer: Torrentio, Peerflix, MediaFusion, Comet,
 StremThru Torz, Cauldron, Orion, Jackettio, AIOStreams — even other
 InfiniTerra instances."""
 
@@ -287,3 +287,55 @@ class MirroredAddonScraper(AddonScraper):
                 return []
             task = self._pending[key] = asyncio.ensure_future(get())
         return await asyncio.shield(task)
+
+
+class MediaFusionScraper(AddonScraper):
+    """MediaFusion answers 25 streams a title unless configured. Its settings
+    can't be written into the URL by us: the instance encrypts them
+    (POST /encrypt-user-data), and the answer is the path to ask under. Asked
+    for 100 streams (the most the instance gives, measured 2026-12-28), at
+    most 34 a resolution, which spreads them over 2160p, 1080p and 720p (at
+    50, 2160p and 1080p took them all; at 25, a quarter had no resolution).
+    Scrapers are made for each request, so the path is kept for the process,
+    and made again each day in case the instance changes its key; until one
+    is made, the plain address (25 streams) is used."""
+    CONFIG = {"max_streams": 100, "max_streams_per_resolution": 34}
+    _REFRESH = 86400
+    _RETRY = 600
+    # plain address -> (made at, configured address); -> last try
+    _made: dict[str, tuple[float, str]] = {}
+    _tried: dict[str, float] = {}
+    _lock: asyncio.Lock | None = None
+
+    def __init__(self, name: str, base_url: str, **kw):
+        super().__init__(name, base_url, **kw)
+        self.plain_url = self.base_url
+
+    async def _configured(self, client) -> str:
+        import time
+        cls, plain = type(self), self.plain_url
+        made = cls._made.get(plain)
+        now = time.monotonic()
+        if (made and now - made[0] < self._REFRESH) or now - cls._tried.get(plain, -1e9) < self._RETRY:
+            return made[1] if made else plain
+        if cls._lock is None:
+            cls._lock = asyncio.Lock()
+        async with cls._lock:
+            made = cls._made.get(plain)
+            if (made and time.monotonic() - made[0] < self._REFRESH) \
+                    or time.monotonic() - cls._tried.get(plain, -1e9) < self._RETRY:
+                return made[1] if made else plain
+            cls._tried[plain] = time.monotonic()
+            try:
+                r = await client.post(f"{plain}/encrypt-user-data", json=self.CONFIG, timeout=20)
+                secret = r.json().get("encrypted_str") if r.status_code == 200 else None
+            except (httpx.HTTPError, ValueError, AttributeError):
+                secret = None
+            if isinstance(secret, str) and re.fullmatch(r"[A-Za-z0-9_\-=.]+", secret):
+                made = cls._made[plain] = (time.monotonic(), f"{plain}/{secret}")
+            # a failed refresh keeps yesterday's path rather than drop to 25
+            return made[1] if made else plain
+
+    async def fetch_streams(self, client, media_type, imdb_id, season, episode) -> list[dict]:
+        self.base_url = await self._configured(client)
+        return await super().fetch_streams(client, media_type, imdb_id, season, episode)
