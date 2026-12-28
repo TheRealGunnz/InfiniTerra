@@ -23,6 +23,8 @@ LIMITS = {
     "comet": (8, 0.5), "meteor": (8, 0.5), "mediafusion": (8, 0.5),
     "stremthru_torz": (8, 0.5), "cauldron": (8, 0.5), "peerflix": (4, 1.0),
     "orion": (4, 2.0),
+    # a search page and an episode page a title; untested past that
+    "miruro": (4, 1.0),
     # 429s past their Retry-After when pushed
     "sktorrent": (3, 3.0), "tamilmv": (3, 3.0),
     # a search costs up to 11 requests (topics, .torrent files); its own Gate

@@ -77,15 +77,18 @@ def test_the_button_leaves_standard_sources_alone(net, store):
 
 def test_rest_between_checks_whoever_asks(store):
     rows, made, _ = store
-    rows.update(yts=status(True, age=2 * 3600), tpb=status(False, age=20 * 60),
-                bt4g=status(False, age=30 * 60), nyaa=status(True, age=3 * 3600))
+    # a pass rests 2 hours: one that passed a 30-minute retry is checked again
+    # by the next 3-hourly round, 2.5 hours on (eztv)
+    rows.update(yts=status(True, age=90 * 60), tpb=status(False, age=20 * 60),
+                bt4g=status(False, age=30 * 60), nyaa=status(True, age=3 * 3600),
+                eztv=status(True, age=150 * 60))
 
     async def go():
-        tasks = ss.start(["yts", "tpb", "bt4g", "nyaa", "orion", "nope", "nyaa"])
+        tasks = ss.start(["yts", "tpb", "bt4g", "nyaa", "orion", "nope", "nyaa", "eztv"])
         assert ss.start(["bt4g"]) == [tasks[0]], "a running check is shared"
         await asyncio.gather(*tasks)
     asyncio.run(go())
-    assert sorted(made) == ["bt4g", "nyaa"]
+    assert sorted(made) == ["bt4g", "eztv", "nyaa"]
     assert ss.json.loads(ss._FILE.read_text())["bt4g"]["ok"] is True
 
 
@@ -131,12 +134,27 @@ def test_board_endpoints_and_member_key(store, monkeypatch):
     assert c.post("/api/format-preview", json={}).status_code == 200
 
 
-def test_every_provider_on_the_page_is_known():
+@pytest.mark.parametrize("page", ["configure.html", "test/configure.html"])
+def test_the_pages_list_the_sources_as_the_status_board_does(page):
+    # every source, in the board's groups and order, under the board's labels
+    import json
     import re
     from pathlib import Path
-    page = (Path(sc.__file__).parent / "webapp" / "configure.html").read_text()
-    part = page[page.index("const PROVIDER_GROUPS"):page.index("const PROVIDERS =")]
-    assert set(re.findall(r'"([a-z0-9_]+)"', part)) == set(ss.SOURCES)
+    text = (Path(sc.__file__).parent / "webapp" / page).read_text()
+    groups = text[text.index("const PROVIDER_GROUPS = ["):text.index("const PROVIDER_LABELS")]
+    listed = [(g, re.findall(r'"([^"]+)"', ids))
+              for g, ids in re.findall(r'\["([^"]+)", \[(.*?)\]\]', groups, re.S)]
+    labels = json.loads(re.search(r"const PROVIDER_LABELS = (\{.*?\});", text).group(1))
+    # every source, whatever logins this server has (statuses() leaves out
+    # the ones it can't use), in the board's order
+    board = sorted(({"id": n, "label": label, "group": group}
+                    for n, (label, group) in ss.SOURCES.items()), key=ss._board_order)
+    heads = {"Torrents": "Torrent sites"}
+    want: dict[str, list[str]] = {}
+    for r in board:
+        want.setdefault(heads.get(r["group"], r["group"]), []).append(r["id"])
+    assert listed == list(want.items())
+    assert labels == {r["id"]: r["label"] for r in board}
 
 
 def test_own_zilean_is_tested_instead_of_the_standard_one(net):

@@ -148,6 +148,9 @@ async def direct_playback(secret: str, token: str, request: Request):
     elif "anipm.pk" in url:
         from ..scrapers.anipm import resolve_anipm
         resolver = resolve_anipm
+    elif "miruro.cx" in url:
+        from ..scrapers.miruro import resolve_miruro
+        resolver = resolve_miruro
     else:
         resolver = resolve_direct
     try:
@@ -167,6 +170,9 @@ async def direct_playback(secret: str, token: str, request: Request):
                         "Referer": ref}
                 if "settlar" in target or "anipm.pk" in url:
                     hdrs["Origin"] = "https://embed.settlar.io"
+                if "miruro.cx" in url:
+                    from ..scrapers.miruro import headers_of
+                    hdrs = {"User-Agent": hdrs["User-Agent"], **headers_of(url)}
                 try:
                     pr = await client.get(target, headers=hdrs, timeout=20)
                 except httpx.HTTPError:

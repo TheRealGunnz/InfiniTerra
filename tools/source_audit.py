@@ -67,6 +67,7 @@ CASES = {
     "kimcartoon": [S("One Piece", None, 1, 1), S("Frieren", None, 1, 1)],
     "wcotv": [S("The Wingfeather Saga", None, 4, 7), S("Courage the Cowardly Dog", "tt0220880", 1, 1)],
     "anipm": [S("One Piece", None, 1, 1), S("Frieren", None, 1, 1)],
+    "miruro": [S("One Piece", "tt0388629", 1, 1), S("Frieren: Beyond Journey's End", "tt22248376", 2, 1)],
     "kisskh": [S("Perfect Crown", "tt39333617", 1, 1), S("A Business Proposal", "tt14819828", 1, 1)],
     **dict.fromkeys(["anikoto", "reanime"], [S("One Piece", "tt0388629", 1, 1),
                                              S("Frieren", "tt22248376", 1, 1)]),
@@ -76,7 +77,7 @@ CASES = {
     "vidrock": [DEADPOOL],
     "orion": [OPP],     # 100 links a day: one title
 }
-DIRECT = {"kimcartoon", "wcotv", "anipm", "hdhub", *RUNNER}
+DIRECT = {"kimcartoon", "wcotv", "anipm", "miruro", "hdhub", *RUNNER}
 
 
 def queries(c, by_id, local=()):

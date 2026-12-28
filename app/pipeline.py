@@ -43,6 +43,7 @@ from .scrapers.eztv import EZTVScraper
 from .scrapers.kimcartoon import KimCartoonScraper
 from .scrapers.wcotv import WCOTvScraper
 from .scrapers.anipm import AniPMScraper
+from .scrapers.miruro import MiruroScraper, headers_of as miruro_headers
 from .scrapers.knaben import KnabenScraper
 from .scrapers.nekobt import NekoBTScraper
 from .scrapers.nyaa import NyaaScraper
@@ -94,7 +95,7 @@ _LONG_ENTRY = 30
 # most torrents whose state is asked of the debrid services for one request
 _MAX_CHECKED = 200
 # direct sources: there is one copy of an episode, with no release name to judge
-_EXEMPT = ("kimcartoon", "wcotv", "anipm")
+_EXEMPT = ("kimcartoon", "wcotv", "anipm", "miruro")
 from .scrapers.runner import RUNNER, runner_scraper  # noqa: E402
 _DIRECT = (*_EXEMPT, "hdhub", *RUNNER)
 
@@ -504,6 +505,7 @@ _DIRECT_MAKERS = {
     "kimcartoon": (lambda s: KimCartoonScraper(s.kimcartoon_url), "KC"),
     "wcotv": (lambda s: WCOTvScraper(s.wcotv_url), "WCO"),
     "anipm": (lambda s: AniPMScraper(s.anipm_url), "APM"),
+    "miruro": (lambda s: MiruroScraper(s.miruro_url), "MIR"),
     "hdhub": (lambda s: DirectAddonScraper("hdhub", hdhub_url(s.hdhub_url), reads_kitsu=False),
               "HDH"),
     **{n: ((lambda s, n=n: runner_scraper(n, s.providers_url)), short)
@@ -1173,7 +1175,7 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
             url = f"{base}/{secret}/playback/nzb/" + _token(
                 eu=encrypt_config(link), p=pidx, f=None, s=season, e=episode,
                 sig=sigv("nzb", link, pidx, season, episode, None))
-        elif source in ("KC", "WCO", "APM"):
+        elif source in ("KC", "WCO", "APM", "MIR"):
             url = f"{base}/{secret}/playback/direct/" + _token(
                 eu=encrypt_config(link), sig=_csig(cache_key(secret)[:16], "direct", link))
         elif source == "EN":
@@ -1193,6 +1195,10 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
             headers = {"Referer": "https://embed.wcostream.com/" if source == "WCO"
                        else "https://megaplay.buzz/",
                        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Firefox/140"}
+        if source == "MIR":
+            # the headers its stream servers need ride in the link itself
+            headers = {**miruro_headers(link),
+                       "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
         if headers:
             out["behaviorHints"] = {**hints, "proxyHeaders": {"request": headers}}
         return out

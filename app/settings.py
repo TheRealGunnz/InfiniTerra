@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     kimcartoon_url: str = "https://kimcartoon.com.co"
     wcotv_url: str = "https://www.wco.tv"
     anipm_url: str = "https://anipm.pk"
+    miruro_url: str = "https://miruro.cx"
     tpb_url: str = "https://thepiratebay.foundation"
     yts_url: str = "https://yts.bz"
     eztv_url: str = "https://eztvx.to"

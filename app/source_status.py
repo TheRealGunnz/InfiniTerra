@@ -25,9 +25,12 @@ PATIENCE = 35
 _PATIENCE = {"kisskh": 55}
 # Only the Discord status board starts checks (POST /api/sources/check needs
 # its token): every 3 hours, and 30 minutes after a failure. These are the
-# least time between two checks of a source, a little under those, so a
-# restarted bot can't check anything twice in a row.
-REST_OK = 3 * 3600 - 10 * 60
+# least time between two checks of a source, so a restarted bot can't check
+# anything twice in a row. A passed source rests 2 hours, not just under 3: one
+# that passed its 30-minute retry was skipped by the next round 2.5 hours on,
+# went about 6 hours unchecked and greyed out on the configure page, which
+# treats 4 hours as stale (TokyoTosho, 2026-12-28)
+REST_OK = 2 * 3600
 REST_FAILED = 30 * 60 - 5 * 60
 # sources whose checks cost something: Orion's user keys allow 100 links a
 # day, and each check uses one, so it is checked every 3 hours (8 a day),
@@ -67,7 +70,7 @@ SOURCES = {
     "stremthru_torz": ("StremThru Torz", A), "cauldron": ("Cauldron", A),
     "orion": ("Orion", A),
     "kimcartoon": ("KimCartoon (anime)", D), "wcotv": ("WCO", D),
-    "anipm": ("AniPM", D), "hdhub": ("HdHub", D),
+    "anipm": ("AniPM", D), "miruro": ("Miruro (anime)", D), "hdhub": ("HdHub", D),
     **{n: (label, D) for n, (label, _) in _RUNNER.items()},
 }
 NEEDS_KEY = {"torrentclaw", "orion"}
@@ -104,6 +107,7 @@ _EXAMPLES = {
     "kimcartoon": ("One Piece", "series", None, 1, 1),
     "wcotv": ("The Wingfeather Saga", "series", None, 4, 7),
     "anipm": ("One Piece", "series", None, 1, 1),
+    "miruro": ("Frieren: Beyond Journey's End", "series", "tt22248376", 1, 1),
     # provider runner sources: something each one carries
     "moviesdrives": ("Project Hail Mary", "movie", "tt12042730", None, None),
     # titles the user checked on each site by hand (2026-12-28)
@@ -172,12 +176,14 @@ def _scraper(name: str):
     from .pipeline import _build_scrapers
     from .scrapers.addon import DirectAddonScraper, hdhub_url
     from .scrapers.anipm import AniPMScraper
+    from .scrapers.miruro import MiruroScraper
     from .scrapers.kimcartoon import KimCartoonScraper
     from .scrapers.wcotv import WCOTvScraper
     s = get_settings()
     direct = {"kimcartoon": lambda: KimCartoonScraper(s.kimcartoon_url),
               "wcotv": lambda: WCOTvScraper(s.wcotv_url),
               "anipm": lambda: AniPMScraper(s.anipm_url),
+              "miruro": lambda: MiruroScraper(s.miruro_url),
               "hdhub": lambda: DirectAddonScraper(
                   "hdhub", hdhub_url(s.hdhub_url), reads_kitsu=False)}
     from .scrapers.runner import RUNNER, runner_scraper
@@ -260,7 +266,7 @@ async def _search(name: str) -> None:
 
 def _is_direct(name: str) -> bool:
     from .scrapers.runner import RUNNER
-    return name in ("kimcartoon", "wcotv", "anipm", "hdhub") or name in RUNNER
+    return name in ("kimcartoon", "wcotv", "anipm", "miruro", "hdhub") or name in RUNNER
 
 
 async def _orion_error() -> str | None:

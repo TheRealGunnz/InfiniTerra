@@ -1103,18 +1103,22 @@ const ST_INSTANCES = [
   ["Munif", "https://stremthru.13377001.xyz"],
   ["custom…", "custom"],
 ];
+// the Discord status board's groups and order (app/source_status.py _board_order):
+// A-Z by label, sources in other languages last, together by language
 const PROVIDER_GROUPS = [
-  ["General", ["knaben","tpb","x1337x","yts","eztv","tgx","bitsearch","limetorrents",
-    "uindex","bt4g","rutor","torrentdownloads","torlock","extto","torrentz","kickass","torrentcsv","extremlym"]],
-  ["Other languages", ["sktorrent","tamilmv","pepetorrent","onelou","nnmclub","rutracker","megapeer","bitru",
-    "aniliberty","pelispanda","cinecalidad","lamovie","mejortorrent"]],
-  ["Anime", ["nyaa","animetosho","tokyotosho","subsplease","nekobt","seadex","tsukihime"]],
-  ["Direct streams", ["kimcartoon","wcotv","anipm","hdhub","4khdhub","hdhub4u","moviesdrives","cinejoy","vidrock",
-    "kisskh","anikoto","reanime"]],
-  ["Aggregators & self-hosted", ["therarbg","zilean","torrentclaw","dmm","cometnet"]],
-  ["Other Stremio addons", ["comet","torrentio","peerflix",
-    "meteor","mediafusion","stremthru_torz","cauldron","orion"]],
+  ["Torrent sites", [
+    "x1337x","animetosho","bitsearch","bt4g","cometnet","dmm","extremlym","extto","eztv","kickass",
+    "knaben","limetorrents","nekobt","nyaa","seadex","subsplease","tpb","therarbg","tokyotosho",
+    "torlock","torrentclaw","torrentdownloads","tgx","torrentcsv","torrentz","tsukihime","uindex",
+    "yts","zilean","onelou","sktorrent","pepetorrent","tamilmv","cinecalidad","lamovie",
+    "aniliberty","bitru","megapeer","nnmclub","rutor","rutracker","mejortorrent","pelispanda"]],
+  ["Torrent addons", [
+    "cauldron","comet","mediafusion","meteor","orion","peerflix","stremthru_torz","torrentio"]],
+  ["Direct streams", [
+    "4khdhub","anikoto","anipm","cinejoy","hdhub","hdhub4u","kimcartoon","kisskh","miruro",
+    "moviesdrives","reanime","vidrock","wcotv"]],
 ];
+const PROVIDER_LABELS = {"x1337x": "1337x", "animetosho": "AnimeTosho", "bitsearch": "Bitsearch", "bt4g": "BT4G", "cometnet": "CometNet", "dmm": "DMM Hashlists", "extremlym": "ExtremlymTorrents", "extto": "ExtTo", "eztv": "EZTV", "kickass": "Kickass Torrents", "knaben": "Knaben", "limetorrents": "LimeTorrents", "nekobt": "nekoBT", "nyaa": "Nyaa", "seadex": "SeaDex", "subsplease": "SubsPlease", "tpb": "The Pirate Bay", "therarbg": "TheRARBG", "tokyotosho": "TokyoTosho", "torlock": "Torlock", "torrentclaw": "TorrentClaw", "torrentdownloads": "TorrentDownloads", "tgx": "TorrentGalaxy", "torrentcsv": "Torrents-CSV", "torrentz": "Torrentz", "tsukihime": "TsukiHime", "uindex": "UIndex", "yts": "YTS", "zilean": "Zilean", "onelou": "1lou (Chinese)", "sktorrent": "SkTorrent (Czech/Slovak)", "pepetorrent": "Pepetorrent (French)", "tamilmv": "1TamilMV (Indian)", "cinecalidad": "Cinecalidad (Latino)", "lamovie": "LaMovie (Latino)", "aniliberty": "AniLiberty (Russian anime)", "bitru": "Bitru (Russian)", "megapeer": "MegaPeer (Russian)", "nnmclub": "NNM-Club (Russian)", "rutor": "Rutor (Russian)", "rutracker": "Rutracker (Russian)", "mejortorrent": "MejorTorrent (Spanish)", "pelispanda": "PelisPanda (Spanish)", "cauldron": "Cauldron", "comet": "Comet", "mediafusion": "MediaFusion", "meteor": "Meteor", "orion": "Orion", "peerflix": "Peerflix", "stremthru_torz": "StremThru Torz", "torrentio": "Torrentio", "4khdhub": "4KHDHub", "anikoto": "Anikoto (anime)", "anipm": "AniPM", "cinejoy": "Cinejoy", "hdhub": "HdHub", "hdhub4u": "HDHub4u", "kimcartoon": "KimCartoon (anime)", "kisskh": "KissKH (Asian dramas)", "miruro": "Miruro (anime)", "moviesdrives": "MoviesDrives", "reanime": "Reanime (anime)", "vidrock": "VidRock", "wcotv": "WCO"};
 const PROVIDERS = PROVIDER_GROUPS.flatMap(g => g[1]);
 const NEEDS_KEY = new Set(["torrentclaw", "orion"]);
 // releases in other languages: ticked only by choice
@@ -1577,7 +1581,7 @@ function setAll(id, on) {
 }
 document.getElementById("providers").innerHTML = PROVIDER_GROUPS.map(([g, names]) =>
   `<div class="pgroup"><h4>${g}</h4><div class="pgrid">${names.map(n =>
-    `<label title="${n}"><span class="idx-dot" data-idx="${n}"></span><input type="checkbox" value="${n}" ${NEEDS_KEY.has(n) || OPT_IN.has(n) || REDUNDANT.has(n) || n === "zilean" ? "" : "checked"}> ${n==="cometnet"?"CometNet":n}` +
+    `<label title="${n}"><span class="idx-dot" data-idx="${n}"></span><input type="checkbox" value="${n}" ${NEEDS_KEY.has(n) || OPT_IN.has(n) || REDUNDANT.has(n) || n === "zilean" ? "" : "checked"}> ${PROVIDER_LABELS[n] || n}` +
     (NEEDS_KEY.has(n) ? `<span class="req">needs key</span>` : "") +
     `</label>`).join("")}</div></div>`).join("");
 // Zilean is ticked only when this server has an address for it

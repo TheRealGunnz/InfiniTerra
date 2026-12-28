@@ -47,7 +47,7 @@ _SECTOR = {"yts": "movies", "eztv": "TV", "rutor": "Russian", "sktorrent": "Czec
            "animetosho": "anime", "subsplease": "anime", "nekobt": "anime", "tsukihime": "anime",
            "tokyotosho": "anime", "nyaa": "anime"}
 from ..scrapers.runner import RUNNER  # noqa: E402
-_DIRECT = {"kimcartoon", "wcotv", "anipm", "hdhub", *RUNNER}
+_DIRECT = {"kimcartoon", "wcotv", "anipm", "miruro", "hdhub", *RUNNER}
 
 
 def source_lineup(statuses: list[dict]) -> tuple[list[str], list[str]]:

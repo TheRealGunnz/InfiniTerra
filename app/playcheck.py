@@ -17,6 +17,9 @@ def _referer(url: str, target: str) -> dict:
         return {"Referer": "https://embed.settlar.io/", "Origin": "https://embed.settlar.io"}
     if "kimcartoon" in url:
         return {"Referer": "https://megaplay.buzz/"}
+    if "miruro.cx" in url:
+        from .scrapers.miruro import headers_of
+        return headers_of(url)
     return {}
 
 
@@ -27,6 +30,8 @@ async def _resolve(url: str) -> str | None:
         from .scrapers.anipm import resolve_anipm as resolver
     elif "kimcartoon" in url:
         from .scrapers.kimcartoon import resolve_direct as resolver
+    elif "miruro.cx" in url:
+        from .scrapers.miruro import resolve_miruro as resolver
     else:
         return url
     try:

@@ -398,6 +398,11 @@ class Filterer:
             return True
         span = _year_span(f.year) if f.year else None
         if not span:
+            # strict drops names without a year, so a same-name film can't get
+            # in; a result found by the title's IMDb id is this film already
+            # (Peerflix's "Ray Gunn Castellano-Ingles ..." for Ray Gunn, 2026-12-28)
+            if s.id_matched:
+                return True
             return not (cfg.strict and (req.type in cfg.strictTypes
                                         or req.is_anime and "anime" in cfg.strictTypes))
         lo, hi = span[0] - cfg.tolerance, span[1] + cfg.tolerance

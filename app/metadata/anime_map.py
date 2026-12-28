@@ -66,5 +66,20 @@ def imdb_to_anilist(imdb_id: str, season: int | None = None,
     return max(begun)[1] if len({p[0] for p in begun}) > 1 else begun[0][1] if begun else None
 
 
+def imdb_to_anilist_episode(imdb_id: str, season: int | None = None,
+                            episode: int | None = None) -> tuple[int, int] | None:
+    """The AniList entry holding an IMDb episode, and the episode's number
+    within that entry (entries for later parts of a season count from 1)."""
+    seasons = _imdb_to_anilist.get(imdb_id) or {}
+    parts = seasons.get(season) or seasons.get(None) or []
+    if not parts and len(seasons) == 1:
+        parts = next(iter(seasons.values()))
+    begun = [p for p in parts if p[0] < (episode or 1)]
+    if not begun:
+        return None
+    skipped, aid = max(begun)
+    return aid, (episode or 1) - skipped
+
+
 def is_known_imdb(imdb_id: str) -> bool:
     return imdb_id in _imdb_to_anilist
