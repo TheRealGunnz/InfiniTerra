@@ -8,6 +8,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, create_model
 from . import constants as C
 from .attrs import LANGUAGES, language_name
 from .tv import PRESETS as TV_PRESETS, blocked as tv_blocked
+from . import quality_presets
 
 MAX_LIST = 2000
 
@@ -336,6 +337,9 @@ class FilterConfig(_Lists):
     # InfiniTerra's own: the TV whose unplayable formats stay excluded
     tvPreset: Annotated[str | None, BeforeValidator(
         lambda v: v if isinstance(v, str) and v in TV_PRESETS else None)] = None
+    # InfiniTerra's own: the TRaSH quality preset last picked (the page shows it)
+    qualityPreset: Annotated[str | None, BeforeValidator(
+        lambda v: v if isinstance(v, str) and v in quality_presets.ids() else None)] = None
 
     @model_validator(mode="after")
     def _tv_locks(self):

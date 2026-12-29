@@ -569,6 +569,7 @@ const Filters = (() => {
     F = {...structuredClone(O.blank), ...structuredClone(next)};
     render();
     tvShow();
+    qpShow();
   }
 
   // ----------------------------------------------------------------- presets
@@ -617,6 +618,86 @@ const Filters = (() => {
       ? `Set for ${p.label}. The Encode, Visual tag and Audio tag sections below show it. Save to keep it.`
       : "No TV preset. What it had locked out is allowed again. Save to keep it.";
   }
+  // ------------------------------------------- quality presets (TRaSH Guides)
+  // a Radarr/Sonarr quality profile: Resolution and Quality lists, its custom
+  // formats as "TRaSH · " ranked patterns (regexScore is the format score) and
+  // its minimum score as an Excluded expression. Another pick replaces them.
+  const QP_PREFIX = "TRaSH · ", QP_RULE = "/* TRaSH: below the minimum score */ ";
+  const QP_HELP = "Ranks and filters results the way Radarr and Sonarr do with TRaSH Guides' quality profiles: " +
+    "only the qualities the profile allows, release groups and streaming services scored, and releases TRaSH marks unwanted " +
+    "(low-quality groups, 3D, AV1, upscales, x265 below 4K) removed. Your languages, TV preset and the rest of Filters stay.";
+  function qpShow() {
+    const sel = document.getElementById("quality-preset"), box = document.getElementById("quality-hint");
+    const p = O?.qualityPresets?.[F?.qualityPreset];
+    if (sel && F) sel.value = F.qualityPreset || "";
+    if (!box) return;
+    if (!p) { box.textContent = QP_HELP; return; }
+    box.replaceChildren(p.note + " ", h("ul", {className: "tv-locks"},
+      h("li", {}, h("b", {}, "Allowed: "), p.resolutions.join(", ") + " · " + p.qualities.join(", ") +
+        " (and results that don't name their quality)"),
+      h("li", {}, h("b", {}, "Scored: "), `${p.formats} TRaSH custom formats, as ranked patterns named “TRaSH · …”`),
+      h("li", {}, h("b", {}, "From: "), `Radarr “${p.from.radarr}” for movies, Sonarr “${p.from.sonarr}” for series`),
+      ...(p.skipped.length ? [h("li", {}, h("b", {}, "Left out: "), p.skipped.join(", ") +
+        " (your Language lists do this)")] : [])));
+  }
+  async function qpPick(id) {
+    const note = document.getElementById("filter-note");
+    if (!F) return;
+    let got = null;
+    if (id) {
+      try {
+        const r = await fetch(`/api/filters/quality-presets/${encodeURIComponent(id)}`);
+        if (!r.ok) throw new Error(r.status);
+        got = await r.json();
+      } catch (e) {
+        note.textContent = "That preset didn't load. Try again in a moment.";
+        qpShow();
+        return;
+      }
+    }
+    const had = !!F.qualityPreset;
+    F.rankedRegexPatterns = (F.rankedRegexPatterns || []).filter(p => !(p.name || "").startsWith(QP_PREFIX));
+    F.excludedStreamExpressions = (F.excludedStreamExpressions || []).filter(e => !(e.expression || "").startsWith(QP_RULE));
+    if (got) {
+      F.rankedRegexPatterns = [...F.rankedRegexPatterns, ...got.rankedRegexPatterns];
+      F.excludedStreamExpressions = [...F.excludedStreamExpressions, ...got.excludedStreamExpressions];
+      for (const k of ["requiredResolutions", "preferredResolutions", "requiredQualities", "preferredQualities"]) F[k] = got[k];
+      // the format score right after quality, as Radarr and Sonarr sort
+      const sc = F.sortCriteria ||= {};
+      for (const kind of ["global", "movies", "series", "anime"]) {
+        const keys = (sc[kind] || []).filter(k => k.key !== "regexScore");
+        if (!keys.length && kind !== "global") continue;
+        const at = keys.findIndex(k => k.key === "quality");
+        keys.splice(at >= 0 ? at + 1 : Math.min(2, keys.length), 0, {key: "regexScore", direction: "desc"});
+        sc[kind] = keys;
+      }
+      F.qualityPreset = id;
+    } else {
+      if (had) {
+        F.requiredResolutions = []; F.requiredQualities = [];
+        F.preferredResolutions = O.fresh.preferredResolutions; F.preferredQualities = O.fresh.preferredQualities;
+      }
+      delete F.qualityPreset;
+    }
+    render();
+    tvShow();
+    qpShow();
+    for (const name of ["Resolution", "Quality"]) {
+      const d = document.querySelector(`#filters details[data-name="${name}"]`);
+      if (d && got) d.open = true;
+    }
+    note.textContent = got
+      ? `Set to TRaSH's ${O.qualityPresets[id].label}. The Resolution and Quality sections, the ranked patterns and the sort order show it. Save to keep it.`
+      : had ? "No quality preset. Its patterns, rule and Resolution/Quality limits are gone. Save to keep it." : "";
+  }
+  function qpMenu() {
+    const sel = document.getElementById("quality-preset");
+    if (!sel) return;
+    const groups = {all: "Movies & series", anime: "Anime"}, opts = {};
+    for (const [k, p] of Object.entries(O.qualityPresets || {})) (opts[p.audience] ||= []).push(h("option", {value: k}, p.label));
+    sel.replaceChildren(h("option", {value: ""}, "— no quality preset —"),
+      ...Object.entries(opts).map(([a, o]) => h("optgroup", {label: groups[a] || a}, o)));
+  }
   // ---------------------------------------------------------- ready-made builds
   // quiet: no question first (the Simple setup), and says whether it worked
   async function applyBuild(id, {quiet = false} = {}) {
@@ -633,6 +714,7 @@ const Filters = (() => {
       if (!(F.preferredLanguages || []).length) F.preferredLanguages = b.languages;
       render();
       tvShow();
+      qpShow();
       if (typeof modeApplyBuild === "function") modeApplyBuild(b.mode);
       note.className = "ok";
       note.textContent = `${b.label} is set. Check Sources, Services and the Formatter, then save.` +
@@ -662,7 +744,7 @@ const Filters = (() => {
   }
 
   const ready = fetch("/api/filters/options").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(o => { O = o; tvMenu(); set(o.fresh); })
+    .then(o => { O = o; tvMenu(); qpMenu(); set(o.fresh); })
     .catch(() => { document.getElementById("filters").replaceChildren(h("p", {className: "err"}, "The filters didn't load. Reload the page before saving.")); });
   document.getElementById("tv-hint").textContent = TV_HELP;
   // ------------------------------------------------- the floating sort guide
@@ -783,5 +865,5 @@ const Filters = (() => {
     return {show, later};
   })();
 
-  return {ready, set, families, tvPick, applyBuild, guideShow: () => guide.show(), loaded: () => !!F, get: () => F && structuredClone(F), MASKED};
+  return {ready, set, families, tvPick, qpPick, applyBuild, guideShow: () => guide.show(), loaded: () => !!F, get: () => F && structuredClone(F), MASKED};
 })();

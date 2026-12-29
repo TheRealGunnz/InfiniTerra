@@ -199,13 +199,25 @@ async def filter_options():
     from ..filtering import constants as C
     from ..filtering.config import CATEGORIES, FilterConfig, fresh
     from ..filtering.tv import public as tv_public
+    from ..filtering.quality_presets import public as quality_public
     return {"categories": {k: v for k, v in CATEGORIES.items() if v},
             "settings": [k for k in FilterConfig.model_fields if k != "tmdbApiKey"],
             "sortKeys": C.SORT_KEYS, "smartAttributes": C.SMART_ATTRIBUTES,
             "mergeFields": C.MERGE_FIELDS, "passthroughStages": C.PASSTHROUGH_STAGES,
             "max": {"seeders": C.MAX_SEEDERS, "age": C.MAX_AGE, "size": C.MAX_SIZE,
                     "bitrate": C.MAX_BITRATE},
-            "blank": FilterConfig().dump(), "fresh": fresh().dump(), "tvPresets": tv_public()}
+            "blank": FilterConfig().dump(), "fresh": fresh().dump(), "tvPresets": tv_public(),
+            "qualityPresets": quality_public()}
+
+
+@pub.get("/filters/quality-presets/{pid}")
+async def filter_quality_preset(pid: str):
+    """A TRaSH quality preset's filter settings, with its patterns."""
+    from ..filtering.quality_presets import settings
+    got = settings(pid)
+    if got is None:
+        raise HTTPException(404, "no such preset")
+    return got
 
 
 @pub.get("/filters/builds/{bid}")

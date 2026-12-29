@@ -801,6 +801,15 @@ if (!/^\/test\/[A-Za-z0-9_-]{8,32}\/configure\/?$/.test(location.pathname) &&
         </select>
       </div>
       <p class="hint" id="tv-hint"></p>
+    </fieldset>
+    <fieldset>
+      <legend>Quality preset <span class="hint" style="font-weight:normal">· TRaSH Guides</span></legend>
+      <div class="row">
+        <select id="quality-preset" aria-label="Quality preset" style="max-width:420px" onchange="Filters.qpPick(this.value)">
+          <option value="">Loading…</option>
+        </select>
+      </div>
+      <p class="hint" id="quality-hint"></p>
       <p class="ok" id="filter-note" role="status"></p>
     </fieldset>
     <fieldset>
@@ -1052,7 +1061,7 @@ if (!/^\/test\/[A-Za-z0-9_-]{8,32}\/configure\/?$/.test(location.pathname) &&
   <footer class="foot">Made by Gunnz &middot; <a href="https://infiniterra.live/">infiniterra.live</a><br>
     <small>This product uses the <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">TMDB</a> API but is not endorsed or certified by TMDB.</small></footer>
 </div>
-<script src="/test/assets/filters.js"></script>
+<script src="/test/assets/filters.js?v=2"></script>
 <script>
 // [label, sign-up URL, where the key is, key page, key field text]
 const DEBRID_INFO = {

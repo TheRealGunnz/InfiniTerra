@@ -9,4 +9,4 @@ build/
 .ruff_cache/
 .infiniterra-secret
 
-data/
+/data/
