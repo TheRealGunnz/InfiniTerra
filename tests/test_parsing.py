@@ -50,3 +50,24 @@ def test_anime_range_and_batch():
 def test_anime_defensive_parse():
     p = parse_anime("][[ ~~~~") 
     assert p.episodes == []
+
+
+def test_anime_trailing_dash_does_not_hang():
+    # this exact name froze the server on 2026-12-29
+    p = parse_anime("Kusuriya no Hitorigoto - 02 (720p)(Multiple Subtitle)(48BEE40B)-")
+    assert p.has_episode(2)
+
+
+def test_stuck_name_is_skipped(monkeypatch):
+    import anitopy
+
+    from app.parsing import timelimit
+
+    def stuck(_):
+        while True:
+            pass
+
+    monkeypatch.setattr(timelimit, "LIMIT", 0.2)
+    monkeypatch.setattr(anitopy, "parse", stuck)
+    p = parse_anime("[Group] Show - 01")
+    assert p.title == "" and not p.has_episode(1)

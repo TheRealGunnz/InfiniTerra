@@ -5,17 +5,47 @@ import anitopy
 
 import re
 
+from anitopy.element import ElementCategory
+from anitopy.parser import Parser
+from anitopy.parser_helper import build_element, is_dash_character
+from anitopy.token import TokenCategory, TokenFlags, Tokens
+
+from .timelimit import time_limit
 from .titles import _RES_PATTERNS
 
 _BATCH = re.compile(r"\b(?:batch|complete)\b", re.IGNORECASE)
 
 
+def _search_for_episode_title(self):
+    """anitopy 2.1.1's version restarts from the first token after skipping a
+    dash that has no bracket or identifier behind it, so a name ending in "-"
+    loops for ever and freezes the server (outage of 2026-12-29). Same logic,
+    with the search always moving forward."""
+    flags = TokenFlags.NOT_ENCLOSED | TokenFlags.UNKNOWN
+    begin = Tokens.find(flags)
+    while begin is not None:
+        end = Tokens.find_next(begin, TokenFlags.BRACKET | TokenFlags.IDENTIFIER)
+        if Tokens.distance(begin, end) <= 2 and is_dash_character(begin.content):
+            begin = Tokens.find_next(end, flags) if end else None
+            continue
+        if end and end.category == TokenCategory.BRACKET:
+            end = Tokens.find_previous(end, TokenFlags.VALID)
+        build_element(ElementCategory.EPISODE_TITLE, begin, end,
+                      keep_delimiters=False)
+        return
+
+
+Parser.search_for_episode_title = _search_for_episode_title
+
+
 class ParsedAnime:
     def __init__(self, raw: str):
-        try:
-            d = anitopy.parse(raw) or {}
-        except Exception:
-            d = {"video_resolution": None}
+        d = {}
+        with time_limit(raw):
+            try:
+                d = anitopy.parse(raw) or {}
+            except Exception:
+                d = {"video_resolution": None}
         self.raw = raw
         self.title: str = d.get("anime_title") or ""
         self.season: int | None = None

@@ -94,6 +94,8 @@ _SUB_MULTI = re.compile(r"\b(?:multi[\s._-]*subs?|subpack|all[\s._-]*subs?)\b", 
 _SUB_LANG = re.compile(r"\b([a-z]{2})[\s._-]*subs?\b", re.I)
 
 
+from .timelimit import time_limit
+
 @dataclass
 class ParsedTitle:
     raw: str
@@ -120,6 +122,12 @@ def _tokens(raw: str) -> list[str]:
 
 
 def parse_title(raw: str) -> ParsedTitle:
+    with time_limit(raw):
+        return _parse_title(raw)
+    return ParsedTitle(raw=raw)  # timed out: nothing known about this name
+
+
+def _parse_title(raw: str) -> ParsedTitle:
     t = ParsedTitle(raw=raw)
     tokens = set(_tokens(raw))
 
