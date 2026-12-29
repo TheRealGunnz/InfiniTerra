@@ -47,13 +47,35 @@
     }
   }, true);
 
+  // No right-click menu (and so no "Inspect") except in text fields, where paste is needed.
+  document.addEventListener("contextmenu", function (e) {
+    var t = e.target;
+    if (t && t.closest && t.closest("input, textarea, [contenteditable]")) return;
+    e.preventDefault();
+  }, true);
+
+  // DevTools detector that never pauses the page. While DevTools is open, on any panel,
+  // the browser formats console.table output eagerly: 30-90 ms for this table, against
+  // under 1 ms with DevTools closed (Chrome and Firefox both). No debugger statement.
+  var con = window.console, now = performance.now.bind(performance);
+  var table = con.table, log = con.log, clear = con.clear;
+  var big = [];
+  for (var i = 0; i < 50; i++) { var row = {}; for (var j = 0; j < 500; j++) row[j] = j; big.push(row); }
+  function slow() {
+    var t = now(); table.call(con, big); var tt = now() - t;
+    t = now(); log.call(con, big); var tl = now() - t;
+    try { clear.call(con); } catch (e) {}
+    return tt > 20 && tt > 10 * Math.max(tl, 1);
+  }
   function probe() {
-    var start = performance.now();
-    debugger;
-    if (performance.now() - start > 200) bounce();
+    if (gone) return;
+    if (slow() && slow()) bounce();   // twice, so one GC pause can't trip it
   }
   probe();
-  setInterval(probe, 1000);
+  setInterval(probe, 250);
+  window.addEventListener("resize", probe);           // docking DevTools resizes the page
+  window.addEventListener("focus", probe);
+  document.addEventListener("visibilitychange", probe);
 })();
 </script>
 <meta charset="utf-8">
