@@ -24,7 +24,10 @@ def _referer(url: str, target: str) -> dict:
 
 
 async def _resolve(url: str) -> str | None:
-    if "wco.tv" in url or "wcostream.tv" in url:
+    from .scrapers.sitereaders import is_embed, resolve_embed
+    if is_embed(url):
+        resolver = resolve_embed
+    elif "wco.tv" in url or "wcostream.tv" in url:
         from .scrapers.wcotv import resolve_wco as resolver
     elif "anipm.pk" in url:
         from .scrapers.anipm import resolve_anipm as resolver

@@ -57,5 +57,7 @@ NETWORKS = ["Netflix", "Prime Video", "Disney+", "HBO Max", "Hulu", "Apple TV", 
             "The Roku Channel", "VICE", "Unknown"]
 EDITIONS = ["Anniversary Edition", "Collector's Edition", "Color Corrected",
             "Criterion Collection", "Diamond Edition", "Director's Cut", "Dragon Box",
-            "Extended Edition", "IMAX", "Remastered", "Theatrical", "Ultimate Edition", "Uncut",
-            "Proper", "Repack", "Unknown"]
+            "Encore Edition", "Extended Edition", "Final Cut", "IMAX", "Remastered",
+            "Special Edition", "Superfan Edition",
+            "Theatrical", "Ultimate Edition", "Uncut",
+            "Unrated", "Proper", "Repack", "None", "Unknown"]

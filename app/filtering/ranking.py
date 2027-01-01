@@ -177,6 +177,28 @@ def sort(cfg: FilterConfig, req: Request, streams: list[Stream], services: list[
          addons: list[str]) -> list[Stream]:
     """Best first. With a list of their own for cached and for uncached
     results, the two are sorted apart."""
+    out = _ordered(cfg, req, streams, services, addons)
+    main, cached, uncached, _ = _lists(cfg, req)
+    if any(k.key == "edition" for keys in (main, cached, uncached) for k in keys or ()):
+        return out                      # the user's sorting places editions itself
+    # Editions lead, ahead of the per-resolution limits: in the order of the
+    # preferred list ("None" = the regular version), or extended cuts when
+    # there is none. Never a camera recording, nor an uncached result over a
+    # cached one
+    order = cfg.preferredEditions or ["Extended Edition"]
+    place = _place_in(order)
+    by_cache = bool(main) and main[0].key == "cached" and main[0].direction == "desc"
+
+    def lead(s: Stream) -> float:
+        if s.file.quality in ("CAM", "TS", "TC", "SCR"):
+            return math.inf
+        return -place(editions(s))
+
+    return sorted(out, key=lambda s: (-_readiness(s) if by_cache else 0, lead(s)))
+
+
+def _ordered(cfg: FilterConfig, req: Request, streams: list[Stream], services: list[str],
+             addons: list[str]) -> list[Stream]:
     main, cached, uncached, split = _lists(cfg, req)
     if split:
         ready = [s for s in streams if not _waiting(s)]

@@ -47,6 +47,7 @@ async def get_kitsu_meta(client: httpx.AsyncClient, kitsu_id: int) -> MetaInfo |
                     type=mtype, aliases=aliases,
                     episodes=[(1, i) for i in range(1, min(int(count or 0), 5000) + 1)],
                     runtime=a.get("episodeLength") or None, released=a.get("startDate"),
-                    genres=["Animation"], country="Japan")
+                    genres=["Animation", *(["Hentai"] if a.get("ageRating") == "R18"
+                                           or a.get("nsfw") else [])], country="Japan")
     meta_cache[ck] = info
     return info

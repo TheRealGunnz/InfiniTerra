@@ -1,11 +1,13 @@
 """Decides which results stay. The rules, and the order they run in, are
 AIOStreams'; see docs/FILTERS.md."""
 
+import re
 import logging
 import time
 from collections import Counter
 from datetime import datetime, timezone
 
+from ..parsing.matching import rerelease_of
 from . import constants as C
 from .attrs import country_code, language_code, language_name
 from .config import FilterConfig
@@ -73,9 +75,15 @@ _CATEGORIES = [
 _ANY_CASE = {"ReleaseGroups", "Indexers", "Services"}
 
 
+# these leave the film as released; any other edition is a different version
+_SAME_CUT = {"Theatrical", "Remastered", "IMAX"}
+
+
 def editions(s: Stream) -> list[str]:
+    """"None" marks the regular version, to be ordered or filtered on."""
     f = s.file
-    return (f.editions + ["Proper"] * f.proper + ["Repack"] * f.repack) or ["Unknown"]
+    out = (f.editions + ["Proper"] * f.proper + ["Repack"] * f.repack) or ["Unknown"]
+    return out + ["None"] if set(f.editions) <= _SAME_CUT else out
 
 
 from .tv import blocked as tv_blocked
@@ -397,6 +405,8 @@ class Filterer:
         if not req.year or not self._applies(cfg, s):
             return True
         span = _year_span(f.year) if f.year else None
+        if span and rerelease_of(s.filename, req.titles) and span[1] >= req.year:
+            return True
         if not span:
             # strict drops names without a year, so a same-name film can't get
             # in; a result found by the title's IMDb id is this film already
@@ -485,6 +495,8 @@ class Filterer:
         if not f.title or not s.filename:
             return False
         title = self.known.preprocess(f.title, [s.filename, s.folder])
+        if rerelease_of(title, req.titles):
+            title = re.sub(r"[\s:._-]+(?:encore|superfan)\b.*$", "", title, flags=re.I)
         ok, lang = best_match(normalise(title), self.known.pairs, cfg.similarityThreshold,
                               contains=cfg.mode == "contains", limit=100)
         if not ok:

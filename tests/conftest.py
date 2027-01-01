@@ -12,5 +12,7 @@ def fresh_search_cache(monkeypatch):
     # never the host's own keys from .env
     from app.settings import get_settings
     monkeypatch.setattr(get_settings(), "orion_api_key", None)
+    monkeypatch.setattr(get_settings(), "febbox_secret_client_id", None)
+    monkeypatch.setattr(get_settings(), "febbox_client_secret", None)
     monkeypatch.setattr(get_settings(), "tmdb_api_key", None)
     yield

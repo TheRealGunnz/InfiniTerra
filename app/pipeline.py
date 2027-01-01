@@ -7,6 +7,8 @@ import json
 import logging
 import re
 
+from urllib.parse import urlsplit
+
 import httpx
 
 from .config_model import DEFAULT_PRECACHE_SELECTOR, DEFAULT_PRELOAD_SELECTOR, UserConfig
@@ -17,23 +19,25 @@ from .parsing import parse_title
 from .parsing.anime import parse_anime
 from .parsing.release_score import release_score
 from .formatting import build_value, render as frender
-from .parsing.matching import episode_matches, movie_matches, title_matches
+from .parsing.adult import adult_request, block, blocked, is_adult
+from .parsing.matching import (NAME_SEARCHED, episode_matches, movie_matches,
+                               same_show, starts_with_title, title_matches)
 from .filtering import engine, lookups, sync
 from .filtering.attrs import parse_file
 from .filtering.config import FilterConfig
 from .filtering.stream import Stream
 from .cache import TTLCache, stream_cache
-from . import pacing, playmode
+from . import febbox, pacing, pixeldrain, playmode
 from . import searchcache
 from .crypto import cache_key
 from .debrid import build_service
-from .debrid.base import base_name, pick_file
+from .debrid.base import base_name, lacks_episode, only_archives, pick_file
 from .debrid.library import library, wanted
 from .nzb_services import build_nzb_service
 from .usenet import EasynewsSource, UsenetRefused, usenet_query
 from .scrapers.newznab import NewznabScraper
 from .scrapers import Torrent
-from .scrapers.addon import (AddonScraper, DirectAddonScraper, MediaFusionScraper,
+from .scrapers.addon import (AddonScraper, DirectAddonScraper, HdHubScraper, MediaFusionScraper,
                              MirroredAddonScraper, cauldron_url,
                              comet_url, hdhub_url, orion_url,
                              stremthru_torz_url)
@@ -92,12 +96,26 @@ _SEASON_HINT = re.compile(
     r"\b(?:season|cour|part|s\d+|\d+(?:st|nd|rd|th)|ii|iii|iv|v|vi)\b|\s\d+$",
     re.IGNORECASE)
 _LONG_ENTRY = 30
-# most torrents whose state is asked of the debrid services for one request
-_MAX_CHECKED = 200
+# Torrents whose state is asked of the debrid services for one request, in
+# batches side by side. A service shows only what was asked about: at 200, a
+# popular film's cached 1080p releases were missing (2026-12-29)
+_MAX_CHECKED = 1500
+_NAMED_FILE = re.compile(r"📄\s*([^\n📦🏷]+?\.(?:mkv|mp4|avi))", re.I)
+_CHECK_BATCH = 200
 # direct sources: there is one copy of an episode, with no release name to judge
 _EXEMPT = ("kimcartoon", "wcotv", "anipm", "miruro")
+from .parsing.editions import version_label  # noqa: E402
+from .parsing.matching import another_heading, another_show, filed_film, other_file, other_series  # noqa: E402
+from .debrid.base import is_video  # noqa: E402
+from .metadata.alltitles import all_titles  # noqa: E402
+from .parsing.trailers import is_trailer
+from .browserplay import sort_out  # noqa: E402
+from .scrapers.plex import free_link as plex_free_link  # noqa: E402
+from .parsing.unsafe import is_bait, mark_unsafe, unsafe  # noqa: E402
 from .scrapers.runner import RUNNER, runner_scraper  # noqa: E402
-_DIRECT = (*_EXEMPT, "hdhub", *RUNNER)
+from .scrapers.sitereaders import READERS, reader as site_reader  # noqa: E402
+from .scrapers.streamhub import STREAMHUB, StreamHubScraper  # noqa: E402
+_DIRECT = (*_EXEMPT, "hdhub", *RUNNER, *STREAMHUB)
 
 
 def _build_scrapers(config: UserConfig):
@@ -507,14 +525,21 @@ _DIRECT_MAKERS = {
     "wcotv": (lambda s: WCOTvScraper(s.wcotv_url), "WCO"),
     "anipm": (lambda s: AniPMScraper(s.anipm_url), "APM"),
     "miruro": (lambda s: MiruroScraper(s.miruro_url), "MIR"),
-    "hdhub": (lambda s: DirectAddonScraper("hdhub", hdhub_url(s.hdhub_url), reads_kitsu=False),
+    "hdhub": (lambda s: HdHubScraper("hdhub", hdhub_url(s.hdhub_url), reads_kitsu=False),
               "HDH"),
     **{n: ((lambda s, n=n: runner_scraper(n, s.providers_url)), short)
        for n, (_, short) in RUNNER.items()},
+    **{n: ((lambda s, n=n: StreamHubScraper(n)), badge)
+       for n, (_, badge, _lang) in STREAMHUB.items()},
+    # these StreamHub returns nothing for: read directly
+    **{n: ((lambda s, n=n: site_reader(n)), STREAMHUB[n][1]) for n in READERS},
 }
 _DIRECT_SOURCES = tuple(_DIRECT_MAKERS)
+# asked even when torrents already fill the list
+_ALWAYS_ASKED = {*STREAMHUB, "cinejoy", "hdhub"}
 # direct sources whose links come with the headers they need
-_HEADER_SOURCES = {"HDH", *(short for _, short in RUNNER.values())}
+_HEADER_SOURCES = {"HDH", *(short for _, short in RUNNER.values()),
+                   *(badge for _, badge, _lang in STREAMHUB.values())}
 _SOON = 2.0         # seconds of searching before "enough to fill the list" will do
 _DIRECT_TASKS = TTLCache(ttl=600, maxsize=512)
 
@@ -526,23 +551,108 @@ def _direct_search(src_key, make, query, media_type, imdb_id, season, episode,
     outlive the request that started it."""
     key = (src_key, query, media_type, imdb_id, season, episode)
     task = _DIRECT_TASKS.get(key)
-    if task is None or (task.done() and (task.cancelled() or task.exception())):
+    if task is None or (task.done() and (task.cancelled() or task.exception()
+                                         # CineJoy's helper fails often: ask again
+                                         or src_key in ("cinejoy", "hdhub") and not task.result())):
         async def run():
             async with httpx.AsyncClient(timeout=timeout, headers=headers,
                                          follow_redirects=False) as c:
+                # the runner's sources can need 15s; the list doesn't wait that
+                # long, but the next opening finds what they brought
                 return await asyncio.wait_for(make(get_settings()).search(
-                    c, query, media_type, imdb_id, season, episode), 8.0)
+                    c, query, media_type, imdb_id, season, episode),
+                    30.0 if src_key in RUNNER or src_key == "hdhub" else 8.0)
         task = asyncio.ensure_future(run())
         task.add_done_callback(lambda t: t.cancelled() or t.exception())
         _DIRECT_TASKS.put(key, task)
     return task
 
 
+def _with_origin(headers: dict) -> dict:
+    """Origin beside Referer, for the same site."""
+    names = {k.lower(): k for k in headers}
+    if "referer" not in names or "origin" in names:
+        return headers
+    u = urlsplit(str(headers[names["referer"]]))
+    return {**headers, "Origin": f"{u.scheme}://{u.netloc}"} \
+        if u.scheme in ("http", "https") and u.netloc else headers
+
+
+async def _plex_stream(media_type: str, video_id: str) -> dict | None:
+    """A link to the title on Plex, when it is free there."""
+    parts = video_id.split(":")
+    if not re.fullmatch(r"tt\d+", parts[0]) or media_type not in ("movie", "series"):
+        return None
+    meta = await get_meta(_shared_client(), media_type, parts[0])
+    if not meta or adult_request(meta.genres):
+        return None
+    numbers = [int(x) for x in parts[1:3] if x.isdigit()]
+    if media_type == "series" and len(numbers) != 2:
+        return None
+    url = await plex_free_link(media_type, [meta.name, *meta.aliases[:2]], meta.year,
+                               *(numbers if media_type == "series" else ()))
+    return url and {"name": "InfiniTerra\nPlex free DS",
+                    "title": "▶ Watch free on Plex (with ads)\nOpens Plex's own player",
+                    "externalUrl": url}
+
+
+def _ds_name(name: str) -> str:
+    """Every direct stream's label ends in DS, whatever else it says."""
+    name = name.rstrip()
+    return name if re.search(r"(?:^|\s)DS$", name) else f"{name} DS"
+
+
+_CARTOON_SITES = ("wcotv", "kimcartoon")
+
+
+def _wrong_kind(source: str, meta, is_anime: bool) -> bool:
+    """A cartoon site asked for a live-action show answers with a cartoon of
+    the same name (C.O.P.S. for Cops)."""
+    genres = [g.lower() for g in getattr(meta, "genres", None) or []]
+    return source in _CARTOON_SITES and not is_anime and bool(genres) \
+        and "animation" not in genres
+
+
 async def get_streams(config: UserConfig, media_type: str, video_id: str,
                       secret: str = "", ttl: float | None = None,
                       direct: bool = False) -> list[dict]:
+    plex = asyncio.ensure_future(_plex_stream(media_type, video_id)) \
+        if "plex" in config.providers and not direct else None
+    # the user's own files: looked up outside every shared cache
+    own = asyncio.ensure_future(febbox.streams(config, media_type, video_id, secret)) \
+        if "febbox" in config.providers and not direct else None
+    streams = await _get_streams(config, media_type, video_id, secret, ttl, direct)
+    if not direct:      # the outer call: mark (or keep) what a browser plays
+        streams = await sort_out(streams, config.directOnly and not config.emitRawStreams)
+    if plex:
+        try:
+            entry = await asyncio.wait_for(plex, 5.0)
+        except Exception:       # an extra: never costs the other results
+            entry = None
+        if entry:
+            playable = any("url" in s or "infoHash" in s for s in streams)
+            streams = [*streams, entry] if playable else [entry, *streams]
+    if own:
+        try:
+            mine = await asyncio.wait_for(own, 10.0)
+        except Exception as e:      # never costs the other results
+            log.warning("FebBox: %s", type(e).__name__)
+            mine = []
+        streams = [*mine, *streams]
+    return streams
+
+
+async def _get_streams(config: UserConfig, media_type: str, video_id: str,
+                       secret: str = "", ttl: float | None = None,
+                       direct: bool = False) -> list[dict]:
     """The results for one title. `direct` also asks the direct-link sources,
     which are otherwise asked only when the torrents fall short."""
+    only_direct = config.directOnly and not config.emitRawStreams
+    if only_direct:     # nothing that needs an account, and no torrents
+        config = config.model_copy(update={
+            "debridServices": [], "usenetServices": [], "nntpProviders": [],
+            "newznabIndexers": [], "addonSources": [], "indexerManager": None,
+            "enableTorrent": False, "p2pFallback": None})
     ck = _result_key(config, media_type, video_id, secret)
     cached = stream_cache.get(ck)
     if cached is not None:
@@ -583,10 +693,11 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
             meta = await get_kitsu_meta(client, anime_num)
         else:
             meta = await get_meta(client, media_type, imdb_id)
-        if not meta:
-            return []
+        if not meta or adult_request(meta.genres):
+            return []           # adult titles are not searched at all
 
-        scrapers = [s for s in _build_scrapers(config) if media_type in s.supports]
+        scrapers = [] if only_direct else \
+            [s for s in _build_scrapers(config) if media_type in s.supports]
         if is_anime:
             queries = [meta.name] + meta.aliases[1:2]
         else:
@@ -596,6 +707,10 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
         # and results under those titles count as this film or show
         match_names = [meta.name]
         local_task = None
+        # every language's title of a film, to judge what addons file under it
+        titles_task = asyncio.ensure_future(all_titles(client, str(imdb_id or ""))) \
+            if media_type in ("movie", "series") and not is_anime else None
+        film_titles: list[str] = []
         if not is_anime and str(imdb_id or "").startswith("tt"):
             from .metadata.localized import SOURCE_LANGS, local_names
             regional = [n for n in config.providers if n in SOURCE_LANGS]
@@ -615,6 +730,13 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
         year = fc.yearMatching
         year_tolerance = max(1, year.tolerance if year.enabled else 1)
 
+        # what was asked for, so a title or episode name is not read as adult
+        def _asked() -> list:
+            return [*match_names, *(names if is_anime else []),
+                    (getattr(meta, "episode_info", {}) or {}).get((season, episode), ("",))[0]]
+
+        trailers: set[str] = set()      # torrents that are not the thing itself
+
         def _filter(torrents: list[Torrent]) -> list[tuple[Torrent, object]]:
             dedup: dict[tuple, Torrent] = {}
             for t in torrents:
@@ -624,11 +746,33 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
                 cur = dedup.get(key)
                 if not cur or (t.seeders or 0) > (cur.seeders or 0):
                     dedup[key] = t
+            # porn by the source's own label, or by name under any source
+            block(t.info_hash for t in dedup.values() if t.adult)
+            # one source naming the bait condemns the torrent for all of them
+            mark_unsafe({t.info_hash for t in torrents
+                         if any(map(is_bait, (t.title, t.filename, t.folder)))})
+            # likewise one source saying these are trailers
+            if not is_trailer(meta.name):
+                trailers.update(t.info_hash for t in torrents
+                                if any(map(is_trailer, (t.title, t.filename))))
+            names_adult = {t.info_hash for t in dedup.values()
+                           if is_adult((t.title, t.folder, t.filename), _asked())}
             kept: list[tuple[Torrent, object]] = []
             for t in dedup.values():
-                if is_anime:
+                if t.info_hash in names_adult or t.info_hash in trailers or blocked(t.info_hash):
+                    continue
+                if unsafe(t.info_hash):
+                    continue
+                if t.tracker in NAME_SEARCHED:
+                    p = _parse_cached('anime' if is_anime else 'title', t.title)
+                    # a kitsu or anilist entry is one season already
+                    ok = same_show(t.title, names if is_anime else match_names,
+                                   None if is_anime else season)
+                elif is_anime:
                     p = _parse_cached('anime', t.title)
-                    ok = t.trusted or any(title_matches(p.title or t.title, n) for n in names)
+                    ok = t.trusted or any(
+                        title_matches(p.title or t.title, n)
+                        and starts_with_title(p.title or t.title, n) for n in names)
                     if ok and episode is not None and not t.trusted:
                         ok = p.has_episode(episode)
                     if ok and episode is not None and not t.trusted \
@@ -650,11 +794,35 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
                             and not (p.seasons or p.episodes) \
                             and abs(p.year - meta.year) > 1:
                         ok = False
+                if ok and t.trusted and media_type == "movie" and t.tracker not in _DIRECT:
+                    ok = filed_film(t.title, t.filename, t.file_idx,
+                                    [*names, *match_names, *film_titles], meta.year)
+                # a direct source naming its file: that has to be this film too
+                named = _NAMED_FILE.search(t.title) if ok and t.tracker in _DIRECT else None
+                if named and media_type == "movie":
+                    ok = filed_film(named[1], named[1], None,
+                                    [*names, *match_names, *film_titles], meta.year)
+                elif named and not is_anime:
+                    ok = not another_show(named[1], [*names, *match_names])
+                # a TV episode: the show's exact name, whoever found it
+                if ok and media_type == "series" and not is_anime:
+                    file = t.filename if t.tracker not in _DIRECT \
+                        else (named[1] if named else None)
+                    ok = not other_series(
+                        t.title, file, [*names, *match_names, *film_titles],
+                        meta.year, getattr(meta, "country", None), season)
+                # and the file a relay link really plays, whatever it is called
+                if ok and media_type == "series" and not is_anime and t.tracker in _DIRECT:
+                    ok = not other_file(t.magnet or "", [*names, *match_names, *film_titles])
+                if ok and not is_anime and "hdhub" in (t.tracker or ""):
+                    ok = not another_heading(t.title, [*names, *match_names])
                 if not ok:
                     continue
                 kept.append((t, p))
             return kept
 
+        if titles_task:
+            film_titles.extend(await titles_task)
         need = _needed_candidates(fc)
         _t_meta_done = time.monotonic()
 
@@ -754,7 +922,7 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
             # size to fill, start them now in the background, so a fallback
             # pass finds their answers ready
             for src_key, (mk, _badge) in _DIRECT_MAKERS.items():
-                if src_key in config.providers:
+                if src_key in config.providers and not _wrong_kind(src_key, meta, is_anime):
                     _direct_search(src_key, mk, queries[-1], media_type, imdb_id,
                                    season, episode, timeout, headers)
         pending = {asyncio.ensure_future(_bounded(sc, q)) for *_, sc, q in jobs}
@@ -848,13 +1016,23 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
 
             async def _check(name, svc):
                 _tcc = time.monotonic()
-                try:
-                    res = await asyncio.wait_for(
-                        svc.check_cached(client, hashes),
-                        timeout=min(per_scraper_timeout, 5.0)
-                    )
-                except Exception:
-                    res = {}
+                gate = asyncio.Semaphore(4)
+
+                async def batch(part):
+                    async with gate:
+                        try:
+                            return await asyncio.wait_for(
+                                svc.check_cached(client, part),
+                                timeout=min(per_scraper_timeout, 5.0))
+                        except Exception:
+                            return {}
+                res = {}
+                for found in await asyncio.gather(*(
+                        batch(hashes[i:i + _CHECK_BATCH])
+                        for i in range(0, len(hashes), _CHECK_BATCH))):
+                    res.update(found)
+                if not res and getattr(svc, "cache_optional", False):
+                    svc.supports_cache_check = False
                 logging.getLogger("infiniterra.perf").warning(
                     "perf cachecheck %s: %.1fs hashes=%d",
                     name, time.monotonic() - _tcc, len(hashes))
@@ -872,9 +1050,20 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
             for name, res in checks:
                 for h, files in res.items():
                     cache_hits.setdefault(h, {})[name] = files
+            # a service showing its files can tell what the name didn't
+            mark_unsafe(h for h, found in cache_hits.items()
+                        if any(is_bait(f.name) for files in found.values() for f in files or []))
+            for h, found in cache_hits.items():
+                videos = [f.name for files in found.values() for f in files or []
+                          if f.name and is_video(f.name)]
+                if videos and all(map(is_trailer, videos)) and not is_trailer(meta.name):
+                    trailers.add(h)
+            kept = [(t, p) for t, p in kept
+                    if not unsafe(t.info_hash) and t.info_hash not in trailers]
 
         usenet_urls: dict[str, tuple[str, str, int]] = {}
         direct_headers: dict[str, dict] = {}
+        direct_subtitles: dict[str, list] = {}
         kept_usenet: list[tuple[Torrent, object]] = []
         nzb_services: list = []
         nzb_cached: dict[str, set[str]] = {}
@@ -908,17 +1097,30 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
                     return await f
             kc_results = []
             ds_tasks = []  # (badge, coro) — all providers in parallel, not serial
-            ds_needed = direct or not found_enough
+            # StreamHub's sites are ticked for what only they have (another
+            # language), so they are asked however many torrents there are
+            ds_needed = direct or only_direct or not found_enough
             direct_ran = ds_needed and any(k in config.providers for k in _DIRECT_SOURCES)
             for src_key, (mk, badge) in _DIRECT_MAKERS.items():
-                if src_key not in config.providers or not ds_needed:
+                if src_key not in config.providers \
+                        or _wrong_kind(src_key, meta, is_anime) \
+                        or not (ds_needed or src_key in _ALWAYS_ASKED):
                     continue
                 # these find a show by its plain name, then the episode in it
                 task = _direct_search(src_key, mk, queries[-1], media_type, imdb_id,
                                       season, episode, timeout, headers)
-                ds_tasks.append((badge, _b(asyncio.wait_for(asyncio.shield(task), 3.0))))
+                # with nothing else to show, worth waiting longer for them
+                patience = 12.0 if only_direct else 7.0 if src_key in READERS or src_key == "hdhub" else 4.0 if src_key in _ALWAYS_ASKED else 3.0
+                ds_tasks.append((badge, asyncio.wait_for(asyncio.shield(task), patience)
+                                 if src_key in _ALWAYS_ASKED
+                                 else _b(asyncio.wait_for(asyncio.shield(task), patience))))
             ds_results = await asyncio.gather(
                 *(c for _, c in ds_tasks), return_exceptions=True)
+            # PixelDrain links: dead ones out, the rest named by their file
+            checked = await asyncio.gather(
+                *(pixeldrain.check(client, r) for r in ds_results if isinstance(r, list)))
+            checked = iter(checked)
+            ds_results = [next(checked) if isinstance(r, list) else r for r in ds_results]
             for (badge, _c), res in zip(ds_tasks, ds_results):
                 for res in [res]:
                     if isinstance(res, list):
@@ -929,6 +1131,8 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
                                 usenet_urls[h] = (badge, t.magnet, 0)
                                 if getattr(t, "proxy_headers", None):
                                     direct_headers[h] = t.proxy_headers
+                                if getattr(t, "subtitles", None):
+                                    direct_subtitles[h] = t.subtitles
                                 kc_results.append(t)
             refused: dict[str, str] = {}
             for res in await asyncio.gather(*(_b(f) for f in usrc),
@@ -1065,9 +1269,13 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
                     (ready and svc.supports_cache_check)
                     or t.info_hash in owned.get(svc_name, ())):
                 continue
+            if ready and only_archives(hits[svc_name]):
+                continue        # cached only as a zip: it would never play
             inside = None
             if ready and hits[svc_name]:
                 inside = pick_file(hits[svc_name], t.file_idx, season, episode)
+                if inside is None and lacks_episode(hits[svc_name], season, episode, t.title):
+                    continue        # a pack without the episode that was asked for
             mine = t.info_hash in owned.get(svc_name, ())
             add(t, p, "debrid", svc_name,
                 ready or mine if svc.supports_cache_check else mine or None, inside, svc=svc)
@@ -1098,10 +1306,15 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
     # P2P only for searches where nothing paid is left after filtering
     p2p_fallback = (config.p2pFallback is True and paid and not config.emitRawStreams
                     and not config.enableTorrent)
-    if want_p2p:
+    if want_p2p and not only_direct:
         for t, p in kept:
             if t.info_hash not in listed_only:
                 add(t, p, "p2p")
+
+    # again on the finished list: a debrid service can name the file inside
+    asked_titles = _asked()
+    candidates = [c for c in candidates
+                  if not is_adult((c.filename, c.folder), asked_titles)]
 
     req = await looking
     if probing:
@@ -1176,7 +1389,7 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
             url = f"{base}/{secret}/playback/nzb/" + _token(
                 eu=encrypt_config(link), p=pidx, f=None, s=season, e=episode,
                 sig=sigv("nzb", link, pidx, season, episode, None))
-        elif source in ("KC", "WCO", "APM", "MIR"):
+        elif source in ("KC", "WCO", "APM", "MIR") or t.tracker in READERS:
             url = f"{base}/{secret}/playback/direct/" + _token(
                 eu=encrypt_config(link), sig=_csig(cache_key(secret)[:16], "direct", link))
         elif source == "EN":
@@ -1188,20 +1401,34 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
                "title": f[1] or f"{t.title}\n{detail}", "url": url, "behaviorHints": hints}
         if source == "NZB":
             out["nzbUrl"] = link
+        if s.type == "http":
+            out["name"] = _ds_name(out["name"])
         # the headers a direct link needs (Referer and such), from the addon
         headers = direct_headers.get(t.info_hash) if source in _HEADER_SOURCES else None
-        if source in ("KC", "WCO"):
+        if source == "WCO":
+            # none: its video link is made for the player's own name at play
+            # time (resolve_wco), so the player opens it itself, unproxied
+            headers = None
+        if source == "KC":
             # APM's player addresses must be opened directly: going through
             # Stremio's own server trips Cloudflare there
-            headers = {"Referer": "https://embed.wcostream.com/" if source == "WCO"
-                       else "https://megaplay.buzz/",
+            headers = {"Referer": "https://megaplay.buzz/",
                        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Firefox/140"}
         if source == "MIR":
             # the headers its stream servers need ride in the link itself
             headers = {**miruro_headers(link),
                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
         if headers:
-            out["behaviorHints"] = {**hints, "proxyHeaders": {"request": headers}}
+            if url.startswith(f"{base}/"):
+                # a link through this server: the player opens it directly
+                out["behaviorHints"] = {**hints, "proxyHeaders": {"request": headers}}
+            else:
+                # Stremio sends these through its own local proxy, which it
+                # only does for a stream marked notWebReady
+                out["behaviorHints"] = {**hints, "notWebReady": True,
+                                        "proxyHeaders": {"request": _with_origin(headers)}}
+        if direct_subtitles.get(t.info_hash):
+            out["subtitles"] = direct_subtitles[t.info_hash]
         return out
 
     def _p2p_stream(s: Stream, t, p) -> dict:
@@ -1235,6 +1462,11 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
             st = _p2p_stream(s, t, p)
         else:
             st = _direct_stream(s, t, p)
+        # say which version this is, unless the user's formatter already does
+        if "stream.edition" not in f"{config.formatName}{config.formatTitle}":
+            version = version_label((t.title, s.filename, s.folder), _asked())
+            if version:
+                st["title"] = f"🎬 {version}\n{st.get('title') or ''}"
         hints = st.setdefault("behaviorHints", {})
         group = playmode.binge_group(s, shown, config.autoPlay)
         if group:
@@ -1300,6 +1532,13 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
         "perf %s %s: scrape=%.1fs rest=%.1fs candidates=%d streams=%d", media_type, video_id,
         _t_scrape_done - _t_meta_done, time.monotonic() - _t_scrape_done, len(candidates),
         len(streams))
+    # CineJoy can finish after the list has gone out: don't keep a list without
+    # it, so opening the title again shows what it brought
+    for slow in ("cinejoy", "hdhub"):
+        late = _DIRECT_TASKS.get((slow, queries[-1], media_type, imdb_id, season, episode))
+        if late is not None and (not late.done() or late.cancelled() or late.exception()
+                                 or not late.result()):
+            ttl = 20
     stream_cache.put(ck, streams, ttl)
     _RUNS.put(ck, (chosen, fc, req), ttl)
 

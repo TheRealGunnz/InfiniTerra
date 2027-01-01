@@ -202,17 +202,4 @@ def test_keyed_sources_are_checked_with_the_hosts_own_key(monkeypatch):
     assert source_status.paused("orion")
     monkeypatch.setattr(s, "orion_api_key", "k" * 32)
     assert not source_status.paused("orion")
-    sc = source_status._scraper("orion")
-    assert sc.name == "orion" and "k" * 8 not in sc.base_url    # in the encoded config
     assert not source_status.paused("knaben")
-
-
-def test_orion_is_checked_every_three_hours(monkeypatch):
-    from app import source_status
-    from app.settings import get_settings
-    monkeypatch.setattr(get_settings(), "orion_api_key", "k" * 32)
-    now = time.time()
-    monkeypatch.setattr(source_status, "_load", lambda: {
-        "orion": {"ok": True, "checkedAt": (now - 2 * 3600) * 1000}})
-    assert source_status.start(["orion"]) == []        # 2 hours: not yet
-    assert 2.5 * 3600 < source_status.REST_ALWAYS["orion"] <= 3 * 3600   # 8 a day at most

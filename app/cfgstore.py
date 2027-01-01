@@ -18,7 +18,9 @@ _SECRET_PATHS = (
 )
 
 # single settings that are keys
-_TOP_SECRETS = ("torrentclawApiKey", "orionApiKey")
+_TOP_SECRETS = ("torrentclawApiKey", "orionApiKey",
+                "febboxClientId", "febboxClientSecret",
+                "febboxCookie")
 
 # what makes a list entry "the same one" when rows were moved or removed
 _IDENTITY = {

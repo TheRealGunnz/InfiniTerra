@@ -2,8 +2,8 @@
 
 The Discord status board asks for checks here (GET /api/sources, POST
 /api/sources/check) and the configure page's "Test indexers" button shows the
-same results. A check is one real search with InfiniTerra's own scraper, for
-something the source is certain to carry."""
+same results. A check only asks whether the source's site or API answers: no
+search, so checking never uses up a site's rate limit or a key's quota."""
 
 import asyncio
 import json
@@ -11,18 +11,18 @@ import logging
 import re
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 
-from .config_model import UserConfig
+from .cache import TTLCache
 from .settings import get_settings
 
 log = logging.getLogger("infiniterra.sources")
 _FILE = Path("data/source-status.json")
 SLOW = 20        # seconds
-PATIENCE = 35
-# slow but working sources get longer (KissKH takes about 30 seconds)
-_PATIENCE = {"kisskh": 55}
+PATIENCE = 35   # the "Test indexers" button's searches of the user's own
+_PING = 20      # seconds a site gets to answer a check
 # Only the Discord status board starts checks (POST /api/sources/check needs
 # its token): every 3 hours, and 30 minutes after a failure. These are the
 # least time between two checks of a source, so a restarted bot can't check
@@ -32,13 +32,13 @@ _PATIENCE = {"kisskh": 55}
 # treats 4 hours as stale (TokyoTosho, 2026-12-28)
 REST_OK = 2 * 3600
 REST_FAILED = 30 * 60 - 5 * 60
-# sources whose checks cost something: Orion's user keys allow 100 links a
-# day, and each check uses one, so it is checked every 3 hours (8 a day),
-# passed or failed
-REST_ALWAYS = {"orion": 3 * 3600 - 10 * 60}
+from .scrapers.sitereaders import ANITUBE, GNULA, RETRO  # noqa: E402
+from .scrapers.streamhub import BASE as STREAMHUB_BASE  # noqa: E402
+from .scrapers.x1337x import _MIRRORS as X1337X_MIRRORS  # noqa: E402
 
 T, A, D = "Torrents", "Torrent addons", "Direct streams"
 from .scrapers.runner import RUNNER as _RUNNER  # noqa: E402
+from .scrapers.streamhub import ANIME as _SH_ANIME, GROUPS as _GROUPS, STREAMHUB as _STREAMHUB  # noqa: E402
 # id -> (name, group); the ids are the providers of a configuration
 SOURCES = {
     "knaben": ("Knaben", T), "tpb": ("The Pirate Bay", T),
@@ -71,9 +71,14 @@ SOURCES = {
     "orion": ("Orion", A),
     "kimcartoon": ("KimCartoon (anime)", D), "wcotv": ("WCO", D),
     "anipm": ("AniPM", D), "miruro": ("Miruro (anime)", D), "hdhub": ("HdHub", D),
+    "plex": ("Plex (free, with ads)", D),
+    "febbox": ("FebBox", D),
     **{n: (label, D) for n, (label, _) in _RUNNER.items()},
+    **{sid: (name if lang == "English" else f"{name} ({lang})",
+             D if head == "English" else head)
+       for head, rows in _GROUPS.items() for sid, name, _, lang in rows},
 }
-NEEDS_KEY = {"torrentclaw", "orion"}
+NEEDS_KEY = {"torrentclaw", "orion", "febbox"}
 # run with the server's own account (a key or a login), for everyone: in "all
 # indexers" whenever the server has it
 HOST_KEY = {"pepetorrent", "rutracker", "extremlym"}
@@ -83,41 +88,37 @@ def paused(name: str) -> bool:
     """A source that needs a key is checked only when the host has its own."""
     s = get_settings()
     own = {"torrentclaw": s.torrentclaw_api_key, "orion": s.orion_api_key,
+           "febbox": s.febbox_secret_client_id and s.febbox_client_secret,
            "pepetorrent": s.pepetorrent_api_key,
            "rutracker": s.rutracker_user and s.rutracker_pass and s.flaresolverr_url,
            "extremlym": s.extremlym_user and s.extremlym_pass}
     return name in NEEDS_KEY | HOST_KEY and not own.get(name)
 
-_MOVIE = ("The Shawshank Redemption 1994", "movie", "tt0111161", None, None)
-_ANIME = ("One Piece", "series", "tt0388629", None, None)
-_EXAMPLES = {
-    **dict.fromkeys(("nyaa", "animetosho", "tokyotosho", "subsplease",
-                     "nekobt"), _ANIME),
-    "seadex": ("One Piece", "anime", "anilist:21", None, None),
-    "tsukihime": ("One Piece", "series", "tt0388629", 1, 1),
-    "eztv": ("Breaking Bad", "series", "tt0903747", None, None),
-    "tamilmv": ("Oppenheimer", "movie", "tt15398776", None, None),
-    "onelou": ("Oppenheimer", "movie", "tt15398776", None, None),
-    "pepetorrent": ("Intouchables", "movie", "tt1675434", None, None),
-    **dict.fromkeys(("pelispanda", "cinecalidad", "mejortorrent", "lamovie"),
-                    ("Oppenheimer", "movie", "tt15398776", None, None)),
-    **dict.fromkeys(("nnmclub", "megapeer", "bitru", "rutracker"),
-                    ("Intouchables", "movie", "tt1675434", None, None)),
-    "aniliberty": ("Naruto Shippuden", "series", None, None, None),
-    "kimcartoon": ("One Piece", "series", None, 1, 1),
-    "wcotv": ("The Wingfeather Saga", "series", None, 4, 7),
-    "anipm": ("One Piece", "series", None, 1, 1),
-    "miruro": ("Frieren: Beyond Journey's End", "series", "tt22248376", 1, 1),
-    # provider runner sources: something each one carries
-    "moviesdrives": ("Project Hail Mary", "movie", "tt12042730", None, None),
-    # titles the user checked on each site by hand (2026-12-28)
-    "hdhub4u": ("Ghost Soldier", "movie", "tt38686316", None, None),
-    "4khdhub": ("Ghost Soldier", "movie", "tt38686316", None, None),
-    "vidrock": ("Deadpool & Wolverine", "movie", "tt6263850", None, None),
-    "cinejoy": ("The Batman", "movie", "tt1877830", None, None),
-    "kisskh": ("Perfect Crown", "series", "tt39333617", 1, 1),
-    **dict.fromkeys(("anikoto", "reanime"), ("One Piece", "series", "tt0388629", 1, 1)),
+# where a source lives, when that isn't its own "<id>_url" setting. Where
+# several are listed, any one answering will do
+_SITES = {
+    "tpb": ("https://apibay.org",), "seadex": ("https://seadex.moe",),
+    "x1337x": tuple(f"https://{d}" for d in X1337X_MIRRORS),
+    "plex": ("https://watch.plex.tv",), "febbox": ("https://api.febbox.com",),
+    "4khdhub": ("https://4khdhub.lol",), "moviesdrives": ("https://new5.moviesdrive.cyou",),
+    "hdhub4u": ("https://new19.hdhub4u.cl",), "cinejoy": ("https://api.wing.st",),
+    "vidrock": ("https://vidrock.net",), "anikoto": ("https://anikoto.cz",),
+    "reanime": ("https://reanime.to",),
+    "kisskh": ("https://kisskh.do", "https://kisskh.co", "https://kisskh.id"),
+    "cs-gnulahd": (GNULA,), "cs-retrotve": (RETRO,), "anitube": (ANITUBE,),
 }
+
+
+def sites(name: str) -> tuple[str, ...]:
+    """The addresses that show a source is up."""
+    if name in _SITES:
+        return _SITES[name]
+    if name in _STREAMHUB:
+        return (STREAMHUB_BASE,)
+    s = get_settings()
+    url = getattr(s, f"{name}_url", None)
+    return (url,) if url else ()
+
 
 _rows: dict[str, dict] | None = None
 _checking: dict[str, asyncio.Task] = {}
@@ -151,57 +152,6 @@ def _record(name: str, ok: bool, took: float, detail: str = "",
         log.warning("could not save the source status: %s", e)
 
 
-class _Recorder(httpx.AsyncHTTPTransport):
-    """Scrapers turn every problem into "no results"; this keeps the reason."""
-
-    def __init__(self):
-        super().__init__()
-        self.problem = ""
-
-    async def handle_async_request(self, request):
-        try:
-            r = await super().handle_async_request(request)
-        except httpx.TimeoutException:
-            self.problem = "timeout"
-            raise
-        except httpx.HTTPError:
-            self.problem = "Can't connect"
-            raise
-        if r.status_code >= 400:
-            self.problem = f"HTTP {r.status_code}"
-        return r
-
-
-def _scraper(name: str):
-    from .pipeline import _build_scrapers
-    from .scrapers.addon import DirectAddonScraper, hdhub_url
-    from .scrapers.anipm import AniPMScraper
-    from .scrapers.miruro import MiruroScraper
-    from .scrapers.kimcartoon import KimCartoonScraper
-    from .scrapers.wcotv import WCOTvScraper
-    s = get_settings()
-    direct = {"kimcartoon": lambda: KimCartoonScraper(s.kimcartoon_url),
-              "wcotv": lambda: WCOTvScraper(s.wcotv_url),
-              "anipm": lambda: AniPMScraper(s.anipm_url),
-              "miruro": lambda: MiruroScraper(s.miruro_url),
-              "hdhub": lambda: DirectAddonScraper(
-                  "hdhub", hdhub_url(s.hdhub_url), reads_kitsu=False)}
-    from .scrapers.runner import RUNNER, runner_scraper
-    direct.update({n: (lambda n=n: runner_scraper(n, s.providers_url)) for n in RUNNER})
-    if name == "orion":
-        from .scrapers.addon import AddonScraper, orion_url
-        return AddonScraper("orion", orion_url(s.orion_url, s.orion_api_key, 1),
-                            reads_kitsu=False)
-    if name in direct:
-        return direct[name]()
-    if name == "torrentio":
-        # the main address alone: searches fail over to the mirrors, which
-        # would hide it being down
-        from .scrapers.addon import AddonScraper
-        return AddonScraper(name, s.torrentio_url)
-    return _build_scrapers(UserConfig(providers=[name]))[0]
-
-
 async def local(name: str) -> tuple[bool, str]:
     """CometNet and the DMM library are ours: no search is needed."""
     if name == "dmm":
@@ -227,66 +177,71 @@ async def local(name: str) -> tuple[bool, str]:
     return d["peers"] > 0, f"{d['peers']} peers · {d['torrents']:,} torrents"
 
 
+async def _answers(client: httpx.AsyncClient, url: str) -> str:
+    """"" when the site answers, else why not. A refusal or a rate limit is
+    still an answer: the site is up."""
+    u = urlsplit(url)
+    try:
+        async with client.stream("GET", f"{u.scheme}://{u.netloc}/") as r:
+            challenged = "cf-mitigated" in r.headers
+            return "" if r.status_code < 500 or challenged else f"HTTP {r.status_code}"
+    except httpx.TimeoutException:
+        return "It isn't answering in time"
+    except (httpx.HTTPError, ValueError):
+        return "Can't connect"
+
+
+# many sources share one site (StreamHub): it is asked once for all of them
+_pinged = TTLCache(ttl=300, maxsize=256)
+
+
+async def ping(name: str) -> tuple[bool, str]:
+    urls = list(sites(name))
+    if not urls:
+        return False, "No address is set for it"
+    async with httpx.AsyncClient(
+            follow_redirects=True, timeout=httpx.Timeout(_PING, connect=10),
+            headers={"User-Agent": get_settings().http_user_agent}) as client:
+        async def one(url):
+            task = _pinged.get(url)
+            if task is None:
+                task = asyncio.ensure_future(_answers(client, url))
+                _pinged.put(url, task)
+            return await asyncio.shield(task)
+        why = ""
+        for url in urls:
+            why = await one(url)
+            if not why:
+                break
+        # our own runner has to be up too for the sources it runs
+        if not why and name in _RUNNER:
+            own = f"{get_settings().providers_url}/{name}/manifest.json"
+            why = await _answers(client, own) and "InfiniTerra's source runner is down"
+    return not why, why
+
+
+async def _febbox() -> tuple[bool, str]:
+    """Signs in with the host's client and lists its top folder: a real test of
+    the API, where the website answering says little."""
+    from . import febbox
+    s = get_settings()
+    login = febbox.Login(s.febbox_secret_client_id, s.febbox_client_secret)
+    try:
+        async with httpx.AsyncClient(timeout=_PING) as client:
+            await febbox.call(client, login, "file_list", parent_id=0, page=1,
+                              pagelimit=1, order="update_desc")
+    except febbox.FebBoxError as e:
+        return False, str(e)
+    return True, ""
+
+
 async def _search(name: str) -> None:
     async with _limit:
         began = time.monotonic()
-        if name in ("dmm", "cometnet"):
-            ok, detail = await local(name)
-            return _record(name, ok, time.monotonic() - began, "" if ok else detail)
-        seen = _Recorder()
-        found, timed_out = [], False
-        try:
-            async with httpx.AsyncClient(
-                    transport=seen, follow_redirects=False,
-                    timeout=httpx.Timeout(_PATIENCE.get(name, PATIENCE), connect=10),
-                    headers={"User-Agent": get_settings().http_user_agent}) as client:
-                found = await asyncio.wait_for(_scraper(name).search(
-                    client, *_EXAMPLES.get(name, _MOVIE)), _PATIENCE.get(name, PATIENCE))
-        except (asyncio.TimeoutError, httpx.TimeoutException):
-            timed_out = True
-        except Exception as e:
-            seen.problem = seen.problem or type(e).__name__
-        if not found and name == "orion" and not timed_out:
-            seen.problem = await _orion_error() or seen.problem
-        timed_out = not found and (timed_out or seen.problem == "timeout")
-        detail = "" if found else "It isn't answering in time" if timed_out \
-            else seen.problem or "The search found nothing"
-        took = time.monotonic() - began
-        if found and _is_direct(name):
-            # finding links isn't enough: one of them has to play
-            from .playcheck import any_plays
-            try:
-                ok, why = await asyncio.wait_for(any_plays(found), 60)
-            except asyncio.TimeoutError:
-                ok, why = False, "timeout"
-            if not ok:
-                found, detail = [], f"Finds streams, but they don't play ({why})"
-        _record(name, bool(found), took, detail, timed_out)
-
-
-def _is_direct(name: str) -> bool:
-    from .scrapers.runner import RUNNER
-    return name in ("kimcartoon", "wcotv", "anipm", "miruro", "hdhub") or name in RUNNER
-
-
-async def _orion_error() -> str | None:
-    """Orion answers a bad key or a used-up limit with one stream that says
-    so; the search drops it, so read it here."""
-    from .scrapers.addon import orion_url
-    st = get_settings()
-    try:
-        async with httpx.AsyncClient(timeout=PATIENCE) as client:
-            r = await client.get(
-                f"{orion_url(st.orion_url, st.orion_api_key, 1)}/stream/movie/tt0111161.json",
-                headers={"User-Agent": st.http_user_agent})
-            for x in r.json().get("streams", []):
-                text = str(x.get("title") or "")
-                if "ERROR" in text:
-                    lines = [y.strip() for y in text.split("\n") if y.strip()]
-                    return "Orion: " + (lines[1] if len(lines) > 1 else "error")
-    except (httpx.HTTPError, ValueError):
-        return None
-    return None
+        ok, detail = await (local(name) if name in ("dmm", "cometnet")
+                            else _febbox() if name == "febbox" else ping(name))
+        _record(name, ok, time.monotonic() - began, "" if ok else detail,
+                detail == "It isn't answering in time")
 
 
 def available(name: str) -> bool:
@@ -315,8 +270,10 @@ LANGUAGE = {
     "rutracker": "Russian", "aniliberty": "Russian",
     "pelispanda": "Spanish", "mejortorrent": "Spanish",
     "ilcorsaroviola": "Italian",
+    **{n: lang for n, (_, _, lang) in _STREAMHUB.items() if lang != "English"},
 }
-_GROUP_ORDER = {T: 0, A: 1, D: 2}
+_GROUP_ORDER = {T: 0, A: 1, D: 2,     # then StreamHub's headings, in its order
+                **{head: 3 + i for i, head in enumerate(h for h in _GROUPS if h != "English")}}
 
 
 def _board_order(r: dict):
@@ -349,7 +306,7 @@ def start(names: list[str]) -> list[asyncio.Task]:
             continue
         if name not in _checking:
             last = _load().get(name)
-            rest = REST_ALWAYS.get(name) or (REST_OK if last and last["ok"] else REST_FAILED)
+            rest = REST_OK if last and last["ok"] else REST_FAILED
             if last and time.time() - last["checkedAt"] / 1000 < rest:
                 continue
             task = _checking[name] = asyncio.create_task(_search(name))

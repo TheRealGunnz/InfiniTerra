@@ -122,6 +122,10 @@ class Settings(BaseSettings):
     # the host's own Orion key: only for the status check (one link a check),
     # never for users' searches, which use their own key
     orion_api_key: str | None = None
+    # the host's own FebBox client (febbox.com/open/clients): only for the
+    # status check, never for users' searches, which use their own login
+    febbox_secret_client_id: str | None = None
+    febbox_client_secret: str | None = None
     # shared with the Gunnz bot: only it may start source checks
     status_token: str | None = None
     hdhub_url: str = "https://hdhub.thevolecitor.qzz.io"

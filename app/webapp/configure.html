@@ -207,10 +207,10 @@
   .pgroup h4 { margin:18px 0 8px; color:var(--sea-light); font-size:12px; letter-spacing:.12em; text-transform:uppercase; }
   .pgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(178px,1fr)); gap:7px; }
   .pgrid label { display:flex; align-items:center; gap:6px; min-height:38px; margin:0; padding:5px 10px; border:1px solid transparent;
-    border-radius:10px; background:rgba(7,8,24,.38); font-size:14px; white-space:nowrap; cursor:pointer; }
+    border-radius:10px; background:rgba(7,8,24,.38); font-size:14px; line-height:1.25; min-width:0; overflow-wrap:anywhere; cursor:pointer; }
   .pgrid label:hover { border-color:var(--border); }
   .pgrid label:has(input:checked) { border-color:rgba(63,180,240,.42); background:rgba(63,180,240,.13); }
-  .pgrid .req { margin-left:auto; color:var(--gold); font-size:11px; }
+  .pgrid .req { margin-left:auto; color:var(--gold); font-size:11px; white-space:nowrap; }
   .idx-dot { display:inline-block; flex:none; width:8px; height:8px; margin-right:3px; border-radius:50%; background:#59608f; }
   .idx-dot.up { background:var(--ok); box-shadow:0 0 5px var(--ok); }
   .idx-dot.slow, .idx-dot.warn, .idx-dot.setup { background:var(--warn); box-shadow:0 0 5px var(--warn); }
@@ -577,6 +577,15 @@ if (!/^\/[A-Za-z0-9_-]{8,32}\/configure\/?$/.test(location.pathname) &&
               provider may send copyright notices or slow you down: a VPN is strongly recommended.</li>
           </ul>
         </button>
+        <button type="button" class="wchoice" data-kind="direct" aria-pressed="false" onclick="wizKind(this)">
+          <span class="tag">Free</span>
+          <b>Direct streams only</b>
+          <span>Links that play straight from streaming sites. No account, and no torrents.</span>
+          <ul>
+            <li>Nothing is shared or uploaded from your device.</li>
+            <li>Fewer titles and fewer choices than the other options, and a site's link can be down.</li>
+          </ul>
+        </button>
         <button type="button" class="wchoice" data-kind="debrid" aria-pressed="false" onclick="wizKind(this)">
           <span class="tag paid">Paid</span>
           <b>Debrid</b>
@@ -718,7 +727,7 @@ if (!/^\/[A-Za-z0-9_-]{8,32}\/configure\/?$/.test(location.pathname) &&
       <legend>Indexers</legend>
       <label><input type="checkbox" id="idx-all" onchange="idxAll()"> Use every indexer, including new ones as they're added</label>
       <p class="hint" style="margin-top:-4px">Every source this server runs, now and later, except the ones that need your own key
-        (TorrentClaw and Orion: tick those yourself and add your key). Unticking any indexer below turns this off.</p>
+        (TorrentClaw, Orion and FebBox: tick those yourself and add your key). Unticking any indexer below turns this off.</p>
       <div class="row">
         <button type="button" class="ghost" onclick="setAll('providers', true)">Select all</button>
         <button type="button" class="ghost" onclick="setAll('providers', false)">Deselect all</button>
@@ -726,11 +735,11 @@ if (!/^\/[A-Za-z0-9_-]{8,32}\/configure\/?$/.test(location.pathname) &&
         <span id="idx-test-note" role="status"></span>
       </div>
       <ul id="idx-report" hidden></ul>
-      <p class="hint">Each dot shows the source's latest check on the Discord status board, by itself
+      <p class="hint">Each dot shows whether the source's site or API answered the Discord status board's latest check
         (every source is checked there every 3 hours, and 30 minutes after a failure); hover a dot for details.
-        Test indexers tests what you entered yourself: your keys (Orion, TorrentClaw), your Zilean URL,
+        Test indexers tests what you entered yourself: your keys (Orion, TorrentClaw, FebBox), your Zilean URL,
         Extra Addon Sources, your indexer manager and Newznab indexers.<br>
-        <span style="color:var(--ok)">●</span> works&ensp;
+        <span style="color:var(--ok)">●</span> site is up&ensp;
         <span style="color:var(--warn)">●</span> slow or needs a look&ensp;
         <span style="color:var(--err)">●</span> down</p>
       <div class="row" id="providers"></div>
@@ -751,6 +760,24 @@ if (!/^\/[A-Za-z0-9_-]{8,32}\/configure\/?$/.test(location.pathname) &&
           <input type="password" id="orion-key" autocomplete="off" placeholder="Orion app key"></label>
         <p class="hint">Required when enabled. Orion counts each search against your
           key's daily link allowance.</p>
+      </div>
+      <div id="febbox-box" style="display:none">
+        <p class="hint">Fill in <strong>either</strong> the client ID and secret <strong>or</strong> the ui cookie.</p>
+        <label>FebBox client ID
+          <input type="password" id="febbox-id" autocomplete="off"></label>
+        <label>FebBox client secret
+          <input type="password" id="febbox-secret" autocomplete="off"></label>
+        <label>— or — FebBox <code>ui</code> cookie
+          <input type="password" id="febbox-cookie" autocomplete="off" placeholder="eyJ..."></label>
+        <p class="hint">Where to find it: sign in at febbox.com, press F12, open Application (Chrome) or
+          Storage (Firefox) → Cookies, and copy the value of <code>ui</code>. This cookie is your whole
+          FebBox login, not just file access, and this server keeps it with your settings. Use the
+          client ID and secret if you'd rather not share it. Logging out of FebBox cancels it.</p>
+        <p class="hint">Plays videos you have uploaded to your own FebBox:
+          nothing else is searched, so it shows nothing for titles you haven't uploaded.
+          Name files like <code>Title (Year).mp4</code> or <code>Show S01E02.mkv</code>.<br>
+          Create a client at febbox.com/open/clients (the redirect address can stay empty).
+          Playback uses your FebBox traffic allowance.</p>
       </div>
       <label>Extra addon sources — one per line, <code>name|url</code>
         <textarea id="addon-src" rows="2" placeholder="mediafusion|https://mediafusion.elfhosted.com"></textarea></label>
@@ -945,6 +972,11 @@ if (!/^\/[A-Za-z0-9_-]{8,32}\/configure\/?$/.test(location.pathname) &&
     <fieldset>
       <legend>What InfiniTerra returns</legend>
       <div class="row">
+        <label><input type="checkbox" id="direct-only" onchange="modeSync()"> Direct streams only: no P2P, debrid or usenet</label>
+      </div>
+      <p class="hint">Only links that play in a web browser, for watching without an account and without torrents.
+        Files that would download instead (such as MKV) and links that don't open are left out, so fewer are listed.</p>
+      <div class="row">
         <label><input type="checkbox" id="p2p" onchange="modeSync()"> Also return P2P results</label>
         <label><input type="checkbox" id="p2p-fb"> Only as a fallback, when no debrid or usenet result is left</label>
       </div>
@@ -1138,23 +1170,38 @@ const ST_INSTANCES = [
 // A-Z by label, sources in other languages last, together by language
 const PROVIDER_GROUPS = [
   ["Torrent sites", [
-    "x1337x","animetosho","bitsearch","bt4g","cometnet","dmm","extremlym","extto","eztv","kickass",
-    "knaben","limetorrents","nekobt","nyaa","seadex","subsplease","tpb","therarbg","tokyotosho",
-    "torlock","torrentclaw","torrentdownloads","tgx","torrentcsv","torrentz","tsukihime","uindex",
-    "yts","zilean","onelou","sktorrent","pepetorrent","tamilmv","cinecalidad","lamovie",
-    "aniliberty","bitru","megapeer","nnmclub","rutor","rutracker","mejortorrent","pelispanda"]],
+    "x1337x","animetosho","bitsearch","bt4g","cometnet","dmm","extremlym","extto",
+    "eztv","kickass","knaben","limetorrents","nekobt","nyaa","seadex","subsplease",
+    "tpb","therarbg","tokyotosho","torlock","torrentclaw","torrentdownloads","tgx","torrentcsv",
+    "torrentz","tsukihime","uindex","yts","zilean","onelou","sktorrent","pepetorrent",
+    "tamilmv","cinecalidad","lamovie","aniliberty","bitru","megapeer","nnmclub","rutor",
+    "rutracker","mejortorrent","pelispanda"]],
   ["Torrent addons", [
     "cauldron","comet","mediafusion","meteor","orion","peerflix","stremthru_torz","torrentio",
     "ilcorsaroviola"]],
   ["Direct streams", [
-    "4khdhub","anikoto","anipm","cinejoy","hdhub","hdhub4u","kimcartoon","kisskh","miruro",
-    "moviesdrives","reanime","vidrock","wcotv"]],
+    "4khdhub","anikoto","anipm","cinejoy","febbox","hdhub","hdhub4u","kimcartoon","kisskh",
+    "miruro","moviesdrives","plex","reanime","sweetfox","vidrock","vidup","wcotv"]],
+  ["Ukrainian", [
+    "animeon","animeua","anitube","eneyida","kinotron","uafilm","uaflix","uakino",
+    "uaserials"]],
+  ["HDRezka / Kodik", [
+    "rezka","kodik"]],
+  ["RU balancers", [
+    "collaps","hdvb","vkvideo"]],
+  ["HUHU.TO", [
+    "flemmix","huhu"]],
+  ["CloudStream", [
+    "cs-aflaam","cs-akwam","cs-animewitcher","cs-egywatch","cs-we-cima","cs-witanime","cs-latanime","cs-rtvcplay",
+    "cs-animeav1","cs-cat-logo-general","cs-gnulahd","cs-pelisplushd","cs-poseidonhd2","cs-retrotve","cs-seriesflix","cs-serieskao",
+    "cs-tioanime"]],
 ];
-const PROVIDER_LABELS = {"x1337x": "1337x", "animetosho": "AnimeTosho", "bitsearch": "Bitsearch", "bt4g": "BT4G", "cometnet": "CometNet", "dmm": "DMM Hashlists", "extremlym": "ExtremlymTorrents", "extto": "ExtTo", "eztv": "EZTV", "kickass": "Kickass Torrents", "knaben": "Knaben", "limetorrents": "LimeTorrents", "nekobt": "nekoBT", "nyaa": "Nyaa", "seadex": "SeaDex", "subsplease": "SubsPlease", "tpb": "The Pirate Bay", "therarbg": "TheRARBG", "tokyotosho": "TokyoTosho", "torlock": "Torlock", "torrentclaw": "TorrentClaw", "torrentdownloads": "TorrentDownloads", "tgx": "TorrentGalaxy", "torrentcsv": "Torrents-CSV", "torrentz": "Torrentz", "tsukihime": "TsukiHime", "uindex": "UIndex", "yts": "YTS", "zilean": "Zilean", "onelou": "1lou (Chinese)", "sktorrent": "SkTorrent (Czech/Slovak)", "pepetorrent": "Pepetorrent (French)", "tamilmv": "1TamilMV (Indian)", "cinecalidad": "Cinecalidad (Latino)", "lamovie": "LaMovie (Latino)", "aniliberty": "AniLiberty (Russian anime)", "bitru": "Bitru (Russian)", "megapeer": "MegaPeer (Russian)", "nnmclub": "NNM-Club (Russian)", "rutor": "Rutor (Russian)", "rutracker": "Rutracker (Russian)", "mejortorrent": "MejorTorrent (Spanish)", "pelispanda": "PelisPanda (Spanish)", "cauldron": "Cauldron", "comet": "Comet", "mediafusion": "MediaFusion", "meteor": "Meteor", "orion": "Orion", "peerflix": "Peerflix", "stremthru_torz": "StremThru Torz", "torrentio": "Torrentio", "ilcorsaroviola": "IlCorsaroViola (Italian)", "4khdhub": "4KHDHub", "anikoto": "Anikoto (anime)", "anipm": "AniPM", "cinejoy": "Cinejoy", "hdhub": "HdHub", "hdhub4u": "HDHub4u", "kimcartoon": "KimCartoon (anime)", "kisskh": "KissKH (Asian dramas)", "miruro": "Miruro (anime)", "moviesdrives": "MoviesDrives", "reanime": "Reanime (anime)", "vidrock": "VidRock", "wcotv": "WCO"};
+const PROVIDER_LABELS = {"febbox": "FebBox", "plex": "Plex (free, with ads)", "x1337x": "1337x", "animetosho": "AnimeTosho", "bitsearch": "Bitsearch", "bt4g": "BT4G", "cometnet": "CometNet", "dmm": "DMM Hashlists", "extremlym": "ExtremlymTorrents", "extto": "ExtTo", "eztv": "EZTV", "kickass": "Kickass Torrents", "knaben": "Knaben", "limetorrents": "LimeTorrents", "nekobt": "nekoBT", "nyaa": "Nyaa", "seadex": "SeaDex", "subsplease": "SubsPlease", "tpb": "The Pirate Bay", "therarbg": "TheRARBG", "tokyotosho": "TokyoTosho", "torlock": "Torlock", "torrentclaw": "TorrentClaw", "torrentdownloads": "TorrentDownloads", "tgx": "TorrentGalaxy", "torrentcsv": "Torrents-CSV", "torrentz": "Torrentz", "tsukihime": "TsukiHime", "uindex": "UIndex", "yts": "YTS", "zilean": "Zilean", "onelou": "1lou (Chinese)", "sktorrent": "SkTorrent (Czech/Slovak)", "pepetorrent": "Pepetorrent (French)", "tamilmv": "1TamilMV (Indian)", "cinecalidad": "Cinecalidad (Latino)", "lamovie": "LaMovie (Latino)", "aniliberty": "AniLiberty (Russian anime)", "bitru": "Bitru (Russian)", "megapeer": "MegaPeer (Russian)", "nnmclub": "NNM-Club (Russian)", "rutor": "Rutor (Russian)", "rutracker": "Rutracker (Russian)", "mejortorrent": "MejorTorrent (Spanish)", "pelispanda": "PelisPanda (Spanish)", "cauldron": "Cauldron", "comet": "Comet", "mediafusion": "MediaFusion", "meteor": "Meteor", "orion": "Orion", "peerflix": "Peerflix", "stremthru_torz": "StremThru Torz", "torrentio": "Torrentio", "ilcorsaroviola": "IlCorsaroViola (Italian)", "4khdhub": "4KHDHub", "anikoto": "Anikoto (anime)", "anipm": "AniPM", "cinejoy": "Cinejoy", "hdhub": "HdHub", "hdhub4u": "HDHub4u", "kimcartoon": "KimCartoon (anime)", "kisskh": "KissKH (Asian dramas)", "miruro": "Miruro (anime)", "moviesdrives": "MoviesDrives", "reanime": "Reanime (anime)", "sweetfox": "SweetFox", "vidrock": "VidRock", "vidup": "VidUp", "wcotv": "WCO", "animeon": "AnimeON (Ukrainian)", "animeua": "AnimeUA (Ukrainian)", "anitube": "AniTube (Ukrainian)", "eneyida": "Eneyida (Ukrainian)", "kinotron": "Kinotron (Ukrainian)", "uafilm": "UAFilm (Ukrainian)", "uaflix": "UAFlix (Ukrainian)", "uakino": "UAKino (Ukrainian)", "uaserials": "UASerials (Ukrainian)", "rezka": "HDRezka (Russian)", "kodik": "Kodik (Russian)", "collaps": "Collaps (Russian)", "hdvb": "HDVB (Russian)", "vkvideo": "VK Видео (Russian)", "flemmix": "Flemmix (French)", "huhu": "HUHU.TO (German)", "cs-aflaam": "Aflaam (Arabic)", "cs-akwam": "Akwam (Arabic)", "cs-animewitcher": "AnimeWitcher (Arabic)", "cs-egywatch": "EgyWatch (Arabic)", "cs-we-cima": "We Cima (Arabic)", "cs-witanime": "WitAnime (Arabic)", "cs-latanime": "LatAnime (Latino)", "cs-rtvcplay": "RTVCPlay (Latino)", "cs-animeav1": "AnimeAV1 (Spanish)", "cs-cat-logo-general": "Catálogo General (Spanish)", "cs-gnulahd": "GnulaHD (Spanish)", "cs-pelisplushd": "PelisplusHD (Spanish)", "cs-poseidonhd2": "PoseidonHD2 (Spanish)", "cs-retrotve": "RetroTVE (Spanish)", "cs-seriesflix": "Seriesflix (Spanish)", "cs-serieskao": "SeriesKao (Spanish)", "cs-tioanime": "TioAnime (Spanish)"};
 const PROVIDERS = PROVIDER_GROUPS.flatMap(g => g[1]);
-const NEEDS_KEY = new Set(["torrentclaw", "orion"]);
+const NEEDS_KEY = new Set(["torrentclaw", "orion", "febbox"]);
 // releases in other languages: ticked only by choice
-const OPT_IN = new Set(["sktorrent", "tamilmv", "pepetorrent", "onelou", "nnmclub", "rutracker", "megapeer", "bitru",
+const OPT_IN = new Set(["animeon","uakino","uaserials","uaflix","eneyida","uafilm","kinotron","anitube","animeua","rezka","kodik","collaps","hdvb","vkvideo","huhu","flemmix","cs-aflaam","cs-akwam","cs-animeav1","cs-animewitcher","cs-cat-logo-general","cs-egywatch","cs-gnulahd","cs-latanime","cs-pelisplushd","cs-poseidonhd2","cs-retrotve","cs-rtvcplay","cs-seriesflix","cs-serieskao","cs-tioanime","cs-we-cima","cs-witanime",
+  "sktorrent", "tamilmv", "pepetorrent", "onelou", "nnmclub", "rutracker", "megapeer", "bitru",
   "aniliberty", "pelispanda", "cinecalidad", "lamovie", "mejortorrent", "ilcorsaroviola", "kisskh", "anikoto", "reanime"]);
 // aggregators whose results the direct sources and the other addons already
 // bring (measured 2026-12-24: under 1% of results only they had; the
@@ -1226,9 +1273,14 @@ function modeSync() {
   const debrid = modeEl("dbrid-enable").checked && !modeEl("raw").checked;
   const paid = (debrid || modeEl("unet-enable").checked) && !modeEl("raw").checked;
   const ap = modeEl("ap-on").checked, method = modeEl("ap-method").value;
-  modeEl("p2p").disabled = !paid;
-  modeEl("p2p-fb").disabled = !paid || !modeEl("p2p").checked;
-  modeEl("p2p-mode-note").textContent = modeEl("raw").checked
+  const only = modeEl("direct-only").checked;
+  const torrents = document.querySelector('.psection[data-kind="torrent"]');
+  if (torrents) torrents.style.opacity = only ? ".45" : "";
+  modeEl("p2p").disabled = !paid || only;
+  modeEl("p2p-fb").disabled = !paid || only || !modeEl("p2p").checked;
+  modeEl("p2p-mode-note").textContent = only && !modeEl("raw").checked
+    ? "Direct streams only is on: no P2P results, and any debrid or usenet service is not used."
+    : modeEl("raw").checked
     ? "Plain torrents for AIOStreams are all P2P, so this is always on."
     : paid
     ? "Debrid and usenet results come first. Tick this to also get P2P results, played straight from other people's computers; as a fallback, they're only shown for a title nothing else has."
@@ -1275,6 +1327,7 @@ function addDebrid(service="", key="") {
     <button type="button" class="ghost mv" onclick="move(this,-1)">↑</button>
     <button type="button" class="ghost mv" onclick="move(this,1)">↓</button>
     <button type="button" class="ghost mv" title="Remove" onclick="this.parentElement.remove()">✕</button>
+    <label class="rdst" style="display:none;flex-basis:100%"><input type="checkbox" class="rdst-on" checked> Show cached Real-Debrid results (⚡). Your Real-Debrid key is sent to the StremThru server at stremthru.13377001.xyz to look them up.</label>
     <p class="svc-note"></p>`;
   row.querySelector(".key").value = key;
   document.getElementById("debrid-rows").appendChild(row);
@@ -1383,6 +1436,7 @@ function svcChanged(sel) {
     ? `About: ${link(signup, label)}. ` : `No account yet? ${link(signup, "Sign up for " + label)}. `)
     + (keyUrl ? `Key: ${link(keyUrl, keyText)}. ` : "") + (note || "");
   row.querySelector(".store").style.display = sel.value === "stremthru" ? "" : "none";
+  row.querySelector(".rdst").style.display = sel.value === "realdebrid" ? "" : "none";
   row.querySelector(".sturl-sel").style.display = st ? "" : "none";
   stUrlChanged(row.querySelector(".sturl-sel"));
   document.getElementById("ad-2fa").style.display =
@@ -1448,6 +1502,7 @@ async function applyConfig(cfg) {
   document.querySelectorAll("#debrid-rows .dbrid-row").forEach((r, i) => {
     const d = (cfg.debridServices || [])[i];
     r.dataset.idx = i;
+    if (d && d.service === "realdebrid") r.querySelector(".rdst-on").checked = d.cacheViaStremThru !== false;
     if (d && viaStremThru(d.service)) {
       if (d.storeName) r.querySelector(".store").value = d.storeName;
       if (d.url) { const sel = r.querySelector(".sturl-sel");
@@ -1460,6 +1515,7 @@ async function applyConfig(cfg) {
   setc("p2p", cfg.p2pFallback == null ? cfg.enableTorrent : (cfg.enableTorrent || cfg.p2pFallback));
   setc("p2p-fb", cfg.p2pFallback === true && !cfg.enableTorrent);
   setc("raw", cfg.emitRawStreams);
+  setc("direct-only", cfg.directOnly);
   setc("prepNext", cfg.prepareNextEpisode); setc("forceNext", cfg.forceCacheNextEpisode);
   modeSet(cfg);
   setc("cows247", cfg.enableCows247);
@@ -1478,6 +1534,7 @@ async function applyConfig(cfg) {
   setc("idx-all", !!cfg.providersAll);
   setv("zilean-url", cfg.zileanUrl); setv("torrentclaw-key", cfg.torrentclawApiKey);
   setv("orion-key", cfg.orionApiKey);
+  setv("febbox-id", cfg.febboxClientId); setv("febbox-secret", cfg.febboxClientSecret); setv("febbox-cookie", cfg.febboxCookie);
   if (cfg.indexerManager) {
     setc("im-enable", true); setv("im-type", cfg.indexerManager.type);
     setv("im-url", cfg.indexerManager.url); setv("im-key", cfg.indexerManager.apiKey);
@@ -1541,7 +1598,8 @@ async function ensureRealKeys() {
       return f.join("|");
     }).join("\n");
   }
-  [["torrentclaw-key", REVEALED.torrentclawApiKey], ["orion-key", REVEALED.orionApiKey]].forEach(([id, v]) => {
+  [["torrentclaw-key", REVEALED.torrentclawApiKey], ["orion-key", REVEALED.orionApiKey],
+   ["febbox-id", REVEALED.febboxClientId], ["febbox-secret", REVEALED.febboxClientSecret], ["febbox-cookie", REVEALED.febboxCookie]].forEach(([id, v]) => {
     const e = document.getElementById(id);
     if (e && e.value === MASK && v) e.value = v;
   });
@@ -1611,11 +1669,30 @@ function setAll(id, on) {
     .forEach(i => { i.checked = on; });
   if (id === "providers") providerToggle();
 }
-document.getElementById("providers").innerHTML = PROVIDER_GROUPS.map(([g, names]) =>
+// the Sources list in two halves: what comes as torrents, and what plays
+// straight from a website
+const TORRENT_GROUPS = ["Torrent sites", "Torrent addons"];
+const providerGroups = groups => groups.map(([g, names]) =>
   `<div class="pgroup"><h4>${g}</h4><div class="pgrid">${names.map(n =>
     `<label title="${n}"><span class="idx-dot" data-idx="${n}"></span><input type="checkbox" value="${n}" ${NEEDS_KEY.has(n) || OPT_IN.has(n) || REDUNDANT.has(n) || n === "zilean" ? "" : "checked"}> ${PROVIDER_LABELS[n] || n}` +
     (NEEDS_KEY.has(n) ? `<span class="req">needs key</span>` : "") +
     `</label>`).join("")}</div></div>`).join("");
+document.getElementById("providers").innerHTML = [
+  ["torrent", "Torrent sources", "For P2P, debrid and usenet. Not used with \u201cDirect streams only\u201d.", true],
+  ["direct", "Direct stream sources", "Play straight from a website. No torrents, nothing shared from your device.", false]
+].map(([kind, title, about, torrents]) =>
+  `<div class="psection" data-kind="${kind}" style="width:100%"><h3 style="margin:14px 0 2px">${title}</h3>` +
+  `<p class="hint">${about} <button type="button" class="ghost" onclick="pickSection(this, true)">All</button> ` +
+  `<button type="button" class="ghost" onclick="pickSection(this, false)">None</button></p><div>` +
+  providerGroups(PROVIDER_GROUPS.filter(([g]) => TORRENT_GROUPS.includes(g) === torrents)) +
+  `</div></div>`).join("");
+function pickSection(button, on) {
+  button.closest(".psection").querySelectorAll("input[type=checkbox]").forEach(i => {
+    if (!on || !NEEDS_KEY.has(i.value)) i.checked = on;
+  });
+  if (!on) document.getElementById("idx-all").checked = false;
+  providerToggle();
+}
 // Zilean is ticked only when this server has an address for it
 apiFetch("/api/server-info", {quiet: true}).then(r => r.json()).then(info => {
   SERVER_INFO = info || {};
@@ -1631,6 +1708,8 @@ function providerToggle() {
     checked.has("zilean") ? "" : "none";
   document.getElementById("torrentclaw-box").style.display =
     checked.has("torrentclaw") ? "" : "none";
+  document.getElementById("febbox-box").style.display =
+    checked.has("febbox") ? "" : "none";
   document.getElementById("orion-box").style.display =
     checked.has("orion") ? "" : "none";
 }
@@ -1791,11 +1870,13 @@ function collect() {
           if (svc === "stremthru") d.storeName = r.querySelector(".store").value;
           d.url = stUrl(r) || null;
         }
+        if (svc === "realdebrid") d.cacheViaStremThru = r.querySelector(".rdst-on").checked;
         return d;
       })
       .filter(d => d.apiKey),
     // P2P with a debrid or usenet service: off, alongside, or only as a fallback
     ...p2pChoice(dbridOn),
+    directOnly: document.getElementById("direct-only").checked,
     emitRawStreams: document.getElementById("raw").checked,
     prepareNextEpisode: document.getElementById("prepNext").checked
       || (dbridOn && document.getElementById("forceNext").checked),
@@ -1839,6 +1920,9 @@ function collect() {
     zileanUrl: document.getElementById("zilean-url").value.trim() || null,
     torrentclawApiKey: document.getElementById("torrentclaw-key").value.trim() || null,
     orionApiKey: document.getElementById("orion-key").value.trim() || null,
+    febboxClientId: document.getElementById("febbox-id").value.trim() || null,
+    febboxClientSecret: document.getElementById("febbox-secret").value.trim() || null,
+    febboxCookie: document.getElementById("febbox-cookie").value.trim() || null,
     indexerManager: (document.getElementById("im-enable").checked &&
                      document.getElementById("im-url").value.trim()) ? {
       type: document.getElementById("im-type").value,
@@ -1850,7 +1934,7 @@ function collect() {
     formatTitle: document.getElementById("fmt-title").value || null,
   };
 }
-["en-pass","im-key","torrentclaw-key","orion-key"].forEach(id => addEye(document.getElementById(id)));
+["en-pass","im-key","torrentclaw-key","orion-key","febbox-id","febbox-secret","febbox-cookie"].forEach(id => addEye(document.getElementById(id)));
 if (CID) document.getElementById("genbtn").textContent = "Save configuration";
 if (CID) fetch(`/api/config/${CID}`, {headers: editHeaders()}).then(r => {
     if (r.status === 404) {
@@ -1960,6 +2044,12 @@ async function generate(cfg) {
     res.innerHTML = `<p class="err"><strong>TorrentClaw API key required</strong> —
       search works without a key but returns no magnets/hashes. Grab a free key at
       torrentclaw.com → profile → API key, or uncheck the provider.</p>`;
+    return;
+  }
+  if (cfg.providers.includes("febbox") && !(cfg.febboxClientId && cfg.febboxClientSecret) && !cfg.febboxCookie) {
+    res.style.display = "block";
+    res.innerHTML = `<p class="err"><strong>FebBox login required</strong> —
+      add the client ID and secret, or the ui cookie, or uncheck the provider.</p>`;
     return;
   }
   if (cfg.providers.includes("orion") && !cfg.orionApiKey) {
@@ -2265,12 +2355,13 @@ function wizApplyKind() {
   wizEl("dbrid-enable").checked = k === "debrid"; dbridToggle();
   wizEl("unet-enable").checked = k === "usenet"; unetToggle();
   wizEl("im-enable").checked = wizEl("wiz-im").checked; imToggle();
-  const fb = k !== "p2p" && !!document.querySelector(`#ws-${k} .wiz-fb`)?.checked;
+  wizEl("direct-only").checked = k === "direct";
+  const fb = k !== "p2p" && k !== "direct" && !!document.querySelector(`#ws-${k} .wiz-fb`)?.checked;
   wizEl("p2p").checked = fb; wizEl("p2p-fb").checked = fb;
 }
 function wizCheck(step) {
   const cfg = collect(), say = (id, t) => { wizEl(id).textContent = t; return false; };
-  if (step === "ws-kind" && !WIZ.kind) return say("wiz-kind-msg", "Pick one of the three to continue.");
+  if (step === "ws-kind" && !WIZ.kind) return say("wiz-kind-msg", "Pick one of the four to continue.");
   if (step === "ws-debrid" && !cfg.debridServices.length)
     return say("wiz-debrid-msg", "Add at least one service with its API key.");
   if (step === "ws-usenet") {

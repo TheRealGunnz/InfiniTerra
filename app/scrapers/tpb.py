@@ -54,7 +54,9 @@ class TPBScraper(Scraper):
                 size, seeds, posted = None, None, None
             out.append(Torrent(info_hash=h, title=it.get("name") or "",
                                size=size or None, seeders=seeds,
-                               tracker="thepiratebay", posted=posted))
+                               tracker="thepiratebay", posted=posted,
+                               # categories 500-599 are porn
+                               adult=str(it.get("category", "")).startswith("5")))
         return out
 
     @staticmethod
@@ -78,5 +80,6 @@ class TPBScraper(Scraper):
                 seeders=int(td[0].replace(",", "")) if td else None,
                 tracker="thepiratebay",
                 magnet=m.group(1),
+                adult=bool(re.search(r'/browse/5\d\d"|[?&]category=5\d\d\b', chunk)),
             ))
         return out

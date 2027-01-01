@@ -78,7 +78,8 @@ CASES = {
     "vidrock": [DEADPOOL],
     "orion": [OPP],     # 100 links a day: one title
 }
-DIRECT = {"kimcartoon", "wcotv", "anipm", "miruro", "hdhub", *RUNNER}
+from app.scrapers.streamhub import STREAMHUB  # noqa: E402
+DIRECT = {"kimcartoon", "wcotv", "anipm", "miruro", "hdhub", *RUNNER, *STREAMHUB}
 
 
 def queries(c, by_id, local=()):

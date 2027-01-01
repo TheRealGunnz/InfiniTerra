@@ -6,6 +6,7 @@ import xml.etree.ElementTree as ET
 
 import httpx
 
+from ..parsing.adult import adult_category, newznab_adult
 from ..usenet import UsenetItem, UsenetRefused, newznab_key, usenet_query
 from ..urlvalidate import revalidated_get, url_allowed, safe_xml
 
@@ -70,6 +71,11 @@ def _parse_json(res: dict, source: str) -> list[UsenetItem]:
     out = []
     for item in items:
         if not isinstance(item, dict):
+            continue
+        cats = [a.get("@attributes", a).get("value") for a in item.get("newznab:attr") or []
+                + (item.get("attr") or [])
+                if a.get("@attributes", a).get("name") == "category"]
+        if newznab_adult(*cats) or adult_category(item.get("category")):
             continue
         enc = item.get("enclosure") or {}
         url = (enc.get("@attributes", {}) or {}).get("url") or enc.get("_url") \

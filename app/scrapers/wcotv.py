@@ -43,8 +43,26 @@ async def _fetch(client, url):
     return await cloudscrape.fetch(client, url)
 
 
-async def resolve_wco(client, page_url: str) -> str | None:
-    """Episode page → CDN video URL. Chain (per browser HAR):
+async def _premium_only(client, page_url: str) -> bool:
+    """A page that only WCO's paying members can watch has no player to
+    open, so it isn't listed. When it can't be told, it is."""
+    slug = page_url.rstrip("/").rsplit("/", 1)[-1]
+    notice = False
+    for url in dict.fromkeys((f"https://www.wcostream.tv/{slug}", page_url)):
+        try:
+            html = await _fetch(client, url) or ""
+        except Exception:
+            continue
+        if _EMBED_IFRAME.search(_unhide(html)):
+            return False
+        notice = notice or "This Video Is for Premium Users" in html
+    return notice
+
+
+async def resolve_wco(client, page_url: str, player: str | None = None) -> str | None:
+    """Episode page → CDN video URL. WCO locks that URL to the User-Agent that
+    asked for it (getvidlink), and then needs no Referer: so it is asked in
+    the name of the `player` that is going to fetch it. Chain (per browser HAR):
     embed index.php → ad-verify {nonce,clear,pid} → video-js.php?…&n=nonce
     → getvidlink.php?v=<server>/<path> → {"enc": evid} → getvid?evid=… → 302.
     """
@@ -94,15 +112,17 @@ async def resolve_wco(client, page_url: str) -> str | None:
             return None
         m2 = re.search(r'getvidlink\.php\?v=([^"\']+)', r.text)
         if m2:
+            # exactly what the player asks for: it names its own folder
+            # (putting the mirror's "www/" before it asked for no such file)
             fpath = m2.group(1).replace("&amp;", "&")
-            fpath = fpath if fpath.startswith(server) else f"{server}/{fpath}"
         elif fpath:
             fpath = f"{server}/{fpath}"
         if not fpath:
             return None
         r = await bounded_get(
             client, f"{host}/inc/embed/getvidlink.php?v={fpath}",
-            headers={**_UA, "Referer": f"{host}/inc/embed/video-js.php?{qs}&n={nonce}",
+            headers={**_UA, **({"User-Agent": player} if player else {}),
+                     "Referer": f"{host}/inc/embed/video-js.php?{qs}&n={nonce}",
                      "X-Requested-With": "XMLHttpRequest"})
         d = r.json() or {}
         # the best of what's offered: full HD, then HD, then the default
@@ -172,5 +192,7 @@ class WCOTvScraper(Scraper):
                     continue
                 u = urljoin(url, pick.rstrip("/"))
                 t = f"{title} S{want_s}E{episode}" if season else f"{title} Episode {episode}"
+            if await _premium_only(client, u):
+                continue
             out.append(mk(u, t))
         return out

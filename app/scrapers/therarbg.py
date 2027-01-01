@@ -3,6 +3,7 @@ https://therarbg.com/developers/ — anon ~30 req/min."""
 
 import httpx
 
+from ..parsing.adult import adult_category
 from .base import Scraper, Torrent, hash_from_magnet, parse_size
 from ..urlvalidate import bounded_get
 
@@ -44,7 +45,8 @@ class TheRarBgScraper(Scraper):
                     seeders = None
                 out.append(Torrent(
                     info_hash=h,
-                    title=it.get("name") or it.get("title") or "",
+                    title=it.get("name") or it.get("n") or it.get("title") or "",
+                    adult=adult_category(it.get("c") or it.get("category")),
                     size=parse_size(it.get("size") or it.get("size_bytes")),
                     seeders=seeders,
                     tracker="therarbg",

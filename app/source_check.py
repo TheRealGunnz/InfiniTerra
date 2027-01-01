@@ -17,7 +17,7 @@ import time
 
 import httpx
 
-from . import source_status
+from . import febbox, source_status
 from .cache import TTLCache
 from .scrapers.addon import AddonScraper, orion_url
 from .settings import get_settings
@@ -102,6 +102,13 @@ async def _torrentclaw(client, key):
                for x in results for t in x.get("torrents") or []):
         raise Problem("TorrentClaw doesn't accept this key")
     return "Your key works"
+
+
+async def _febbox(client, client_id, secret, cookie):
+    try:
+        return await febbox.check(client, client_id, secret, cookie)
+    except febbox.FebBoxError as e:
+        raise Problem(str(e))
 
 
 async def _addon(client, url):
@@ -201,7 +208,13 @@ async def check(config) -> dict:
     out: dict[str, dict] = {}
     jobs: list[tuple] = []      # (provider or None, label, coroutine)
     for name in dict.fromkeys(config.providers):
-        if name in source_status.NEEDS_KEY:
+        if name == "febbox":
+            if login := febbox.login_of(config):
+                jobs.append((name, name, _run(_febbox, list(login))))
+            else:
+                out[name] = {"state": "setup",
+                             "detail": "Add your client ID and secret, or ui cookie, first"}
+        elif name in source_status.NEEDS_KEY:
             key = config.orionApiKey if name == "orion" else (
                 config.torrentclawApiKey or s.torrentclaw_api_key)
             if key:

@@ -7,7 +7,7 @@ from .easydebrid import EasyDebridService
 from .offcloud import OffcloudService
 from .premiumize import PremiumizeService
 from .putio import PutioService
-from .realdebrid import RealDebridService
+from .realdebrid import RealDebridCachedService, RealDebridService
 from .seedr import SeedrService
 from .stremthru import PikPakService, StremThruService
 from .torbox import TorboxService
@@ -40,6 +40,9 @@ def build_service(name: str, api_key: str, entry=None) -> DebridService | None:
                    base_url=(entry.url if entry else None))
     if cls is PikPakService:
         return cls(api_key, base_url=(entry.url if entry else None))
+    if cls is RealDebridService and entry is not None \
+            and getattr(entry, "cacheViaStremThru", None):
+        return RealDebridCachedService(api_key)
     return cls(api_key)
 
 

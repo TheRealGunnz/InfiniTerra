@@ -122,6 +122,7 @@ class Torrent:
     languages: list[str] = field(default_factory=list)
     provider: str = ""                  # the source that found it
     age: float | None = None            # hours
+    adult: bool = False                 # the source filed it as porn
 
     def __post_init__(self):
         self.title = "".join(c for c in str(self.title)[:512] if ord(c) >= 32)

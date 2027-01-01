@@ -97,6 +97,33 @@ class TorboxService(DebridService):
                         torrent.get("download_state"))
         return url
 
+    async def progress(self, client, info_hash):
+        t = await self._find_torrent(client, info_hash)
+        if not t:
+            try:
+                r = await bounded_get(client, f"{self.API}/queued/getqueued",
+                                      params={"type": "torrent"}, headers=self._h())
+                queued = jdict(r).get("data") or []
+            except (httpx.HTTPError, ValueError):
+                return None
+            hit = any(str(q.get("hash") or "").lower() == info_hash.lower()
+                      for q in queued if isinstance(q, dict))
+            return {"state": "queued", "percent": None, "eta": None} if hit else None
+        state = str(t.get("download_state") or "").lower()
+        if t.get("download_finished") or state.startswith(("error", "failed")):
+            return None
+        try:
+            done = float(t.get("progress") or 0)        # 0..1
+            speed = float(t.get("download_speed") or 0)
+            eta = float(t.get("eta") or 0)
+            left = float(t.get("size") or 0) * (1 - done)
+        except (TypeError, ValueError):
+            return None
+        if not 0 < eta < 8_640_000:         # 8640000 is the client's "forever"
+            eta = left / speed if speed > 0 else None
+        return {"state": "queued" if state.startswith("queued") else "downloading",
+                "percent": done * 100, "eta": eta}
+
     async def _find_torrent(self, client, info_hash, torrent_id=None) -> dict | None:
         try:
             params = {"bypass_cache": "true"}

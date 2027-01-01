@@ -13,6 +13,9 @@ class DebridServiceEntry(BaseModel):
     apiKey: str
     storeName: str | None = None
     url: str | None = None
+    # Real-Debrid: look up what's cached through StremThru, which is sent the
+    # key. None (saved before this was offered) means no.
+    cacheViaStremThru: bool | None = None
 
 
 class UsenetServiceEntry(BaseModel):
@@ -76,6 +79,9 @@ class UserConfig(BaseModel):
 
     debridServices: list[DebridServiceEntry] = Field(default_factory=list)
     enableTorrent: bool = False
+    # for people with no debrid or usenet who don't want P2P: only results
+    # that play straight from a website
+    directOnly: bool = False
     emitRawStreams: bool = False
     disableUncached: bool = True
     resolutions: list[str] = Field(
@@ -102,6 +108,10 @@ class UserConfig(BaseModel):
     zileanUrl: str | None = None
     torrentclawApiKey: str | None = None
     orionApiKey: str | None = None
+    # the user's own FebBox client (their files only)
+    febboxClientId: str | None = Field(None, max_length=200)
+    febboxClientSecret: str | None = Field(None, max_length=200)
+    febboxCookie: str | None = Field(None, max_length=4100)    # instead of the pair
     prepareNextEpisode: bool = False
     enableCows247: bool = False
     forceCacheNextEpisode: bool = False

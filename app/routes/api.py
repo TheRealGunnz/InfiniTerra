@@ -109,7 +109,7 @@ async def server_info():
 
 
 class SourceList(BaseModel):
-    sources: list[str] = Field(max_length=100)
+    sources: list[str] = Field(max_length=500)     # there are over 100
 
 
 @pub.get("/sources")

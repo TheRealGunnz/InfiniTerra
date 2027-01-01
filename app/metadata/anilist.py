@@ -12,7 +12,7 @@ from .cinemeta import MetaInfo
 _API = "https://graphql.anilist.co"
 _QUERY = """query($id:Int){Media(id:$id,type:ANIME){
   title{romaji english native}
-  synonyms seasonYear episodes format duration genres countryOfOrigin
+  synonyms seasonYear episodes format duration genres countryOfOrigin isAdult
   startDate{year month day}
 }}"""
 
@@ -60,7 +60,8 @@ async def get_anilist_meta(client: httpx.AsyncClient,
                     year=year, type=mtype, aliases=aliases,
                     episodes=[(1, i) for i in range(1, min(int(count or 0), 5000) + 1)],
                     runtime=m.get("duration") or None, released=_date(m.get("startDate")),
-                    genres=["Animation", *(m.get("genres") or [])],
+                    genres=["Animation", *(m.get("genres") or []),
+                            *(["Adult"] if m.get("isAdult") else [])],
                     country=m.get("countryOfOrigin"))
     meta_cache[ck] = info
     return info

@@ -1,9 +1,12 @@
 import json
+import re
 from functools import lru_cache
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import httpx
+from ..parsing.trailers import is_trailer
+from ..parsing.unsafe import is_bait
 
 
 @dataclass
@@ -21,6 +24,17 @@ VIDEO_EXT = {".mkv", ".mp4", ".avi", ".mov", ".wmv", ".m4v", ".ts", ".webm", ".m
 
 def is_video(name: str) -> bool:
     return any(name.lower().endswith(e) for e in VIDEO_EXT)
+
+
+_ARCHIVES = (".zip", ".rar", ".7z", ".tar", ".iso")
+
+
+def only_archives(files) -> bool:
+    """The service holds it as an archive (TorBox zips some huge packs into one
+    file): nothing in it can be streamed."""
+    names = [f.name.lower() for f in files or [] if f.name]
+    return bool(names) and not any(map(is_video, names)) \
+        and any(n.endswith(_ARCHIVES) for n in names)
 
 
 class DebridService(ABC):
@@ -50,6 +64,11 @@ class DebridService(ABC):
     ) -> str | None:
         """Full resolve at click time: ensure torrent exists on the service,
         pick the target file, unrestrict -> direct CDN URL. None on failure."""
+
+    async def progress(self, client: httpx.AsyncClient, info_hash: str) -> dict | None:
+        """{state: "downloading"|"queued", percent, eta (seconds)} for a torrent
+        this account is still fetching; None when it isn't, or can't be told."""
+        return None
 
     async def validate_key(self, client: httpx.AsyncClient) -> bool:
         """Cheap auth probe for the configure page."""
@@ -124,7 +143,69 @@ def _episode_files(pool, season, episode) -> list[CachedFile]:
     return []
 
 
+_DASHED = re.compile(r"^(\d{1,2})-(\d{2})(?=[ ._])")
+
+
+def _numbered(files: list[CachedFile]) -> list[tuple[CachedFile, CachedFile]]:
+    """A pack that names its files "2-01 Title" means season 2 episode 1.
+    Only when most of its videos are named so (one "1-23 ..." may be anything).
+    Returns (file with that written as S02E01, the real file) pairs."""
+    videos = [f for f in files if f.name and is_video(f.name)]
+    dashed = [f for f in videos if _DASHED.match(base_name(f.name))]
+    if len(dashed) < 3 or len(dashed) * 2 <= len(videos):
+        return [(f, f) for f in files]
+    out = []
+    for f in files:
+        name = f.name
+        if f in dashed:
+            name = _DASHED.sub(lambda m: f"S{int(m[1]):02d}E{m[2]}", base_name(name))
+        out.append((f if name == f.name else replace(f, name=name), f))
+    return out
+
+
+def _as_numbered(files):
+    """(files with their numbering readable, renamed id -> the real file)"""
+    if not files:
+        return files, {}
+    pairs = _numbered(files)
+    return [new for new, _ in pairs], pairs
+
+
+def lacks_episode(files: list[CachedFile], season: int | None,
+                  episode: int | None, title: str | None = None) -> bool:
+    """The files are numbered by season and episode, and the one asked for is
+    not among them. A lone file may be numbered oddly, so it stands when the
+    release's own title names this episode, or, without a title to go by,
+    when the file is at least from the right season."""
+    if season is None or episode is None:
+        return False
+    files = _as_numbered(files)[0]
+    pool = [f for f in files if f.name and is_video(f.name)] \
+        or [f for f in files if f.name]
+    numbers = [_numbers(base_name(f.name)) for f in pool]
+    if not any(e and s for e, s in numbers) or _episode_files(pool, season, episode):
+        return False
+    if len(pool) > 1:
+        return True
+    if title is None:
+        return season not in numbers[0][1]
+    episodes, seasons = _numbers(title)
+    return not (episode in episodes and season in seasons)
+
+
 def pick_file(
+    files: list[CachedFile],
+    file_idx: int | None,
+    season: int | None,
+    episode: int | None,
+) -> CachedFile | None:
+    """The file to play; see _pick."""
+    renamed, pairs = _as_numbered(files)
+    got = _pick(renamed, file_idx, season, episode)
+    return next((real for new, real in pairs if new is got), None) if files else None
+
+
+def _pick(
     files: list[CachedFile],
     file_idx: int | None,
     season: int | None,
@@ -134,9 +215,16 @@ def pick_file(
     largest video. file_idx is the file's index in the torrent, so it is
     compared with file_id where the service has ids, and otherwise used as a
     position in the full file list (never in the video-only subset)."""
-    if not files:
+    # a torrent with a program or its bait in it is not played at all: the
+    # "video" beside one is part of the trap
+    if any(is_bait(f.name) for f in files or []) or only_archives(files):
         return None
+    if not files or lacks_episode(files, season, episode):
+        return None     # never another episode in place of the one asked for
     pool = [f for f in files if f.name and is_video(f.name)] or files
+    pool = [f for f in pool if not is_trailer(f.name)]      # nothing but trailers: nothing
+    if not pool:
+        return None
     if len(pool) == 1:
         return pool[0]
 

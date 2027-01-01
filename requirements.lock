@@ -14,6 +14,7 @@ httpcore==1.0.9
 httptools==0.9.0
 httpx==0.29.0
 idna==3.20
+imageio-ffmpeg==0.8.2
 lzstring==1.0.4
 msgpack==1.2.4
 opentelemetry-api==1.45.2

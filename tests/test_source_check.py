@@ -35,16 +35,6 @@ def run(**cfg):
     return asyncio.run(sc.check(UserConfig(**cfg)))
 
 
-class Fake:
-    def __init__(self, n):
-        self.n = n
-
-    async def search(self, client, *a):
-        if self.n == "boom":
-            await client.get("https://site.x/secret?key=1")
-        return list(range(self.n)) if isinstance(self.n, int) else []
-
-
 def status(ok, age=60, took=900, slow=False, detail=""):
     return {"ok": ok, "checkedAt": (time.time() - age) * 1000, "took": took,
             "slow": slow, "detail": detail}
@@ -58,10 +48,11 @@ def store(monkeypatch, tmp_path):
     made = []
     answers = {}
 
-    def scraper(name):
+
+    async def ping(name):
         made.append(name)
-        return Fake(answers.get(name, 1))
-    monkeypatch.setattr(ss, "_scraper", scraper)
+        return True, ""
+    monkeypatch.setattr(ss, "ping", ping)
     return ss._rows, made, answers
 
 
@@ -92,18 +83,23 @@ def test_rest_between_checks_whoever_asks(store):
     assert ss.json.loads(ss._FILE.read_text())["bt4g"]["ok"] is True
 
 
-def test_the_reason_is_kept_without_the_address(store, monkeypatch):
-    _, _, answers = store
-    answers.update(yts="boom")
+def test_a_check_only_asks_whether_the_site_answers(monkeypatch):
+    asked = []
+    codes = {"yts": 429, "eztv": 502}
 
-    async def forbidden(self, request):
-        return httpx.Response(403)
-    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", forbidden)
+    async def handle(self, request):
+        asked.append(str(request.url))
+        return httpx.Response(codes["eztv" if "eztv" in str(request.url) else "yts"])
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+    ss._pinged.__init__(60, 8)
+    # a rate limit is still an answer; a server error isn't
+    assert asyncio.run(ss.ping("yts")) == (True, "")
+    assert asyncio.run(ss.ping("eztv")) == (False, "HTTP 502")
+    assert all(u.count("/") == 3 and u.endswith("/") for u in asked), "no searches"
 
-    async def go():
-        await asyncio.gather(*ss.start(["yts"]))
-    asyncio.run(go())
-    assert ss.row("yts")["detail"] == "HTTP 403"
+
+def test_every_source_has_an_address():
+    assert [n for n in ss.SOURCES if n not in ("dmm", "cometnet") and not ss.sites(n)] == []
 
 
 def test_board_endpoints_and_member_key(store, monkeypatch):

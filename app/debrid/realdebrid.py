@@ -8,6 +8,7 @@ import asyncio
 import httpx
 
 from .base import CachedFile, DebridService, jdict, pick_file
+from .stremthru import StremThruService
 from ..urlvalidate import bounded_get
 
 
@@ -81,6 +82,25 @@ class RealDebridService(DebridService):
             return None
         return dl.get("download")
 
+    async def progress(self, client, info_hash):
+        tid = await self._find_torrent(client, info_hash)
+        t = await self._get(client, f"{self.API}/torrents/info/{tid}") if tid else None
+        if not isinstance(t, dict):
+            return None
+        status = t.get("status")
+        if status in ("magnet_conversion", "waiting_files_selection", "queued"):
+            return {"state": "queued", "percent": None, "eta": None}
+        if status not in ("downloading", "compressing", "uploading"):
+            return None
+        try:
+            done = float(t.get("progress") or 0)        # 0..100
+            speed = float(t.get("speed") or 0)
+            left = float(t.get("bytes") or 0) * (1 - done / 100)
+        except (TypeError, ValueError):
+            return None
+        return {"state": "downloading", "percent": done,
+                "eta": left / speed if speed > 0 else None}
+
     async def _find_torrent(self, client, info_hash) -> str | None:
         data = await self._get(client, f"{self.API}/torrents", {"limit": 100})
         if not isinstance(data, list):
@@ -117,3 +137,17 @@ class RealDebridService(DebridService):
             return None if data.get("error") else data
         except (httpx.HTTPError, ValueError):
             return None
+
+
+class RealDebridCachedService(RealDebridService):
+    """Real-Debrid, with what's cached looked up in StremThru's shared record
+    (the user's choice: the key goes to that server). Everything else, playing
+    included, is still asked of Real-Debrid itself."""
+    supports_cache_check = True
+    # when nothing at all comes back, StremThru may simply be down: results are
+    # then shown as not known, not dropped by "cached only" filters
+    cache_optional = True
+
+    async def check_cached(self, client, hashes):
+        return await StremThruService(self.api_key, store_name="realdebrid") \
+            .check_cached(client, hashes)

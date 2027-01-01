@@ -6,6 +6,7 @@ import xml.etree.ElementTree as ET
 import httpx
 
 from ..urlvalidate import revalidated_get, url_allowed, safe_xml
+from ..parsing.adult import newznab_adult
 from .base import Scraper, Torrent, hash_from_magnet, parse_size
 
 _TZ_NS = "http://torznab.com/schemas/2015/feed"
@@ -51,7 +52,10 @@ class TorznabScraper(Scraper):
         out = []
         for item in root.iter("item"):
             attrs = {}
+            cats = [c.text for c in item.findall("category")]
             for a in item.findall(f"{{{_TZ_NS}}}attr"):
+                if a.get("name") == "category":
+                    cats.append(a.get("value"))
                 attrs[a.get("name")] = a.get("value")
             h = (attrs.get("infohash") or "").lower()
             magnet = attrs.get("magneturl") or item.findtext("link")
@@ -69,6 +73,7 @@ class TorznabScraper(Scraper):
                 size=parse_size(item.findtext("size")),
                 seeders=seeders,
                 tracker=attrs.get("jackettindexer") or attrs.get("indexer") or "jackett",
+                adult=newznab_adult(*cats),
                 magnet=magnet,
                 posted=item.findtext("pubDate"),
             ))
@@ -98,6 +103,8 @@ class TorznabScraper(Scraper):
                 info_hash=h,
                 title=it.get("title") or "",
                 size=parse_size(it.get("size")),
+                adult=any(newznab_adult(c.get("id")) for c in it.get("categories") or []
+                          if isinstance(c, dict)),
                 seeders=it.get("seeders"),
                 tracker=it.get("indexer") or "prowlarr",
                 magnet=magnet,

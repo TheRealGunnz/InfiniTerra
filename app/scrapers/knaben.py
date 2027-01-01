@@ -3,6 +3,7 @@ Public API, no key. https://knaben.org/api/v2/ — keep ~0.5 rps polite."""
 
 import httpx
 
+from ..parsing.adult import adult_category
 from .base import Scraper, Torrent
 from ..urlvalidate import bounded_get
 
@@ -42,5 +43,8 @@ class KnabenScraper(Scraper):
                 tracker=it.get("tracker") or "knaben",
                 magnet=it.get("magnetUrl") or it.get("magnet"),
                 posted=it.get("date"),
+                adult=adult_category(it.get("category")) or any(
+                    5_000_000 <= int(c) < 6_000_000 for c in it.get("categoryId") or []
+                    if str(c).isdigit()),
             ))
         return out

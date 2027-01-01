@@ -46,8 +46,21 @@ class TTLCache(MutableMapping):
         with self._lock:
             del self._data[key]
 
+    def _live(self) -> list[tuple[str, object]]:
+        """The unexpired entries, as one snapshot. Reading keys and then
+        looking each one up raises KeyError on an expired one."""
+        with self._lock:
+            now = time.time()
+            return [(k, v) for k, (v, exp) in self._data.items() if exp >= now]
+
     def __iter__(self):
-        return iter(self._data)
+        return iter([k for k, _ in self._live()])
+
+    def items(self):
+        return self._live()
+
+    def values(self):
+        return [v for _, v in self._live()]
 
     def __len__(self):
         return len(self._data)

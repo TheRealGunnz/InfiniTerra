@@ -120,6 +120,24 @@ async def easy_playback(secret: str, token: str, request: Request):
                                   "accept-ranges", "content-disposition")})
 
 
+@router.get("/{secret}/playback/febbox/{fid}")
+async def febbox_playback(secret: str, fid: int, request: Request):
+    """A file on the user's own FebBox: a fresh link each time it is played."""
+    from fastapi.responses import RedirectResponse
+    from .. import febbox
+    from .stremio import _throttle
+    _throttle(request.client.host if request.client else "?", rpm=120)
+    config = load_config(secret)
+    login = config and febbox.login_of(config)
+    if not login:
+        raise HTTPException(404)
+    try:
+        url = await febbox.play_url(login, fid)
+    except febbox.FebBoxError as e:
+        raise HTTPException(502, str(e))
+    return RedirectResponse(url, status_code=302)
+
+
 @router.get("/{secret}/playback/direct/{token}")
 async def direct_playback(secret: str, token: str, request: Request):
     from .stremio import _throttle
@@ -153,11 +171,21 @@ async def direct_playback(secret: str, token: str, request: Request):
         resolver = resolve_miruro
     else:
         resolver = resolve_direct
+    from ..scrapers.sitereaders import is_embed, resolve_embed
+    if is_embed(url):
+        resolver = resolve_embed
     try:
         async with httpx.AsyncClient(timeout=30,
                                      follow_redirects=False) as client:
-            target = await resolver(client, url)
-            if target and (".m3u8" in target or "media.settlar.io" in target):
+            if resolver is resolve_wco:
+                agent = request.headers.get("user-agent", "")
+                target = await resolve_wco(
+                    client, url,
+                    agent if agent.isprintable() and len(agent) <= 400 else None)
+            else:
+                target = await resolver(client, url)
+            if target and resolver is not resolve_embed \
+                    and (".m3u8" in target or "media.settlar.io" in target):
                 # relative URIs inside playlists resolve against whatever url
                 # the player thinks is the origin — a redirect here makes them
                 # boomerang back to us. serve a rewritten playlist instead:

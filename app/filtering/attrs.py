@@ -2,7 +2,9 @@
 and the rest, in AIOStreams' terms. The patterns come from AIOStreams' parser
 and are kept in app/data/parse_tables.json."""
 
+import re
 import json
+from ..parsing.editions import version_editions
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -137,6 +139,13 @@ def _parse(name: str) -> File:
         n = _PARSED_LANG[x] if x in _PARSED_LANG else _LANG["code"].get(x.lower())
         if n:
             langs.append(n)
+    editions = list(r.get("editions") or [])
+    # Encore and Superfan come first, for formatters that show one edition
+    found = version_editions(name)
+    own = [e for e in ("Encore Edition", "Superfan Edition") if e in found]
+    if own and "Extended Edition" not in found:
+        found.append("Extended Edition")
+    editions = list(dict.fromkeys(own + editions + found))
     return File(
         title=title or None, year=r.get("year") or None, country=r.get("country"),
         episode_title=r.get("episodeTitle"), date=r.get("date") or None,
@@ -146,7 +155,7 @@ def _parse(name: str) -> File:
         quality=_first(text, "qualities"), encode=_first(text, "encodes"),
         group=r.get("group") or None, visual=_every(text, "visualTags"),
         audio=_every(text, "audioTags"), channels=_every(text, "audioChannels"),
-        languages=list(dict.fromkeys(langs)), editions=r.get("editions") or [],
+        languages=list(dict.fromkeys(langs)), editions=editions,
         network=r.get("network"), container=r.get("container"),
         extension=r.get("extension"), repack=bool(r.get("repack")),
         proper=bool(r.get("proper")), upscaled=bool(r.get("upscaled")),

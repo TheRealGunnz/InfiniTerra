@@ -79,4 +79,6 @@ def test_runner_links_keep_their_headers(monkeypatch):
     ss = asyncio.run(pipeline.get_streams(UserConfig(providers=["vidrock"]), "movie", "tt0000001"))
     got = [s for s in ss if s.get("url") == "https://cdn.x/a.m3u8"]
     assert got, ss
-    assert got[0]["behaviorHints"]["proxyHeaders"] == {"request": {"Referer": "https://vidrock.net/"}}
+    assert got[0]["behaviorHints"]["notWebReady"]
+    assert got[0]["behaviorHints"]["proxyHeaders"] == {"request": {
+        "Referer": "https://vidrock.net/", "Origin": "https://vidrock.net"}}

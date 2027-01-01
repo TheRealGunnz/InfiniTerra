@@ -9,8 +9,11 @@ import base64
 import json
 import re
 
+import hashlib
+
 import httpx
 
+from ..cache import TTLCache
 from ..filtering.attrs import languages_from_flags
 from .base import Scraper, Torrent, parse_size
 
@@ -192,7 +195,7 @@ async def _is_dead(client, url: str, headers: dict | None) -> bool:
         return page
     if r.status_code == 403 and page and _GONE.search(r.text[:600]):
         return True   # Google Drive mirrors: quota used up / file deleted
-    return r.status_code in (400, 404, 410) or (r.status_code == 403 and not page)
+    return r.status_code in (400, 401, 404, 410) or (r.status_code == 403 and not page)
 
 
 # a 403 page usually means a bot check aimed at this server, which the viewer's
@@ -200,6 +203,40 @@ async def _is_dead(client, url: str, headers: dict | None) -> bool:
 # (seen on most 4KHDHub links, audit 2026-12-27)
 _GONE = re.compile(r"download quota for this file|File not found:|"
                    r'"reason":\s*"(downloadQuotaExceeded|notFound)"', re.I)
+
+
+# HdHub's "resolve/cj" links are CineJoy's video: its host answers 404 without
+# these, and the add-on doesn't send them
+_CINEJOY_HEADERS = {
+    "Referer": "https://cinejoy.pk/", "Origin": "https://cinejoy.pk",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                  "(KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36"}
+_CJ_MASTER = TTLCache(ttl=6 * 3600, maxsize=4096)
+_CJ_VARIANT = re.compile(r"^(https://\S+/hls/[\w-]+)/\d+p/playlist\.\w+$", re.M)
+
+
+async def _from_cinejoy(client, t: Torrent) -> None:
+    """Points at the video host's own master.m3u8, so the playlist and its
+    pieces are all on the one site the headers are sent to."""
+    from ..urlvalidate import url_allowed
+    t.proxy_headers = dict(_CINEJOY_HEADERS)
+    key = t.magnet.rsplit("/", 1)[0]        # 1080p and 720p: the same video
+    master = _CJ_MASTER.get(key)
+    for _ in range(0 if master else 3):     # HdHub often answers 500
+        try:
+            r = await client.get(t.magnet, timeout=4, headers=_CINEJOY_HEADERS)
+        except httpx.HTTPError:
+            continue
+        m = _CJ_VARIANT.search(r.text) if r.status_code == 200 else None
+        if m and await url_allowed(f"{m[1]}/master.m3u8"):
+            master = f"{m[1]}/master.m3u8"
+            _CJ_MASTER.put(key, master)
+            break
+        if r.status_code == 200:
+            break
+    if master:
+        t.magnet = master
+        t.info_hash = hashlib.sha1(master.encode()).hexdigest()
 
 
 class DirectAddonScraper(AddonScraper):
@@ -230,9 +267,38 @@ class DirectAddonScraper(AddonScraper):
                 magnet=url,
             )
             t.proxy_headers = (hints.get("proxyHeaders") or {}).get("request")
+            if "/resolve/cj/" in url:
+                await _from_cinejoy(client, t)
+                if any(o.magnet == t.magnet for o in out):
+                    continue        # its 1080p and 720p are one playlist
             out.append(t)
         dead = await asyncio.gather(*(_is_dead(client, t.magnet, t.proxy_headers) for t in out))
         return [t for t, d in zip(out, dead) if not d]
+
+
+_CJ_FOUND = TTLCache(ttl=6 * 3600, maxsize=4096)
+
+
+class HdHubScraper(DirectAddonScraper):
+    """HdHub includes CineJoy's link in only some of its answers, so it is
+    asked again when the link is missing, and remembered once found."""
+    _TRIES = 10     # about one answer in four has it
+
+    async def fetch_streams(self, client, media_type, imdb_id, season, episode) -> list[dict]:
+        key = (media_type, imdb_id, season, episode)
+        out: list[dict] = []
+        for _ in range(self._TRIES):
+            got = await super().fetch_streams(client, media_type, imdb_id, season, episode)
+            self._pending.clear()
+            cj = [s for s in got if "/resolve/cj/" in str(s.get("url"))]
+            if cj:
+                _CJ_FOUND.put(key, cj)
+                return got
+            out = got or out
+            if _CJ_FOUND.get(key) or not got:
+                break       # already known, or not answering at all
+        have = {s.get("url") for s in out}
+        return out + [s for s in _CJ_FOUND.get(key) or [] if s.get("url") not in have]
 
 
 class MirroredAddonScraper(AddonScraper):
