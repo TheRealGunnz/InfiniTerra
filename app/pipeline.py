@@ -3,6 +3,7 @@
 import asyncio
 import time
 import base64
+import copy
 import json
 import logging
 import re
@@ -47,6 +48,7 @@ from .scrapers.eztv import EZTVScraper
 from .scrapers.kimcartoon import KimCartoonScraper
 from .scrapers.wcotv import WCOTvScraper
 from .scrapers.anipm import AniPMScraper
+from .scrapers.atlantic import AtlanticScraper
 from .scrapers.miruro import MiruroScraper, headers_of as miruro_headers
 from .scrapers.knaben import KnabenScraper
 from .scrapers.nekobt import NekoBTScraper
@@ -217,6 +219,74 @@ def _queries(meta: MetaInfo, season: int | None, episode: int | None) -> list[st
         qs.insert(0, f"{meta.name} S{season:02d}E{episode:02d}")
         qs.insert(1, f"{meta.name} S{season:02d}")
     return qs
+
+
+_BATCH_WAIT = 1.0       # the longest a batch is waited for before the next starts
+
+
+def _search_order(fc: FilterConfig, names: list[str]) -> list[str]:
+    """The user's source order; sources it doesn't name come after, as ranked
+    by the latest status checks (all of them, when there is no order)."""
+    from .filtering.builds import source_lineup
+    from .source_status import statuses
+    lineup = source_lineup(statuses())[0]
+    place = {n: (1, i) for i, n in enumerate(lineup)}
+    place.update({n: (0, i) for i, n in enumerate(fc.sourceOrder)})
+    return sorted(dict.fromkeys(names), key=lambda n: place.get(n, (2, 0)))
+
+
+def _enough(fc: FilterConfig, kept: list, asked_batches: int) -> bool:
+    """Whether the sources asked so far can fill the list: a few times the
+    limit in each of the resolutions it is filled from, as some won't be
+    cached. After three batches, a resolution nothing has at all (an old
+    title's 2160p) no longer holds the search open."""
+    limits = fc.resultLimits
+    found: dict[str, set] = {}
+    for t, p in kept:
+        found.setdefault((p.resolution or "unknown").lower(), set()).add(t.info_hash)
+    total = len(set().union(*found.values())) if found else 0
+    if not limits.resolution:
+        return total >= _needed_candidates(fc)
+    top = [r.lower() for r in fc.preferredResolutions if r.lower() != "unknown"] \
+        or ["2160p", "1080p", "720p"]
+    top = top[:max(1, -(-limits.global_ // limits.resolution))]
+    return all(len(found.get(r, ())) >= 4 * limits.resolution for r in top) \
+        or asked_batches >= 3 and total >= 60 \
+        and all(not found.get(r) or len(found[r]) >= 4 * limits.resolution
+                for r in top)
+
+
+def _one_each(fc: FilterConfig, kept: list, order: list[str]) -> list:
+    """One entry for each torrent, however many sources reported it: every
+    copy would be processed for every service, only to be dropped as a
+    duplicate at the end. Left alone when the user keeps duplicates."""
+    dd = fc.deduplicator
+    if not dd.enabled or dd.excludeAddons or "infoHash" not in dd.keys \
+            or {dd.cached, dd.uncached, dd.p2p} - {"single_result"}:
+        return kept
+    place = {n: i for i, n in enumerate(order)}
+    groups: dict[tuple, list] = {}
+    for t, p in kept:
+        groups.setdefault((t.info_hash, t.file_idx), []).append((t, p))
+    out = []
+    for copies in groups.values():
+        copies.sort(key=lambda tp: (not tp[1].resolution or tp[1].resolution == "unknown",
+                                    place.get(tp[0].provider, len(place)),
+                                    -(tp[0].seeders or 0)))
+        best, parsed = copies[0]
+        if len(copies) > 1:
+            best = copy.copy(best)      # the original is shared with the cache
+            every = [t for t, _ in copies]
+            best.seeders = max((t.seeders for t in every if t.seeders is not None), default=None)
+            best.languages = list(dict.fromkeys(x for t in every for x in t.languages))
+            best.trusted = any(t.trusted for t in every)
+            best.official = any(t.official for t in every)
+            for name in ("size", "filename", "folder", "age"):
+                if getattr(best, name) is None:
+                    setattr(best, name, next(
+                        (v for t in every if (v := getattr(t, name)) is not None), None))
+        out.append((best, parsed))
+    return out
 
 
 def _needed_candidates(fc: FilterConfig) -> int:
@@ -525,6 +595,7 @@ _DIRECT_MAKERS = {
     "wcotv": (lambda s: WCOTvScraper(s.wcotv_url), "WCO"),
     "anipm": (lambda s: AniPMScraper(s.anipm_url), "APM"),
     "miruro": (lambda s: MiruroScraper(s.miruro_url), "MIR"),
+    "atlantic": (lambda s: AtlanticScraper(), "ATL"),
     "hdhub": (lambda s: HdHubScraper("hdhub", hdhub_url(s.hdhub_url), reads_kitsu=False),
               "HDH"),
     **{n: ((lambda s, n=n: runner_scraper(n, s.providers_url)), short)
@@ -536,9 +607,9 @@ _DIRECT_MAKERS = {
 }
 _DIRECT_SOURCES = tuple(_DIRECT_MAKERS)
 # asked even when torrents already fill the list
-_ALWAYS_ASKED = {*STREAMHUB, "cinejoy", "hdhub"}
+_ALWAYS_ASKED = {*STREAMHUB, "atlantic", "cinejoy", "hdhub"}
 # direct sources whose links come with the headers they need
-_HEADER_SOURCES = {"HDH", *(short for _, short in RUNNER.values()),
+_HEADER_SOURCES = {"HDH", "ATL", *(short for _, short in RUNNER.values()),
                    *(badge for _, badge, _lang in STREAMHUB.values())}
 _SOON = 2.0         # seconds of searching before "enough to fill the list" will do
 _DIRECT_TASKS = TTLCache(ttl=600, maxsize=512)
@@ -566,6 +637,20 @@ def _direct_search(src_key, make, query, media_type, imdb_id, season, episode,
         task.add_done_callback(lambda t: t.cancelled() or t.exception())
         _DIRECT_TASKS.put(key, task)
     return task
+
+
+def _hold(task: asyncio.Task) -> asyncio.Task:
+    """Marks that a request may still want this search's answer."""
+    task.wanted = getattr(task, "wanted", 0) + 1
+    return task
+
+
+def _let_go(tasks: list[asyncio.Task]) -> None:
+    """The list is full without them: stop the searches nobody else wants."""
+    for task in tasks:
+        task.wanted -= 1
+        if task.wanted <= 0 and not task.done():
+            task.cancel()
 
 
 def _with_origin(headers: dict) -> dict:
@@ -622,6 +707,11 @@ async def get_streams(config: UserConfig, media_type: str, video_id: str,
     own = asyncio.ensure_future(febbox.streams(config, media_type, video_id, secret)) \
         if "febbox" in config.providers and not direct else None
     streams = await _get_streams(config, media_type, video_id, secret, ttl, direct)
+    if plex:        # a full list takes no direct streams, Plex's link included
+        limit = config.filter_config().resultLimits.global_
+        if limit and sum("url" in s or "infoHash" in s for s in streams) >= limit:
+            plex.cancel()
+            plex = None
     if not direct:      # the outer call: mark (or keep) what a browser plays
         streams = await sort_out(streams, config.directOnly and not config.emitRawStreams)
     if plex:
@@ -917,22 +1007,58 @@ async def _get_streams(config: UserConfig, media_type: str, video_id: str,
         asked = {_key(sc, q) for *_, sc, q in jobs
                  if (getattr(sc, "provider", "") or sc.name) not in pacing.LOCAL}
         known = await searchcache.cache().get_many(list(asked))
+        early_direct: list[asyncio.Task] = []
         if fc.resultLimits.global_ and not config.emitRawStreams and not direct:
             # the direct-link sources are the last fallback; when the list has a
             # size to fill, start them now in the background, so a fallback
-            # pass finds their answers ready
+            # pass finds their answers ready. A list that fills without them
+            # stops them
             for src_key, (mk, _badge) in _DIRECT_MAKERS.items():
                 if src_key in config.providers and not _wrong_kind(src_key, meta, is_anime):
-                    _direct_search(src_key, mk, queries[-1], media_type, imdb_id,
-                                   season, episode, timeout, headers)
-        pending = {asyncio.ensure_future(_bounded(sc, q)) for *_, sc, q in jobs}
+                    early_direct.append(_hold(_direct_search(
+                        src_key, mk, queries[-1], media_type, imdb_id,
+                        season, episode, timeout, headers)))
+        # with a size to fill, sources are asked a few at a time in the user's
+        # order, stopping once there is enough; otherwise all at once
+        by_source: dict[str, list] = {}
+        for *_, sc, q in jobs:
+            by_source.setdefault(getattr(sc, "provider", "") or sc.name, []).append((sc, q))
+        order = _search_order(fc, list(by_source))
+        batched = bool(fc.resultLimits.global_) and not config.emitRawStreams and not direct
+        size = max(1, get_settings().source_batch) if batched else max(1, len(order))
+        queue = [order[i:i + size] for i in range(0, len(order), size)]
+        pending: set = set()
+        current: set = set()        # the latest batch's searches
+        asked_batches, batch_began = 0, 0.0
+
+        def _next_batch(everything: bool = False) -> None:
+            nonlocal current, asked_batches, batch_began
+            names = queue.pop(0)
+            while everything and queue:
+                names += queue.pop(0)
+            current = {asyncio.ensure_future(_bounded(sc, q))
+                       for n in names for sc, q in by_source[n]}
+            pending.update(current)
+            asked_batches += 1
+            batch_began = time.monotonic()
+
+        if queue:
+            _next_batch()
         torrents: list[Torrent] = []
         kept: list[tuple[Torrent, object]] = []
         t0 = time.monotonic()
         # after a moment, enough to fill the list is enough: the bigger budget
         # above is only worth the first seconds
         soon_at, enough_soon = _SOON, min(need, max(8, fc.resultLimits.global_ or need // 4))
-        while pending:
+        seen_count, seen_kept = -1, []      # the last filtering, to reuse
+
+        def _kept_now() -> list:
+            nonlocal seen_count, seen_kept
+            if seen_count != len(torrents):
+                seen_count, seen_kept = len(torrents), _filter(torrents)
+            return seen_kept
+
+        while pending or queue:
             elapsed = time.monotonic() - t0
             remaining = overall_deadline - elapsed
             if remaining <= 0:
@@ -940,12 +1066,39 @@ async def _get_streams(config: UserConfig, media_type: str, video_id: str,
                 for p in pending:
                     p.cancel()
                 break
-            if elapsed >= soon_at and len({t.info_hash for t, _ in kept}) >= enough_soon:
+            if batched:
+                # every source left still gets a turn before the deadline
+                gap = min(_BATCH_WAIT, max(0.2, remaining / (len(queue) + 1)))
+                waited = time.monotonic() - batch_began
+                if not current & pending or waited >= gap:
+                    if _enough(fc, kept, asked_batches):
+                        stop_reason = "not needed, enough found"
+                        for p in pending:
+                            p.cancel()
+                        break
+                    if queue:
+                        # hardly anything after three batches: a rare title, so
+                        # the rest are asked together while there is time
+                        _next_batch(asked_batches >= 3
+                                    and len({t.info_hash for t, _ in kept}) < enough_soon * 3)
+                        continue
+                    if elapsed >= soon_at and len({t.info_hash for t, _ in kept}) >= enough_soon:
+                        stop_reason = "not needed, enough found"
+                        for p in pending:
+                            p.cancel()
+                        break
+            elif elapsed >= soon_at and len({t.info_hash for t, _ in kept}) >= enough_soon:
                 stop_reason = "not needed, enough found"
                 for p in pending:
                     p.cancel()
                 break
-            wait = remaining if elapsed >= soon_at else min(remaining, soon_at - elapsed)
+            if batched:
+                if queue:
+                    wait = min(remaining, max(0.02, gap - (time.monotonic() - batch_began)))
+                else:
+                    wait = remaining if elapsed >= soon_at else min(remaining, soon_at - elapsed)
+            else:
+                wait = remaining if elapsed >= soon_at else min(remaining, soon_at - elapsed)
             done, pending = await asyncio.wait(
                 pending, timeout=wait,
                 return_when=asyncio.FIRST_COMPLETED
@@ -958,8 +1111,8 @@ async def _get_streams(config: UserConfig, media_type: str, video_id: str,
                 res = d.result() if not d.exception() else []
                 if isinstance(res, list):
                     torrents += res
-            kept = [tp for tp in _filter(torrents) if early.ok(tp[0])]
-            if len({t.info_hash for t, _ in kept}) >= need:
+            kept = [tp for tp in _kept_now() if early.ok(tp[0])]
+            if not batched and len({t.info_hash for t, _ in kept}) >= need:
                 stop_reason = "not needed, enough found"
                 for p in pending:
                     p.cancel()
@@ -971,6 +1124,7 @@ async def _get_streams(config: UserConfig, media_type: str, video_id: str,
                                   -release_score(tp[0].title),
                                   -(tp[0].seeders or 0)))
         found_enough = len(kept) >= need
+        kept = _one_each(fc, kept, order)
 
         if kept:
             from .cometnet import get_node, remote
@@ -997,7 +1151,7 @@ async def _get_streams(config: UserConfig, media_type: str, video_id: str,
 
         _t_scrape_done = time.monotonic()
         found_hashes = {t.info_hash or t.title for t in torrents}
-        unmatched = len(found_hashes - {t.info_hash or t.title for t, _ in _filter(torrents)})
+        unmatched = len(found_hashes - {t.info_hash or t.title for t, _ in _kept_now()})
 
         use_debrid = bool(config.debridServices) and not config.emitRawStreams
         check_seconds = 0.0
@@ -1099,16 +1253,20 @@ async def _get_streams(config: UserConfig, media_type: str, video_id: str,
             ds_tasks = []  # (badge, coro) — all providers in parallel, not serial
             # StreamHub's sites are ticked for what only they have (another
             # language), so they are asked however many torrents there are
-            ds_needed = direct or only_direct or not found_enough
+            # with a size to fill they aren't waited for here: only once the
+            # list turns out short (the second pass, below) are they asked
+            ds_needed = direct or only_direct \
+                or not (fc.resultLimits.global_ or found_enough)
             direct_ran = ds_needed and any(k in config.providers for k in _DIRECT_SOURCES)
             for src_key, (mk, badge) in _DIRECT_MAKERS.items():
                 if src_key not in config.providers \
                         or _wrong_kind(src_key, meta, is_anime) \
-                        or not (ds_needed or src_key in _ALWAYS_ASKED):
+                        or not (ds_needed or src_key in _ALWAYS_ASKED
+                                and not fc.resultLimits.global_):
                     continue
                 # these find a show by its plain name, then the episode in it
-                task = _direct_search(src_key, mk, queries[-1], media_type, imdb_id,
-                                      season, episode, timeout, headers)
+                task = _hold(_direct_search(src_key, mk, queries[-1], media_type, imdb_id,
+                                            season, episode, timeout, headers))
                 # with nothing else to show, worth waiting longer for them
                 patience = 12.0 if only_direct else 7.0 if src_key in READERS or src_key == "hdhub" else 4.0 if src_key in _ALWAYS_ASKED else 3.0
                 ds_tasks.append((badge, asyncio.wait_for(asyncio.shield(task), patience)
@@ -1345,6 +1503,9 @@ async def _get_streams(config: UserConfig, media_type: str, video_id: str,
             and fc.resultLimits.global_ and len(chosen) < fc.resultLimits.global_ \
             and any(k in config.providers for k in _DIRECT_SOURCES):
         return await get_streams(config, media_type, video_id, secret, ttl, direct=True)
+    full = bool(fc.resultLimits.global_) and len(chosen) >= fc.resultLimits.global_
+    if full and not direct:
+        _let_go(early_direct)
 
     # results to resolve in the background now, so they start at once
     preloading: list[Stream] = []
@@ -1534,7 +1695,7 @@ async def _get_streams(config: UserConfig, media_type: str, video_id: str,
         len(streams))
     # CineJoy can finish after the list has gone out: don't keep a list without
     # it, so opening the title again shows what it brought
-    for slow in ("cinejoy", "hdhub"):
+    for slow in () if full else ("cinejoy", "hdhub"):
         late = _DIRECT_TASKS.get((slow, queries[-1], media_type, imdb_id, season, episode))
         if late is not None and (not late.done() or late.cancelled() or late.exception()
                                  or not late.result()):

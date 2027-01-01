@@ -2,8 +2,8 @@
 
 Gunnz Preferred Build — for smart TVs, tuned for starting playback at once and
 for binge-watching series. It is built to the strictest TV rules found (LG
-webOS 26), so what it returns plays on almost any smart TV. It doesn't change Sources,
-Services or the Formatter.
+webOS 26), so what it returns plays on almost any smart TV. On the configure page it
+also ticks every indexer and picks InfiniTerra's formatter; it doesn't change Services.
 
 Why each choice (the TV facts are in tv.py's "webos26" entry):
 - FLAC and VC-1, which webOS 26 can't play, are locked out. TrueHD and DTS are
@@ -13,8 +13,9 @@ Why each choice (the TV facts are in tv.py's "webos26" entry):
 - Bitrate floors only, to drop fakes and tiny re-encodes; no maximum, so
   remuxes pass. BluRay REMUX is allowed, second after WEB-DL: it plays fine on
   LG TVs in practice .
-- 3 results per resolution, 9 in all, sorted resolution first: 2160p, 1080p,
-  720p, then whatever comes next fills any gap; 1440p last.
+- 3 results per resolution, 9 in all, sorted cached first, then resolution
+  (2160p, 1080p, 720p, then whatever comes next fills any gap; 1440p last),
+  then edition.
 - Instant first: cached debrid, then usenet, then P2P (5+ seeders), and direct
   links last, as the final fallback; direct-link sources are only searched
   when the torrents don't fill the list.
@@ -22,12 +23,13 @@ Why each choice (the TV facts are in tv.py's "webos26" entry):
 - Strict title, year and episode matching; unreleased films hidden. Your own
   language lists are kept; with none, English (or multi-language) comes first.
 - Mode: auto-play the same release, the next episode looked up and cached in
-  advance, the top result readied; no statistics, reasons, errors or extras.
+  advance, the top result readied, "are you still there?" after 6 episodes; no
+  statistics, errors or extras, but an empty list says why.
 """
 from __future__ import annotations
 
 from .config import FilterConfig
-from .constants import MAX_BITRATE
+from .constants import EDITIONS, MAX_BITRATE
 
 MBPS = 1_000_000
 SOURCE_SLOW_MS = 3000
@@ -48,7 +50,7 @@ _SECTOR = {"yts": "movies", "eztv": "TV", "rutor": "Russian", "sktorrent": "Czec
            "tokyotosho": "anime", "nyaa": "anime"}
 from ..scrapers.runner import RUNNER  # noqa: E402
 from ..scrapers.streamhub import STREAMHUB  # noqa: E402
-_DIRECT = {"kimcartoon", "wcotv", "anipm", "miruro", "hdhub", *RUNNER, *STREAMHUB}
+_DIRECT = {"kimcartoon", "wcotv", "anipm", "miruro", "atlantic", "hdhub", *RUNNER, *STREAMHUB}
 
 
 def source_lineup(statuses: list[dict]) -> tuple[list[str], list[str]]:
@@ -84,8 +86,13 @@ def _bitrate(lo_mbps: float) -> dict:
     return {"movies": r, "series": r, "anime": r}
 
 
+# every edition preferred: the versions A to Z, then these (user's call, 2027-01-01)
+_LAST_EDITIONS = ["Proper", "IMAX", "Repack", "None", "Unknown"]
+_EDITIONS = sorted(set(EDITIONS) - set(_LAST_EDITIONS)) + _LAST_EDITIONS
+
+
 def _sort(*extra: str) -> list[dict]:
-    keys = ["resolution", "cached", "streamType", "language", *extra, "quality", "encode",
+    keys = ["cached", "resolution", "edition", "streamType", "language", *extra, "quality", "encode",
             "visualTag", "audioTag", "releaseScore", "seeders", "addon"]
     return [{"key": k, "direction": "desc"} for k in keys]
 
@@ -97,13 +104,14 @@ def gunnz_filters(lineup: list[str]) -> dict:
         "preferredResolutions": _RES,
         # BluRay REMUX plays on LG TVs in practice (user's call, 2026-12-22)
         "excludedQualities": ["CAM", "TS", "TC", "SCR"],
-        "preferredQualities": ["WEB-DL", "BluRay REMUX", "BluRay", "WEBRip", "HDTV", "HDRip", "DVD REMUX",
+        "preferredQualities": ["WEB-DL", "BluRay REMUX", "BluRay", "WEBRip", "DCPRip", "HDTV", "HDRip", "DVD REMUX",
                                "DVDRip", "HC HD-Rip", "Unknown"],
-        "excludedVisualTags": ["3D", "H-OU", "H-SBS", "AI", "Upscaled"],
+        "excludedVisualTags": ["3D", "H-OU", "H-SBS"],
+        "preferredEditions": _EDITIONS,
         "preferredEncodes": ["HEVC", "AV1", "AVC", "Unknown"],
         # a Dolby Vision–only file has no HDR10 to fall back on
         "preferredVisualTags": ["HDR+DV", "DV", "HDR10+", "HDR10", "HDR", "HLG", "10bit", "SDR",
-                                "DV Only", "Unknown"],
+                                "DV Only", "Unknown", "AI", "Upscaled", "IMAX"],
         # what any TV plays first; TrueHD and DTS after, as some TVs can't
         "preferredAudioTags": ["Atmos", "DD+", "DD", "AAC", "OPUS", "PCM", "TrueHD", "DTS:X",
                                "DTS-HD MA", "DTS-HD", "DTS-ES", "DTS", "Unknown"],
@@ -113,7 +121,7 @@ def gunnz_filters(lineup: list[str]) -> dict:
         # after a season number, so the series called Extras stays
         "excludedRegexPatterns": ["/\\b(sample|trailer|teaser|featurettes?|soundtrack|OST|song collection)\\b/i",
                                   "/\\bS\\d{1,2}\\b.*\\b(extras|bonus|behind the scenes)\\b/i"],
-        "excludeUncached": True,
+        "excludeUncached": False,
         "requiredSeederRange": [5, 100000], "seederRangeTypes": ["p2p"],
         "titleMatching": {"enabled": True, "mode": "exact", "similarityThreshold": 0.85,
                           "ambiguousResults": "keep"},
@@ -138,7 +146,7 @@ def gunnz_filters(lineup: list[str]) -> dict:
 GUNNZ_MODE = {
     "autoPlay": {"enabled": True, "method": "matchingFile",
                  "attributes": ["resolution", "quality", "releaseGroup"]},
-    "areYouStillThere": {"enabled": False, "episodesBeforeCheck": 3, "cooldownMinutes": 60},
+    "areYouStillThere": {"enabled": True, "episodesBeforeCheck": 6, "cooldownMinutes": 60},
     "prepareNextEpisode": True,
     "forceCacheNextEpisode": True,
     "precacheSelector": None,
@@ -148,7 +156,7 @@ GUNNZ_MODE = {
     "hideErrors": True,
     "statistics": {"enabled": False, "position": "bottom",
                    "statsToShow": ["addon", "filter", "timing"],
-                   "showFilterStatsOnNoStreams": False},
+                   "showFilterStatsOnNoStreams": True},
 }
 
 # used only when the person has no preferred languages of their own

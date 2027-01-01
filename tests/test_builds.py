@@ -3,6 +3,7 @@
 from app.filtering import engine
 from app.filtering.builds import PERSONAL, gunnz, source_lineup
 from app.filtering.config import FilterConfig
+from app.filtering.constants import EDITIONS
 from app.filtering.request import Request
 from app.filtering.stream import Stream
 from app.filtering.attrs import parse_file
@@ -26,6 +27,7 @@ def test_the_build_is_valid_and_locks_the_tv():
     b = gunnz(ST)
     f = FilterConfig.model_validate(b["filters"])
     assert f.tvPreset == "webos26_all"
+    assert not f.excludeUncached
     assert "FLAC" in f.excludedAudioTags and "VC-1" in f.excludedEncodes
     assert not {"DTS", "DTS-HD MA", "TrueHD"} & set(f.excludedAudioTags)
     assert f.preferredAudioTags.index("DD+") < f.preferredAudioTags.index("TrueHD")
@@ -35,7 +37,15 @@ def test_the_build_is_valid_and_locks_the_tv():
     assert f.preferredResolutions[:3] == ["2160p", "1080p", "720p"]
     assert f.preferredResolutions[-1] == "1440p"
     assert f.preferredStreamTypes[-1] == "http" and "http" not in f.excludedStreamTypes
-    assert b["mode"]["statistics"]["showFilterStatsOnNoStreams"] is False
+    assert b["mode"]["statistics"]["showFilterStatsOnNoStreams"] is True
+    assert b["mode"]["areYouStillThere"] == {"enabled": True, "episodesBeforeCheck": 6,
+                                             "cooldownMinutes": 60}
+    assert not {"AI", "Upscaled"} & set(f.excludedVisualTags)
+    assert f.preferredVisualTags[-4:] == ["Unknown", "AI", "Upscaled", "IMAX"]
+    assert f.preferredEditions[-5:] == ["Proper", "IMAX", "Repack", "None", "Unknown"]
+    assert f.preferredEditions[:-5] == sorted(f.preferredEditions[:-5])
+    assert sorted(f.preferredEditions) == sorted(EDITIONS)
+    assert [k.key for k in f.sortCriteria.global_[:3]] == ["cached", "resolution", "edition"]
     assert b["mode"]["hideErrors"] and not b["mode"]["externalDownloads"]
     assert "preferredLanguages" in PERSONAL and "tmdbApiKey" in PERSONAL
 

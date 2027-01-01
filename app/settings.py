@@ -166,6 +166,9 @@ class Settings(BaseSettings):
     staging_dir: str = ""
     http_timeout: float = 15.0
     scrape_deadline: float = 6.0
+    # when a list has a limit, torrent sources are asked this many at a time,
+    # in the user's source order, until there is enough
+    source_batch: int = 5
     http_user_agent: str = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:132.0) "
                             "Gecko/20100101 Firefox/132.0")
 

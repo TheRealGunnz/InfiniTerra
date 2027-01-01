@@ -73,6 +73,13 @@ def release_name(query: str, season, episode, stream: dict, label: str) -> str:
     return " ".join(p for p in (query, number, resolution, latino, label) if p)
 
 
+def _stand_in(url: str) -> bool:
+    """atlantic.st "official" links are one 30-minute filler file, whatever the
+    title (measured 2027-01-01); the atlantic source has the real playlist."""
+    u = urlsplit(url)
+    return u.hostname == "atlantic.st" and "/official/" in u.path
+
+
 _LIMIT = re.compile(rb"(?i)error(?:\s+code:?)?(?:\s|<[^>]*>)*1027\b")
 _SPENT = TTLCache(ttl=600, maxsize=256)     # host -> over its daily allowance
 
@@ -148,7 +155,7 @@ class StreamHubScraper(DirectAddonScraper):
                                           imdb_id, season, episode):
             url = s.get("url")
             if not isinstance(url, str) or not url.startswith("https://") \
-                    or not await url_allowed(url):
+                    or _stand_in(url) or not await url_allowed(url):
                 continue
             hints = s.get("behaviorHints") or {}
             t = Torrent(

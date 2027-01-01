@@ -2,7 +2,7 @@
 
 RESOLUTIONS = ["2160p", "1440p", "1080p", "720p", "576p", "480p", "360p", "240p", "144p",
                "Unknown"]
-QUALITIES = ["BluRay REMUX", "BluRay", "WEB-DL", "WEBRip", "HDRip", "HC HD-Rip", "DVD REMUX",
+QUALITIES = ["BluRay REMUX", "BluRay", "WEB-DL", "WEBRip", "DCPRip", "HDRip", "HC HD-Rip", "DVD REMUX",
              "DVDRip", "HDTV", "CAM", "TS", "TC", "SCR", "Unknown"]
 ENCODES = ["AV1", "HEVC", "AVC", "VC-1", "XviD", "DivX", "MPEG-4", "Unknown"]
 VISUAL_TAGS = ["HDR+DV", "DV Only", "HDR Only", "HDR10+", "HDR10", "DV", "HDR", "HLG", "10bit",

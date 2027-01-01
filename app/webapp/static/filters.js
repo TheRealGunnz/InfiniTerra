@@ -82,6 +82,14 @@ const Filters = (() => {
     const im = document.getElementById("im-enable")?.checked ? [document.getElementById("im-type").value] : [];
     return [...new Set([...PROVIDERS, ...names("addon-src"), ...im, ...names("newznab-src"), "easynews"])];
   }
+  // the sources turned on, for the source order
+  function enabledSources() {
+    const ticked = [...document.querySelectorAll("#providers input:checked")].map(i => i.value);
+    const usenet = document.getElementById("unet-enable")?.checked;
+    const typed = sources().filter(v => !PROVIDERS.includes(v) && (v !== "easynews" || usenet));
+    return [...new Set([...ticked, ...typed])];
+  }
+  let drawSources = () => {};
   const services = () => Object.keys(SERVICE_LABELS);
   const label = (kind, v) => (kind === "stream" ? STREAM_LABELS[v] : kind === "service" ? SERVICE_LABELS[v] : null) || v;
 
@@ -491,16 +499,19 @@ const Filters = (() => {
   function sourceOrder() {
     const box = h("div", {});
     const draw = () => {
-      const all = sources(), saved = (F.sourceOrder || []).filter(v => all.includes(v));
+      const all = enabledSources(), kept = F.sourceOrder || [];
+      const saved = kept.filter(v => all.includes(v)), off = kept.filter(v => !all.includes(v));
       const list = [...saved, ...all.filter(v => !saved.includes(v))];
-      const save = l => { put("sourceOrder", l); draw(); };
+      // sources that are off keep their places at the end, for later
+      const save = l => { put("sourceOrder", l.length ? [...l, ...off] : []); draw(); };
       const items = h("div", {className: "ordered"}, list.map((v, i) => h("div", {className: "pref-item", draggable: true, "data-i": i},
         h("span", {}, v), h("span", {className: "tools"}, mover(list, i, save)))));
       draggable(items, order => save(order.map(i => list[i])));
       box.replaceChildren(items, saved.length ? h("button", {type: "button", className: "ghost small", onclick: () => save([])}, "Back to the usual order") : "");
     };
+    drawSources = draw;
     draw();
-    return [hint("Used by the “Source” sort key and by duplicates that keep the first source. Sources you haven't turned on are kept in the list for later."), box];
+    return [hint("The sources you have turned on. With a result limit, torrent sources are searched 5 at a time from the top until there are enough. Also used by the “Source” sort key and by duplicates that keep the first source."), box];
   }
   function sorting() {
     const box = h("div", {}), which = h("select", {onchange: () => draw()}), sum = h("div", {});
@@ -703,7 +714,7 @@ const Filters = (() => {
   async function applyBuild(id, {quiet = false} = {}) {
     const note = document.getElementById("build-note"), btn = document.getElementById("build-go");
     if (!F) return false;
-    if (!quiet && !confirm("This replaces your Filters, Results and Mode settings. Your language lists and TMDB key stay. Sources, Services and the Formatter aren't changed. Continue?")) return false;
+    if (!quiet && !confirm("This replaces your Filters, Results, Mode and Formatter settings and turns on every indexer. Your language lists and TMDB key stay. Services aren't changed. Continue?")) return false;
     btn.disabled = true; note.className = "hint"; note.textContent = "Setting it up…";
     try {
       const r = await fetch(`/api/filters/builds/${encodeURIComponent(id)}`);
@@ -716,8 +727,9 @@ const Filters = (() => {
       tvShow();
       qpShow();
       if (typeof modeApplyBuild === "function") modeApplyBuild(b.mode);
+      if (typeof buildApplyExtras === "function") await buildApplyExtras();
       note.className = "ok";
-      note.textContent = `${b.label} is set. Check Sources, Services and the Formatter, then save.` +
+      note.textContent = `${b.label} is set. Check Services, then save.` +
         (b.slowSources.length ? ` For faster searches, turn these slow or down sources off on the Sources tab: ${b.slowSources.join(", ")}.` : "");
       return true;
     } catch (e) {
@@ -865,5 +877,5 @@ const Filters = (() => {
     return {show, later};
   })();
 
-  return {ready, set, families, tvPick, qpPick, applyBuild, guideShow: () => guide.show(), loaded: () => !!F, get: () => F && structuredClone(F), MASKED};
+  return {ready, set, families, sourcesChanged: () => F && drawSources(), tvPick, qpPick, applyBuild, guideShow: () => guide.show(), loaded: () => !!F, get: () => F && structuredClone(F), MASKED};
 })();

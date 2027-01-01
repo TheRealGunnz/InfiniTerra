@@ -821,8 +821,8 @@ if (!/^\/[A-Za-z0-9_-]{8,32}\/configure\/?$/.test(location.pathname) &&
         up to 9 results that start playing at once, 3 each of the three best resolutions available (4K, 1080p, 720p, then the next one down; 1440p last),
         only what the TV can play, one result per file, and the next episode ready before you reach it. No statistics or extra rows.</p>
       <div class="row"><button type="button" id="build-go" onclick="Filters.applyBuild('gunnz')">Use the Gunnz Preferred Build</button></div>
-      <p class="build-warn">⚠ This build doesn't touch the <strong>Sources</strong>, <strong>Services</strong> or <strong>Formatter</strong> tabs. Set them up yourself:
-        your sources decide what can be found, your debrid, usenet or P2P choice decides how it plays, and the Formatter decides how results look.</p>
+      <p class="build-warn">⚠ This build doesn't touch the <strong>Services</strong> tab. Set it up yourself:
+        your debrid, usenet or P2P choice decides how results play.</p>
       <div class="build-tv">
         <p><strong>Samsung TV?</strong> Samsung TVs don't play Dolby Vision. After using the build, pick your Samsung model under <strong>TV preset</strong> below, so "Dolby Vision only" results are removed.</p>
         <p><strong>Silent or won't start?</strong> The build allows TrueHD and DTS audio, which some TVs can't play (LG's 2020–2021 and 2026 models among them).
@@ -833,12 +833,13 @@ if (!/^\/[A-Za-z0-9_-]{8,32}\/configure\/?$/.test(location.pathname) &&
       <details class="build-what"><summary>Everything it sets</summary>
         <ul>
           <li><b>TV:</b> FLAC and VC-1 are locked out, as LG's 2026 models can't play them. TrueHD and DTS are allowed, ranked after Dolby Digital, DD+ and AAC: remuxes with them usually play on LG TVs, but some TVs can't play them (see the note above). Pick your own TV below afterwards if it needs more locked out.</li>
-          <li><b>Bitrate:</b> at least 6 Mbps for 4K, 4 for 1440p, 1.5 for 1080p, 0.8 for 720p, which drops fakes. No maximum. CAM/TS/SCR, 3D and AI upscales are out; BluRay REMUX comes second, after WEB-DL.</li>
-          <li><b>Order:</b> resolution, then cached, then debrid, usenet, P2P and direct links last; then your language (English first if you have none set), quality (WEB-DL first), HEVC, Dolby Vision with HDR10, Atmos and DD+ (TrueHD and DTS after), release quality and seeders.</li>
+          <li><b>Bitrate:</b> at least 6 Mbps for 4K, 4 for 1440p, 1.5 for 1080p, 0.8 for 720p, which drops fakes. No maximum. CAM/TS/SCR, 3D is out, AI upscales are allowed; BluRay REMUX comes second, after WEB-DL.</li>
+          <li><b>Order:</b> cached first, then resolution, then edition (the special versions A to Z, then Proper, IMAX, Repack and the regular release), then debrid, usenet, P2P and direct links last; then your language (English first if you have none set), quality (WEB-DL first), HEVC, Dolby Vision with HDR10, Atmos and DD+ (TrueHD and DTS after), release quality and seeders.</li>
           <li><b>Limits:</b> 3 per resolution, 9 in all. A resolution with fewer than 3 hands its places to the next one down.</li>
           <li><b>Accuracy:</b> exact title, year (±1) and season/episode matching, unreleased films hidden, samples, trailers, bonus discs and soundtracks removed, duplicates removed across sources and services.</li>
-          <li><b>Speed:</b> uncached debrid results and P2P with fewer than 5 seeders are hidden, and sources are ranked by their latest check: fast, broad ones first. Direct-link sites are searched when torrents don't fill the list.</li>
-          <li><b>Mode:</b> auto-play the same release, the next episode looked up and added to your debrid service while you watch, the top result readied. Download links, error rows and statistics are off.</li>
+          <li><b>Speed:</b> cached results come first, with uncached ones after them; P2P with fewer than 5 seeders is hidden, and sources are ranked by their latest check: fast, broad ones first. Direct-link sites are searched when torrents don't fill the list.</li>
+          <li><b>Mode:</b> auto-play the same release, the next episode looked up and added to your debrid service while you watch, the top result readied, and "are you still there?" after 6 episodes. Download links, error rows and statistics are off; when nothing is left, it shows why.</li>
+          <li><b>Sources and look:</b> every indexer, including new ones (sources that need your own key stay as you set them), and InfiniTerra's formatter.</li>
           <li><b>Kept:</b> your language lists and TMDB key.</li>
         </ul></details>
     </fieldset>
@@ -1115,7 +1116,7 @@ if (!/^\/[A-Za-z0-9_-]{8,32}\/configure\/?$/.test(location.pathname) &&
   <footer class="foot">Made by Gunnz &middot; <a href="https://infiniterra.live/">infiniterra.live</a><br>
     <small>This product uses the <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">TMDB</a> API but is not endorsed or certified by TMDB.</small></footer>
 </div>
-<script src="/assets/filters.js?v=2"></script>
+<script src="/assets/filters.js?v=4"></script>
 <script>
 // [label, sign-up URL, where the key is, key page, key field text]
 const DEBRID_INFO = {
@@ -1180,7 +1181,7 @@ const PROVIDER_GROUPS = [
     "cauldron","comet","mediafusion","meteor","orion","peerflix","stremthru_torz","torrentio",
     "ilcorsaroviola"]],
   ["Direct streams", [
-    "4khdhub","anikoto","anipm","cinejoy","febbox","hdhub","hdhub4u","kimcartoon","kisskh",
+    "4khdhub","anikoto","anipm","atlantic","cinejoy","febbox","hdhub","hdhub4u","kimcartoon","kisskh",
     "miruro","moviesdrives","plex","reanime","sweetfox","vidrock","vidup","wcotv"]],
   ["Ukrainian", [
     "animeon","animeua","anitube","eneyida","kinotron","uafilm","uaflix","uakino",
@@ -1196,7 +1197,7 @@ const PROVIDER_GROUPS = [
     "cs-animeav1","cs-cat-logo-general","cs-gnulahd","cs-pelisplushd","cs-poseidonhd2","cs-retrotve","cs-seriesflix","cs-serieskao",
     "cs-tioanime"]],
 ];
-const PROVIDER_LABELS = {"febbox": "FebBox", "plex": "Plex (free, with ads)", "x1337x": "1337x", "animetosho": "AnimeTosho", "bitsearch": "Bitsearch", "bt4g": "BT4G", "cometnet": "CometNet", "dmm": "DMM Hashlists", "extremlym": "ExtremlymTorrents", "extto": "ExtTo", "eztv": "EZTV", "kickass": "Kickass Torrents", "knaben": "Knaben", "limetorrents": "LimeTorrents", "nekobt": "nekoBT", "nyaa": "Nyaa", "seadex": "SeaDex", "subsplease": "SubsPlease", "tpb": "The Pirate Bay", "therarbg": "TheRARBG", "tokyotosho": "TokyoTosho", "torlock": "Torlock", "torrentclaw": "TorrentClaw", "torrentdownloads": "TorrentDownloads", "tgx": "TorrentGalaxy", "torrentcsv": "Torrents-CSV", "torrentz": "Torrentz", "tsukihime": "TsukiHime", "uindex": "UIndex", "yts": "YTS", "zilean": "Zilean", "onelou": "1lou (Chinese)", "sktorrent": "SkTorrent (Czech/Slovak)", "pepetorrent": "Pepetorrent (French)", "tamilmv": "1TamilMV (Indian)", "cinecalidad": "Cinecalidad (Latino)", "lamovie": "LaMovie (Latino)", "aniliberty": "AniLiberty (Russian anime)", "bitru": "Bitru (Russian)", "megapeer": "MegaPeer (Russian)", "nnmclub": "NNM-Club (Russian)", "rutor": "Rutor (Russian)", "rutracker": "Rutracker (Russian)", "mejortorrent": "MejorTorrent (Spanish)", "pelispanda": "PelisPanda (Spanish)", "cauldron": "Cauldron", "comet": "Comet", "mediafusion": "MediaFusion", "meteor": "Meteor", "orion": "Orion", "peerflix": "Peerflix", "stremthru_torz": "StremThru Torz", "torrentio": "Torrentio", "ilcorsaroviola": "IlCorsaroViola (Italian)", "4khdhub": "4KHDHub", "anikoto": "Anikoto (anime)", "anipm": "AniPM", "cinejoy": "Cinejoy", "hdhub": "HdHub", "hdhub4u": "HDHub4u", "kimcartoon": "KimCartoon (anime)", "kisskh": "KissKH (Asian dramas)", "miruro": "Miruro (anime)", "moviesdrives": "MoviesDrives", "reanime": "Reanime (anime)", "sweetfox": "SweetFox", "vidrock": "VidRock", "vidup": "VidUp", "wcotv": "WCO", "animeon": "AnimeON (Ukrainian)", "animeua": "AnimeUA (Ukrainian)", "anitube": "AniTube (Ukrainian)", "eneyida": "Eneyida (Ukrainian)", "kinotron": "Kinotron (Ukrainian)", "uafilm": "UAFilm (Ukrainian)", "uaflix": "UAFlix (Ukrainian)", "uakino": "UAKino (Ukrainian)", "uaserials": "UASerials (Ukrainian)", "rezka": "HDRezka (Russian)", "kodik": "Kodik (Russian)", "collaps": "Collaps (Russian)", "hdvb": "HDVB (Russian)", "vkvideo": "VK Видео (Russian)", "flemmix": "Flemmix (French)", "huhu": "HUHU.TO (German)", "cs-aflaam": "Aflaam (Arabic)", "cs-akwam": "Akwam (Arabic)", "cs-animewitcher": "AnimeWitcher (Arabic)", "cs-egywatch": "EgyWatch (Arabic)", "cs-we-cima": "We Cima (Arabic)", "cs-witanime": "WitAnime (Arabic)", "cs-latanime": "LatAnime (Latino)", "cs-rtvcplay": "RTVCPlay (Latino)", "cs-animeav1": "AnimeAV1 (Spanish)", "cs-cat-logo-general": "Catálogo General (Spanish)", "cs-gnulahd": "GnulaHD (Spanish)", "cs-pelisplushd": "PelisplusHD (Spanish)", "cs-poseidonhd2": "PoseidonHD2 (Spanish)", "cs-retrotve": "RetroTVE (Spanish)", "cs-seriesflix": "Seriesflix (Spanish)", "cs-serieskao": "SeriesKao (Spanish)", "cs-tioanime": "TioAnime (Spanish)"};
+const PROVIDER_LABELS = {"atlantic": "Atlantic", "febbox": "FebBox", "plex": "Plex (free, with ads)", "x1337x": "1337x", "animetosho": "AnimeTosho", "bitsearch": "Bitsearch", "bt4g": "BT4G", "cometnet": "CometNet", "dmm": "DMM Hashlists", "extremlym": "ExtremlymTorrents", "extto": "ExtTo", "eztv": "EZTV", "kickass": "Kickass Torrents", "knaben": "Knaben", "limetorrents": "LimeTorrents", "nekobt": "nekoBT", "nyaa": "Nyaa", "seadex": "SeaDex", "subsplease": "SubsPlease", "tpb": "The Pirate Bay", "therarbg": "TheRARBG", "tokyotosho": "TokyoTosho", "torlock": "Torlock", "torrentclaw": "TorrentClaw", "torrentdownloads": "TorrentDownloads", "tgx": "TorrentGalaxy", "torrentcsv": "Torrents-CSV", "torrentz": "Torrentz", "tsukihime": "TsukiHime", "uindex": "UIndex", "yts": "YTS", "zilean": "Zilean", "onelou": "1lou (Chinese)", "sktorrent": "SkTorrent (Czech/Slovak)", "pepetorrent": "Pepetorrent (French)", "tamilmv": "1TamilMV (Indian)", "cinecalidad": "Cinecalidad (Latino)", "lamovie": "LaMovie (Latino)", "aniliberty": "AniLiberty (Russian anime)", "bitru": "Bitru (Russian)", "megapeer": "MegaPeer (Russian)", "nnmclub": "NNM-Club (Russian)", "rutor": "Rutor (Russian)", "rutracker": "Rutracker (Russian)", "mejortorrent": "MejorTorrent (Spanish)", "pelispanda": "PelisPanda (Spanish)", "cauldron": "Cauldron", "comet": "Comet", "mediafusion": "MediaFusion", "meteor": "Meteor", "orion": "Orion", "peerflix": "Peerflix", "stremthru_torz": "StremThru Torz", "torrentio": "Torrentio", "ilcorsaroviola": "IlCorsaroViola (Italian)", "4khdhub": "4KHDHub", "anikoto": "Anikoto (anime)", "anipm": "AniPM", "cinejoy": "Cinejoy", "hdhub": "HdHub", "hdhub4u": "HDHub4u", "kimcartoon": "KimCartoon (anime)", "kisskh": "KissKH (Asian dramas)", "miruro": "Miruro (anime)", "moviesdrives": "MoviesDrives", "reanime": "Reanime (anime)", "sweetfox": "SweetFox", "vidrock": "VidRock", "vidup": "VidUp", "wcotv": "WCO", "animeon": "AnimeON (Ukrainian)", "animeua": "AnimeUA (Ukrainian)", "anitube": "AniTube (Ukrainian)", "eneyida": "Eneyida (Ukrainian)", "kinotron": "Kinotron (Ukrainian)", "uafilm": "UAFilm (Ukrainian)", "uaflix": "UAFlix (Ukrainian)", "uakino": "UAKino (Ukrainian)", "uaserials": "UASerials (Ukrainian)", "rezka": "HDRezka (Russian)", "kodik": "Kodik (Russian)", "collaps": "Collaps (Russian)", "hdvb": "HDVB (Russian)", "vkvideo": "VK Видео (Russian)", "flemmix": "Flemmix (French)", "huhu": "HUHU.TO (German)", "cs-aflaam": "Aflaam (Arabic)", "cs-akwam": "Akwam (Arabic)", "cs-animewitcher": "AnimeWitcher (Arabic)", "cs-egywatch": "EgyWatch (Arabic)", "cs-we-cima": "We Cima (Arabic)", "cs-witanime": "WitAnime (Arabic)", "cs-latanime": "LatAnime (Latino)", "cs-rtvcplay": "RTVCPlay (Latino)", "cs-animeav1": "AnimeAV1 (Spanish)", "cs-cat-logo-general": "Catálogo General (Spanish)", "cs-gnulahd": "GnulaHD (Spanish)", "cs-pelisplushd": "PelisplusHD (Spanish)", "cs-poseidonhd2": "PoseidonHD2 (Spanish)", "cs-retrotve": "RetroTVE (Spanish)", "cs-seriesflix": "Seriesflix (Spanish)", "cs-serieskao": "SeriesKao (Spanish)", "cs-tioanime": "TioAnime (Spanish)"};
 const PROVIDERS = PROVIDER_GROUPS.flatMap(g => g[1]);
 const NEEDS_KEY = new Set(["torrentclaw", "orion", "febbox"]);
 // releases in other languages: ticked only by choice
@@ -1211,6 +1212,7 @@ const REDUNDANT = new Set(["mediafusion", "cauldron",
   "peerflix"]);
 
 function tab(btn) {
+  if (window.sourceListReady) Filters.sourcesChanged();      // sources may have been ticked since
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b===btn));
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.id===btn.dataset.tab));
   const top = document.getElementById("tabs-top");
@@ -1715,6 +1717,7 @@ function providerToggle() {
 }
 document.getElementById("providers").addEventListener("change", providerToggle);
 providerToggle();
+window.sourceListReady = true;
 function checked(id) {
   return [...document.querySelectorAll(`#${id} input:checked`)].map(i => i.value);
 }
@@ -1779,7 +1782,7 @@ const fmtReady = fetch("/api/format/presets").then(r => r.json()).then(d => {
   const custom = sel.querySelector('option[value="custom"]');
   for (const p of FMT.presets) {
     sel.insertBefore(fmtMake("option", {value: p.id,
-      textContent: p.id === FMT_DEFAULT ? `${p.label} (InfiniTerra's default)` : p.label}), custom);
+      textContent: p.label}), custom);
   }
   fmtEl("fmt-snippets").replaceChildren(...FMT.snippets.map(sn => fmtMake("button",
     {type: "button", className: "ghost", title: sn.value, onclick: () => fmtInsert(sn.value)},
@@ -2256,6 +2259,14 @@ async function cowsStatus() {
 cowsStatus();
 setInterval(() => { if (!document.hidden) cowsStatus(); }, 60000);
 document.getElementById("dbrid-enable").addEventListener("change", modeSync);
+// a build also means every indexer and InfiniTerra's own look
+function buildApplyExtras() {
+  modeEl("idx-all").checked = true; idxAll();
+  return fmtReady.then(() => {
+    const p = FMT.presets.find(x => x.id === FMT_DEFAULT);
+    if (p) { fmtEl("fmt-name").value = p.name; fmtEl("fmt-title").value = p.description; fmtSync(); }
+  });
+}
 // a build's Mode settings, on top of what's there now
 function modeApplyBuild(m) {
   modeSet({...modeGet(), ...m});
@@ -2397,11 +2408,8 @@ async function wizFinish() {
     return fail("The Gunnz Preferred Build didn't load. Try again in a moment.");
   wizApplyKind();               // the build sets Mode; the P2P choice is ours
   modeSync();
-  wizEl("idx-all").checked = true; idxAll();
   wizEl("raw").checked = false;
-  await fmtReady;
-  const p = FMT.presets.find(x => x.id === FMT_DEFAULT);
-  if (p) { fmtEl("fmt-name").value = p.name; fmtEl("fmt-title").value = p.description; fmtSync(); }
+  await buildApplyExtras();
   const saved = await generate();
   btn.disabled = false; btn.textContent = "Finish →";
   if (!saved) {

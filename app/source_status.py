@@ -71,7 +71,7 @@ SOURCES = {
     "orion": ("Orion", A),
     "kimcartoon": ("KimCartoon (anime)", D), "wcotv": ("WCO", D),
     "anipm": ("AniPM", D), "miruro": ("Miruro (anime)", D), "hdhub": ("HdHub", D),
-    "plex": ("Plex (free, with ads)", D),
+    "plex": ("Plex (free, with ads)", D), "atlantic": ("Atlantic", D),
     "febbox": ("FebBox", D),
     **{n: (label, D) for n, (label, _) in _RUNNER.items()},
     **{sid: (name if lang == "English" else f"{name} ({lang})",
@@ -99,7 +99,7 @@ def paused(name: str) -> bool:
 _SITES = {
     "tpb": ("https://apibay.org",), "seadex": ("https://seadex.moe",),
     "x1337x": tuple(f"https://{d}" for d in X1337X_MIRRORS),
-    "plex": ("https://watch.plex.tv",), "febbox": ("https://api.febbox.com",),
+    "plex": ("https://watch.plex.tv",), "febbox": ("https://api.febbox.com",), "atlantic": ("https://atlantic.bz",),
     "4khdhub": ("https://4khdhub.lol",), "moviesdrives": ("https://new5.moviesdrive.cyou",),
     "hdhub4u": ("https://new19.hdhub4u.cl",), "cinejoy": ("https://api.wing.st",),
     "vidrock": ("https://vidrock.net",), "anikoto": ("https://anikoto.cz",),
