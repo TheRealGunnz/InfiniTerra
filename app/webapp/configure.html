@@ -47,16 +47,12 @@
     }
   }, true);
 
-  // No right-click menu (and so no "Inspect") except in text fields, where paste is needed.
   document.addEventListener("contextmenu", function (e) {
     var t = e.target;
     if (t && t.closest && t.closest("input, textarea, [contenteditable]")) return;
     e.preventDefault();
   }, true);
 
-  // DevTools detector that never pauses the page. While DevTools is open, on any panel,
-  // the browser formats console.table output eagerly: 30-90 ms for this table, against
-  // under 1 ms with DevTools closed (Chrome and Firefox both). No debugger statement.
   var con = window.console, now = performance.now.bind(performance);
   var table = con.table, log = con.log, clear = con.clear;
   var big = [];
@@ -69,11 +65,11 @@
   }
   function probe() {
     if (gone) return;
-    if (slow() && slow()) bounce();   // twice, so one GC pause can't trip it
+    if (slow() && slow()) bounce();
   }
   probe();
   setInterval(probe, 250);
-  window.addEventListener("resize", probe);           // docking DevTools resizes the page
+  window.addEventListener("resize", probe);
   window.addEventListener("focus", probe);
   document.addEventListener("visibilitychange", probe);
 })();
@@ -103,7 +99,6 @@
       radial-gradient(ellipse at 50% 40%,var(--night-2) 0%,var(--night-1) 45%,var(--night-0) 100%) var(--night-0);
     background-attachment:fixed; }
 
-  /* background, same as infiniterra.live */
   #sky { position:fixed; inset:0; width:100%; height:100%; z-index:-2; pointer-events:none; }
   .aurora { position:fixed; inset:-20% -10% auto; height:70vh; z-index:-3; pointer-events:none; filter:blur(60px); opacity:.55; }
   .aurora span { position:absolute; border-radius:50%; mix-blend-mode:screen; animation:drift 26s ease-in-out infinite alternate; }
@@ -113,7 +108,6 @@
   @keyframes drift { 0% { transform:translate3d(-4vw,0,0) scale(1); } 50% { transform:translate3d(3vw,3vh,0) scale(1.12); } 100% { transform:translate3d(5vw,-2vh,0) scale(.95); } }
   .horizon { position:fixed; left:0; bottom:0; width:100%; height:22vh; min-height:120px; z-index:-1; pointer-events:none; }
 
-  /* header */
   .wrap { width:min(900px,100% - 32px); margin:0 auto; padding-bottom:24px; }
   .hero { text-align:center; padding:clamp(28px,6vh,64px) 0 22px; }
   .logo { width:clamp(88px,14vw,120px); height:auto; border-radius:28%; animation:float 7s ease-in-out infinite;
@@ -134,7 +128,6 @@
   .links a.donate:hover { background:#ff5e5b; border-color:#ff5e5b; }
   .links svg { width:18px; height:18px; fill:currentColor; flex:none; }
 
-  /* tabs */
   .tabs { position:sticky; top:10px; z-index:5; display:flex; gap:4px; margin-bottom:18px; padding:5px; overflow-x:auto;
     scrollbar-width:none; border:1px solid var(--border); border-radius:16px; background:rgba(14,15,45,.95);
     -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); box-shadow:0 16px 40px -24px #000; }
@@ -146,7 +139,6 @@
   .tab.on { display:block; animation:rise .25s ease-out; }
   @keyframes rise { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
 
-  /* panels */
   fieldset, details.cat, #result { position:relative; min-width:0; margin:0 0 18px; border:1px solid var(--border); border-radius:20px;
     background:var(--panel); box-shadow:0 24px 60px -34px #000; }
   fieldset { padding:22px 22px 18px; overflow:hidden; }
@@ -165,7 +157,6 @@
   code { padding:1px 5px; border-radius:5px; background:rgba(205,241,255,.1); font-size:.92em; overflow-wrap:anywhere; }
   .ok { color:var(--ok); } .err { color:var(--err); }
 
-  /* fields */
   input[type=text],input[type=password],input[type=number],select,textarea {
     width:100%; min-height:42px; padding:8px 12px; border:1px solid var(--border); border-radius:11px;
     background-color:var(--field); color:var(--fg); font:inherit; font-size:14px; transition:border-color .15s,box-shadow .15s; }
@@ -181,7 +172,6 @@
   label > .eye { position:absolute; right:6px; bottom:6px; }
   button.eye { min-height:30px; padding:2px 9px; border-radius:8px; font-size:12px; }
 
-  /* buttons */
   button { min-height:42px; padding:9px 18px; border:1px solid transparent; border-radius:12px; cursor:pointer;
     font:inherit; font-size:14px; font-weight:700; color:#0a0b25; background:linear-gradient(120deg,var(--sea),var(--grass));
     transition:transform .2s,background .2s,box-shadow .2s; }
@@ -192,7 +182,6 @@
   button:disabled { opacity:.5; cursor:progress; }
   a:focus-visible, button:focus-visible, summary:focus-visible, input[type=checkbox]:focus-visible { outline:3px solid var(--ice); outline-offset:2px; }
 
-  /* service rows */
   .dbrid-row, .unet-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:12px; padding:12px;
     border:1px solid var(--border); border-radius:14px; background:rgba(7,8,24,.34); }
   .dbrid-row select, .unet-row select { width:160px; }
@@ -203,7 +192,6 @@
   .vstat { align-self:center; font-size:13px; font-weight:700; }
   .vstat:empty { display:none; }
 
-  /* indexers */
   .pgroup h4 { margin:18px 0 8px; color:var(--sea-light); font-size:12px; letter-spacing:.12em; text-transform:uppercase; }
   .pgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(178px,1fr)); gap:7px; }
   .pgrid label { display:flex; align-items:center; gap:6px; min-height:38px; margin:0; padding:5px 10px; border:1px solid transparent;
@@ -224,7 +212,6 @@
   .unet-report { list-style:none; padding:0; margin:6px 0 0; }
   .unet-report li { margin:3px 0; }
 
-  /* sort keys and filters */
   .pref-item { display:flex; align-items:center; justify-content:space-between; gap:6px; margin:6px 0; padding:4px 12px;
     border:1px solid var(--border); border-radius:11px; background:rgba(7,8,24,.4); font-size:14px; cursor:grab; user-select:none; }
   .pref-item label { margin:4px 0; }
@@ -339,7 +326,6 @@
   .findings { font-size:13px; overflow-wrap:anywhere; }
   .findings p { margin:4px 0; }
 
-  /* save bar and result */
   .actions { display:flex; flex-wrap:wrap; gap:10px; margin:12px 0; }
   .savebar { position:sticky; bottom:12px; z-index:5; margin:20px 0; padding:10px; border:1px solid var(--border); border-radius:18px;
     background:rgba(14,15,45,.95); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); box-shadow:0 -10px 40px -20px #000; }
@@ -387,7 +373,6 @@
     .pgrid { grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); }
     .pgrid label { font-size:13px; overflow:hidden; }
   }
-  /* the Gunnz Preferred Build */
   fieldset.build { border-color:rgba(63,180,240,.45); }
   .hidden-keys { margin:0 0 16px; padding:12px 16px; border:1px solid rgba(63,180,240,.4); border-radius:12px; background:rgba(63,180,240,.1); font-size:14px; line-height:1.5; }
   .build-warn { margin:12px 0 0; padding:10px 14px; border:1px solid rgba(251,191,36,.4); border-radius:11px;
@@ -398,7 +383,6 @@
   .build-what summary { cursor:pointer; color:var(--sea-light); font-size:13px; margin-top:10px; }
   .build-what ul { margin:8px 0 0; padding-left:20px; color:var(--dim); font-size:13px; }
   .build-what li { margin:4px 0; }
-  /* Fan Favorite: the landing page's status dots */
   .cows-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; }
   .cows-opt { display:inline-flex; align-items:center; gap:6px; }
   .cows-emoji { font-size:2.4rem; line-height:1; }
@@ -428,7 +412,6 @@
   @media (prefers-contrast:more) { :root { --dim:#d7dbf5; --border:rgba(255,255,255,.5); } }
   @media (forced-colors:active) { h1 { color:CanvasText; background:none; } }
 
-  /* the Simple setup: step by step, in front of the Advanced tabs */
   #wiz { display:none; }
   html.wiz #wiz { display:block; }
   html.wiz .tabs, html.wiz .tab, html.wiz .savebar, html.wiz #tabs-top, html.wiz #adv-back,
@@ -443,6 +426,10 @@
   .wchoice:hover { border-color:rgba(143,227,255,.5); }
   .wchoice[aria-pressed="true"] { border-color:var(--sea); box-shadow:0 0 0 2px var(--sea) inset, 0 24px 60px -34px #000; }
   .wchoice b { font-size:1.15rem; }
+  .wchoice .tags { display:flex; gap:6px; flex-wrap:wrap; }
+  .wchoice .tags .tag.risk { background:#e0383e; color:#fff; }
+  .wchoice .tags .tag.safe { background:#2fbf5f; color:#06210f; }
+  .wchoice .tags .tag.private { background:#6d4aff; color:#fff; }
   .wchoice .tag { align-self:flex-start; padding:2px 10px; border-radius:999px; font-size:12px; font-weight:700; color:#0a0b25;
     background:linear-gradient(120deg,var(--sea),var(--grass)); }
   .wchoice .tag.paid { background:linear-gradient(120deg,var(--gold),var(--dusk)); }
@@ -450,6 +437,11 @@
   .wchoice ul { margin:4px 0 0; padding-left:18px; }
   .wchoice li { margin:3px 0; }
   .wchoice li.risk { color:var(--warn); }
+  #ws-kind .wchoices { grid-template-columns:repeat(5,minmax(0,1fr)); width:min(1400px,100vw - 32px);
+    margin-left:50%; transform:translateX(-50%); }
+  @media (max-width:1200px) { #ws-kind .wchoices { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+  @media (max-width:800px) { #ws-kind .wchoices { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  @media (max-width:560px) { #ws-kind .wchoices { grid-template-columns:minmax(0,1fr); } }
   .wnav { display:flex; flex-wrap:wrap; gap:10px; margin:6px 0 18px; }
   .wnav .grow { flex:1; }
   .wmsg { min-height:1.2em; }
@@ -458,7 +450,22 @@
   .wopt .hint { margin:6px 0 0; }
   #wiz .dbrid-enable-row, #wiz #p2p-note, #wiz .unet-enable-row, #wiz .unet-adv,
   #wiz .im-enable-row, #wiz .showhide { display:none !important; }
-  /* the Enable checkbox on the left, a Show/Hide button for the form on the right */
+  .wlangs { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:8px; margin:0 0 14px; }
+  .wlangs label { display:flex; align-items:center; gap:8px; margin:0; padding:9px 12px; cursor:pointer;
+    border:1px solid var(--border); border-radius:12px; background:var(--panel); }
+  .wlangs label:has(input:checked) { border-color:var(--sea); box-shadow:0 0 0 1px var(--sea) inset; }
+  .wlangs input { flex:none; margin:0; }
+  .wlangs small { margin-left:auto; color:var(--dim); white-space:nowrap; }
+  .wpref { margin:0 0 14px; padding:12px 16px; border:1px solid var(--border); border-radius:14px; background:rgba(255,255,255,.04); }
+  .wpref h3 { margin:0 0 8px; font-size:1rem; }
+  .wpref h3 small { color:var(--dim); font-weight:400; }
+  .wpref select { max-width:320px; }
+  .wpref .hint { margin:6px 0 0; }
+  .wrank { margin:8px 0 0; padding-left:24px; }
+  .wrank li { margin:5px 0; }
+  .wrank li div { display:flex; align-items:center; gap:6px; }
+  .wrank li span { flex:1; }
+  .wrank button { padding:3px 11px; }
   .enable-line { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
   button.showhide { padding:4px 14px; font-size:.85rem; min-width:64px; }
   .wtv { margin:0 0 18px; padding:12px 16px; border:1px solid rgba(63,180,240,.35); border-radius:14px; color:var(--dim); font-size:13px; }
@@ -470,7 +477,6 @@
 </head>
 <body>
 <script>
-// a new configuration needs the Discord access key; editing your own doesn't
 if (!/^\/[A-Za-z0-9_-]{8,32}\/configure\/?$/.test(location.pathname) &&
     !localStorage.itKey && !localStorage.itAdmin) document.documentElement.classList.add("gated");
 </script>
@@ -564,37 +570,49 @@ if (!/^\/[A-Za-z0-9_-]{8,32}\/configure\/?$/.test(location.pathname) &&
       <p class="lead">Pick how your streams are played. You can change it later.</p>
       <div class="wchoices" role="group" aria-label="How streams are played">
         <button type="button" class="wchoice" data-kind="p2p" aria-pressed="false" onclick="wizKind(this)">
-          <span class="tag">Free</span>
-          <b>P2P / HTTP only</b>
-          <span>Torrents streamed straight from other people's computers, plus direct links from streaming sites.
-            No account or payment needed.</span>
+          <span class="tags"><span class="tag">Free</span><span class="tag risk">RISK</span></span>
+          <b>P2P Only</b>
+          <span>Torrents streamed straight from other people's computers. No account or payment needed, and no
+            links from streaming sites.</span>
           <ul>
             <li>Speed depends on how many people share the file. Torrents with fewer than 5 seeders are hidden.</li>
             <li>Uses your bandwidth both ways: while you watch you also upload to others, so data caps fill faster.</li>
             <li>Starting can take a moment, and rare or older titles may buffer.</li>
-            <li>Stremio on iPhone, iPad and the web can't play torrents; direct links still work there.</li>
+            <li>Stremio on iPhone, iPad and the web can't play torrents: choose Direct Streams Only for those.</li>
             <li class="risk">Your IP address is visible to everyone sharing the same file. In some countries your internet
               provider may send copyright notices or slow you down: a VPN is strongly recommended.</li>
           </ul>
         </button>
         <button type="button" class="wchoice" data-kind="direct" aria-pressed="false" onclick="wizKind(this)">
-          <span class="tag">Free</span>
-          <b>Direct streams only</b>
+          <span class="tags"><span class="tag">Free</span><span class="tag private">PRIVATE</span></span>
+          <b>Direct Streams Only</b>
           <span>Links that play straight from streaming sites. No account, and no torrents.</span>
           <ul>
             <li>Nothing is shared or uploaded from your device.</li>
             <li>Fewer titles and fewer choices than the other options, and a site's link can be down.</li>
           </ul>
         </button>
+        <button type="button" class="wchoice" data-kind="both" aria-pressed="false" onclick="wizKind(this)">
+          <span class="tags"><span class="tag">Free</span><span class="tag risk">RISK</span></span>
+          <b>P2P &amp; Direct Streaming</b>
+          <span>Torrents from other people's computers and links from streaming sites together. No account or payment needed.</span>
+          <ul>
+            <li>The most choice of the free options. Direct links are listed after torrents, and may be left out when torrents
+              already fill the list.</li>
+            <li>Torrents use your bandwidth both ways, and Stremio on iPhone, iPad and the web can only play the direct links.</li>
+            <li class="risk">While you watch a torrent your IP address is visible to everyone sharing the same file: a VPN is
+              strongly recommended.</li>
+          </ul>
+        </button>
         <button type="button" class="wchoice" data-kind="debrid" aria-pressed="false" onclick="wizKind(this)">
-          <span class="tag paid">Paid</span>
+          <span class="tags"><span class="tag paid">Paid</span><span class="tag safe">SAFE</span></span>
           <b>Debrid</b>
           <span>A debrid service (Real-Debrid, TorBox, AllDebrid, Premiumize and others) downloads the torrent on its own fast
             servers and streams it to you. Cached titles start instantly in high quality, and nothing is shared from your
             device. Needs a subscription with one of them.</span>
         </button>
         <button type="button" class="wchoice" data-kind="usenet" aria-pressed="false" onclick="wizKind(this)">
-          <span class="tag paid">Paid</span>
+          <span class="tags"><span class="tag paid">Paid</span><span class="tag safe">SAFE</span></span>
           <b>Usenet</b>
           <span>Streams from Usenet through Easynews or a usenet service such as TorBox. Fast and private, nothing shared
             from your device. Needs a subscription; usenet services also need a Newznab indexer account.</span>
@@ -604,7 +622,36 @@ if (!/^\/[A-Za-z0-9_-]{8,32}\/configure\/?$/.test(location.pathname) &&
         <label><input type="checkbox" id="wiz-im"> I have an indexer manager (Jackett or Prowlarr) to add</label>
         <p class="hint">Optional. If you don't know what this is, leave it unticked.</p>
       </div>
+      <div class="wopt">
+        <label class="cows-opt"><input type="checkbox" id="wiz-cows"> <span class="cows-emoji" aria-hidden="true">🐄</span><span class="cows-q">Cows?</span></label>
+      </div>
       <p class="err wmsg" id="wiz-kind-msg" role="status"></p>
+    </div>
+
+    <div class="wstep" id="ws-lang">
+      <h2>Which sources do you want?</h2>
+      <p class="lead">Pick by the language of their releases. <strong>All</strong> searches every one; otherwise only the languages you tick.</p>
+      <div class="wlangs" id="wiz-langs" role="group" aria-label="Source languages"></div>
+      <p class="hint">English also covers the general sites and anime. Releases in other languages can turn up there too.</p>
+      <p class="err wmsg" id="wiz-lang-msg" role="status"></p>
+    </div>
+
+    <div class="wstep" id="ws-audio">
+      <h2>Your preferred languages</h2>
+      <p class="lead">Add them in any order, then use the arrows: the top one ranks highest.</p>
+      <div class="wpref">
+        <h3>Audio</h3>
+        <select id="wiz-audio-add" aria-label="Add an audio language"></select>
+        <ol class="wrank" id="wiz-audio"></ol>
+        <p class="hint">After yours come Dual Audio, Multi and Original, in that order.</p>
+      </div>
+      <div class="wpref">
+        <h3>Subtitles <small>(optional)</small></h3>
+        <select id="wiz-subs-add" aria-label="Add a subtitle language"></select>
+        <ol class="wrank" id="wiz-subs"></ol>
+        <p class="hint">Releases that name these subtitles are listed higher. Many don't say which they have, and this doesn't add subtitle files.</p>
+      </div>
+      <p class="err wmsg" id="wiz-audio-msg" role="status"></p>
     </div>
 
     <div class="wstep" id="ws-debrid">
@@ -742,6 +789,7 @@ if (!/^\/[A-Za-z0-9_-]{8,32}\/configure\/?$/.test(location.pathname) &&
         <span style="color:var(--ok)">●</span> site is up&ensp;
         <span style="color:var(--warn)">●</span> slow or needs a look&ensp;
         <span style="color:var(--err)">●</span> down</p>
+      <label><input type="checkbox" id="lib-search"> Library: also show what's already in your own debrid account and TorBox usenet downloads</label>
       <div class="row" id="providers"></div>
       <div id="zilean-box" style="display:none">
         <label>Zilean URL <span class="hint">(optional)</span>
@@ -779,6 +827,12 @@ if (!/^\/[A-Za-z0-9_-]{8,32}\/configure\/?$/.test(location.pathname) &&
           Create a client at febbox.com/open/clients (the redirect address can stay empty).
           Playback uses your FebBox traffic allowance.</p>
       </div>
+      <label>Stremy link (direct streams)
+        <input type="password" id="stremy-url" autocomplete="off" placeholder="https://stremy.eu/u/…/manifest.json"></label>
+      <p class="hint">Your own link from <a href="https://stremy.eu/" target="_blank" rel="noopener">Stremy</a>
+        (a 14-day trial, then a paid pass). Mostly German and English audio. It is asked only when your
+        list still has room, and its results follow your filters and formatter. Leave empty to turn it off.
+        Test indexers checks the link.</p>
       <label>Extra addon sources — one per line, <code>name|url</code>
         <textarea id="addon-src" rows="2" placeholder="mediafusion|https://mediafusion.elfhosted.com"></textarea></label>
       <p class="hint">Any Stremio addon exposing /stream/{type}/{id}.json works as a source.<br>
@@ -973,7 +1027,10 @@ if (!/^\/[A-Za-z0-9_-]{8,32}\/configure\/?$/.test(location.pathname) &&
     <fieldset>
       <legend>What InfiniTerra returns</legend>
       <div class="row">
-        <label><input type="checkbox" id="direct-only" onchange="modeSync()"> Direct streams only: no P2P, debrid or usenet</label>
+        <label><input type="checkbox" id="direct-only" onchange="if (this.checked) document.getElementById('torrents-only').checked = false; modeSync()"> Direct streams only: no P2P, debrid or usenet</label>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="torrents-only" onchange="if (this.checked) document.getElementById('direct-only').checked = false; modeSync()"> Torrents only: no direct streams</label>
       </div>
       <p class="hint">Only links that play in a web browser, for watching without an account and without torrents.
         Files that would download instead (such as MKV) and links that don't open are left out, so fewer are listed.</p>
@@ -1118,7 +1175,6 @@ if (!/^\/[A-Za-z0-9_-]{8,32}\/configure\/?$/.test(location.pathname) &&
 </div>
 <script src="/assets/filters.js?v=4"></script>
 <script>
-// [label, sign-up URL, where the key is, key page, key field text]
 const DEBRID_INFO = {
   torbox: ["TorBox", "https://torbox.app/subscription?referral=8bc8771e-9583-49da-9982-abbbfb501075", "torbox.app/settings", "https://torbox.app/settings"],
   realdebrid: ["Real-Debrid", "https://real-debrid.com/", "real-debrid.com/apitoken", "https://real-debrid.com/apitoken"],
@@ -1167,8 +1223,6 @@ const ST_INSTANCES = [
   ["Munif", "https://stremthru.13377001.xyz"],
   ["custom…", "custom"],
 ];
-// the Discord status board's groups and order (app/source_status.py _board_order):
-// A-Z by label, sources in other languages last, together by language
 const PROVIDER_GROUPS = [
   ["Torrent sites", [
     "x1337x","animetosho","bitsearch","bt4g","cometnet","dmm","extremlym","extto",
@@ -1180,39 +1234,32 @@ const PROVIDER_GROUPS = [
   ["Torrent addons", [
     "cauldron","comet","mediafusion","meteor","orion","peerflix","stremthru_torz","torrentio",
     "ilcorsaroviola"]],
-  ["Direct streams", [
-    "4khdhub","anikoto","anipm","atlantic","cinejoy","febbox","hdhub","hdhub4u","kimcartoon","kisskh",
-    "miruro","moviesdrives","plex","reanime","sweetfox","vidrock","vidup","wcotv"]],
+  ["English", [
+    "4khdhub","anikoto","anipm","atlantic","cinejoy","febbox","hdhub","hdhub4u","kimcartoon","kisskh","miruro","moviesdrives","plex","reanime","sweetfox","vidrock","vidup","wcotv"]],
+  ["Arabic", [
+    "cs-aflaam","cs-akwam","cs-animewitcher","cs-egywatch","cs-we-cima","cs-witanime"]],
+  ["French", [
+    "flemmix"]],
+  ["German", [
+    "huhu"]],
+  ["Russian", [
+    "collaps","rezka","hdvb","kodik","vkvideo"]],
+  ["Spanish/Latino", [
+    "cs-animeav1","cs-cat-logo-general","cs-gnulahd","cs-latanime","cs-pelisplushd","cs-poseidonhd2","cs-retrotve","cs-rtvcplay","cs-seriesflix","cs-serieskao","cs-tioanime"]],
   ["Ukrainian", [
-    "animeon","animeua","anitube","eneyida","kinotron","uafilm","uaflix","uakino",
-    "uaserials"]],
-  ["HDRezka / Kodik", [
-    "rezka","kodik"]],
-  ["RU balancers", [
-    "collaps","hdvb","vkvideo"]],
-  ["HUHU.TO", [
-    "flemmix","huhu"]],
-  ["CloudStream", [
-    "cs-aflaam","cs-akwam","cs-animewitcher","cs-egywatch","cs-we-cima","cs-witanime","cs-latanime","cs-rtvcplay",
-    "cs-animeav1","cs-cat-logo-general","cs-gnulahd","cs-pelisplushd","cs-poseidonhd2","cs-retrotve","cs-seriesflix","cs-serieskao",
-    "cs-tioanime"]],
+    "animeon","animeua","anitube","eneyida","kinotron","uafilm","uaflix","uakino","uaserials"]],
 ];
 const PROVIDER_LABELS = {"atlantic": "Atlantic", "febbox": "FebBox", "plex": "Plex (free, with ads)", "x1337x": "1337x", "animetosho": "AnimeTosho", "bitsearch": "Bitsearch", "bt4g": "BT4G", "cometnet": "CometNet", "dmm": "DMM Hashlists", "extremlym": "ExtremlymTorrents", "extto": "ExtTo", "eztv": "EZTV", "kickass": "Kickass Torrents", "knaben": "Knaben", "limetorrents": "LimeTorrents", "nekobt": "nekoBT", "nyaa": "Nyaa", "seadex": "SeaDex", "subsplease": "SubsPlease", "tpb": "The Pirate Bay", "therarbg": "TheRARBG", "tokyotosho": "TokyoTosho", "torlock": "Torlock", "torrentclaw": "TorrentClaw", "torrentdownloads": "TorrentDownloads", "tgx": "TorrentGalaxy", "torrentcsv": "Torrents-CSV", "torrentz": "Torrentz", "tsukihime": "TsukiHime", "uindex": "UIndex", "yts": "YTS", "zilean": "Zilean", "onelou": "1lou (Chinese)", "sktorrent": "SkTorrent (Czech/Slovak)", "pepetorrent": "Pepetorrent (French)", "tamilmv": "1TamilMV (Indian)", "cinecalidad": "Cinecalidad (Latino)", "lamovie": "LaMovie (Latino)", "aniliberty": "AniLiberty (Russian anime)", "bitru": "Bitru (Russian)", "megapeer": "MegaPeer (Russian)", "nnmclub": "NNM-Club (Russian)", "rutor": "Rutor (Russian)", "rutracker": "Rutracker (Russian)", "mejortorrent": "MejorTorrent (Spanish)", "pelispanda": "PelisPanda (Spanish)", "cauldron": "Cauldron", "comet": "Comet", "mediafusion": "MediaFusion", "meteor": "Meteor", "orion": "Orion", "peerflix": "Peerflix", "stremthru_torz": "StremThru Torz", "torrentio": "Torrentio", "ilcorsaroviola": "IlCorsaroViola (Italian)", "4khdhub": "4KHDHub", "anikoto": "Anikoto (anime)", "anipm": "AniPM", "cinejoy": "Cinejoy", "hdhub": "HdHub", "hdhub4u": "HDHub4u", "kimcartoon": "KimCartoon (anime)", "kisskh": "KissKH (Asian dramas)", "miruro": "Miruro (anime)", "moviesdrives": "MoviesDrives", "reanime": "Reanime (anime)", "sweetfox": "SweetFox", "vidrock": "VidRock", "vidup": "VidUp", "wcotv": "WCO", "animeon": "AnimeON (Ukrainian)", "animeua": "AnimeUA (Ukrainian)", "anitube": "AniTube (Ukrainian)", "eneyida": "Eneyida (Ukrainian)", "kinotron": "Kinotron (Ukrainian)", "uafilm": "UAFilm (Ukrainian)", "uaflix": "UAFlix (Ukrainian)", "uakino": "UAKino (Ukrainian)", "uaserials": "UASerials (Ukrainian)", "rezka": "HDRezka (Russian)", "kodik": "Kodik (Russian)", "collaps": "Collaps (Russian)", "hdvb": "HDVB (Russian)", "vkvideo": "VK Видео (Russian)", "flemmix": "Flemmix (French)", "huhu": "HUHU.TO (German)", "cs-aflaam": "Aflaam (Arabic)", "cs-akwam": "Akwam (Arabic)", "cs-animewitcher": "AnimeWitcher (Arabic)", "cs-egywatch": "EgyWatch (Arabic)", "cs-we-cima": "We Cima (Arabic)", "cs-witanime": "WitAnime (Arabic)", "cs-latanime": "LatAnime (Latino)", "cs-rtvcplay": "RTVCPlay (Latino)", "cs-animeav1": "AnimeAV1 (Spanish)", "cs-cat-logo-general": "Catálogo General (Spanish)", "cs-gnulahd": "GnulaHD (Spanish)", "cs-pelisplushd": "PelisplusHD (Spanish)", "cs-poseidonhd2": "PoseidonHD2 (Spanish)", "cs-retrotve": "RetroTVE (Spanish)", "cs-seriesflix": "Seriesflix (Spanish)", "cs-serieskao": "SeriesKao (Spanish)", "cs-tioanime": "TioAnime (Spanish)"};
 const PROVIDERS = PROVIDER_GROUPS.flatMap(g => g[1]);
 const NEEDS_KEY = new Set(["torrentclaw", "orion", "febbox"]);
-// releases in other languages: ticked only by choice
 const OPT_IN = new Set(["animeon","uakino","uaserials","uaflix","eneyida","uafilm","kinotron","anitube","animeua","rezka","kodik","collaps","hdvb","vkvideo","huhu","flemmix","cs-aflaam","cs-akwam","cs-animeav1","cs-animewitcher","cs-cat-logo-general","cs-egywatch","cs-gnulahd","cs-latanime","cs-pelisplushd","cs-poseidonhd2","cs-retrotve","cs-rtvcplay","cs-seriesflix","cs-serieskao","cs-tioanime","cs-we-cima","cs-witanime",
   "sktorrent", "tamilmv", "pepetorrent", "onelou", "nnmclub", "rutracker", "megapeer", "bitru",
   "aniliberty", "pelispanda", "cinecalidad", "lamovie", "mejortorrent", "ilcorsaroviola", "kisskh", "anikoto", "reanime"]);
-// aggregators whose results the direct sources and the other addons already
-// bring (measured 2026-12-24: under 1% of results only they had; the
-// Torrentio mirrors return Torrentio's own; Peerflix is down): still offered,
-// ticked only by choice
 const REDUNDANT = new Set(["mediafusion", "cauldron",
   "peerflix"]);
 
 function tab(btn) {
-  if (window.sourceListReady) Filters.sourcesChanged();      // sources may have been ticked since
+  if (window.sourceListReady) Filters.sourcesChanged();
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b===btn));
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.id===btn.dataset.tab));
   const top = document.getElementById("tabs-top");
@@ -1221,7 +1268,6 @@ function tab(btn) {
   if (btn.dataset.tab === "t-fmt") fmtLater(0);
   if (btn.dataset.tab === "t-mod") modeSync();
 }
-// ------------------------------------------------------------ the Mode tab
 const AP_METHOD_HELP = {
   matchingFile: "Plays the next episode's result with the same details as this one, picked below. If none matches, Stremio shows the list.",
   matchingIndex: "Plays the next episode's result in the same place in the list: the second if you picked the second.",
@@ -1269,15 +1315,15 @@ function modeGet() {
                  statsToShow: modeChecked("st-show"), showFilterStatsOnNoStreams: modeEl("st-empty").checked},
   };
 }
-// grey out what has no effect with the current choices
 function modeSync() {
-  // plain torrents for AIOStreams never go through the debrid service here
   const debrid = modeEl("dbrid-enable").checked && !modeEl("raw").checked;
   const paid = (debrid || modeEl("unet-enable").checked) && !modeEl("raw").checked;
   const ap = modeEl("ap-on").checked, method = modeEl("ap-method").value;
   const only = modeEl("direct-only").checked;
   const torrents = document.querySelector('.psection[data-kind="torrent"]');
   if (torrents) torrents.style.opacity = only ? ".45" : "";
+  const directs = document.querySelector('.psection[data-kind="direct"]');
+  if (directs) directs.style.opacity = modeEl("torrents-only").checked ? ".45" : "";
   modeEl("p2p").disabled = !paid || only;
   modeEl("p2p-fb").disabled = !paid || only || !modeEl("p2p").checked;
   modeEl("p2p-mode-note").textContent = only && !modeEl("raw").checked
@@ -1392,7 +1438,6 @@ async function validateUsenet(btn) {
   } catch { stat.textContent = "error"; stat.className = "vstat err"; }
 }
 async function validateLines(btn, kind) {
-  // one direct test per NNTP provider or Newznab indexer listed above
   const stat = btn.parentElement.querySelector(".vstat");
   const report = btn.parentElement.nextElementSibling;
   report.hidden = true;
@@ -1464,7 +1509,6 @@ function move(btn, dir) {
 }
 const accessKey = () => localStorage.itKey || localStorage.itAdmin || "";
 let asking = null;
-// Resolves to the key that was entered, or null when the dialog is closed.
 function askKey() {
   if (asking) return asking;
   const dlg = document.getElementById("key-dialog"), inp = document.getElementById("key-input");
@@ -1490,9 +1534,7 @@ window.addEventListener("error", e => {
   if (res) { res.style.display = "block";
     res.innerHTML = `<p class="err">Page script error: ${e.message} @${(e.lineno||"")}</p>`; }
 });
-// set after the first save of a new configuration too: later saves update it
 let CID = (location.pathname.match(/^\/([A-Za-z0-9_-]{8,32})\/configure\/?$/) || [])[1] || null;
-// the page was opened to make a new configuration (the Simple / Advanced question)
 const NEW_PAGE = !CID;
 let EDIT = (location.hash.match(/edit=([A-Za-z0-9_-]{16,64})/) || [])[1] || null;
 function editHeaders() { return {...(CID ? {"X-Config-Id": CID} : {}), ...(EDIT ? {"X-Edit-Token": EDIT} : {})}; }
@@ -1518,6 +1560,7 @@ async function applyConfig(cfg) {
   setc("p2p-fb", cfg.p2pFallback === true && !cfg.enableTorrent);
   setc("raw", cfg.emitRawStreams);
   setc("direct-only", cfg.directOnly);
+  setc("torrents-only", cfg.torrentsOnly);
   setc("prepNext", cfg.prepareNextEpisode); setc("forceNext", cfg.forceCacheNextEpisode);
   modeSet(cfg);
   setc("cows247", cfg.enableCows247);
@@ -1534,16 +1577,17 @@ async function applyConfig(cfg) {
   setv("addon-src", (cfg.addonSources || []).map(d => `${d.name}|${d.url}`).join("\n"));
   checked_restore("providers", cfg.providers || []);
   setc("idx-all", !!cfg.providersAll);
+  setc("lib-search", !!cfg.searchLibrary);
   setv("zilean-url", cfg.zileanUrl); setv("torrentclaw-key", cfg.torrentclawApiKey);
   setv("orion-key", cfg.orionApiKey);
   setv("febbox-id", cfg.febboxClientId); setv("febbox-secret", cfg.febboxClientSecret); setv("febbox-cookie", cfg.febboxCookie);
+  setv("stremy-url", cfg.stremyUrl);
   if (cfg.indexerManager) {
     setc("im-enable", true); setv("im-type", cfg.indexerManager.type);
     setv("im-url", cfg.indexerManager.url); setv("im-key", cfg.indexerManager.apiKey);
   }
   await Filters.ready;
   if (Filters.loaded() && cfg.filtering) Filters.set(cfg.filtering);
-  // a saved config with no templates means the built-in look
   fmtEl("fmt-name").value = cfg.formatName || ""; fmtEl("fmt-title").value = cfg.formatTitle || "";
   FMT.restored = true; fmtSync();
 }
@@ -1601,7 +1645,7 @@ async function ensureRealKeys() {
     }).join("\n");
   }
   [["torrentclaw-key", REVEALED.torrentclawApiKey], ["orion-key", REVEALED.orionApiKey],
-   ["febbox-id", REVEALED.febboxClientId], ["febbox-secret", REVEALED.febboxClientSecret], ["febbox-cookie", REVEALED.febboxCookie]].forEach(([id, v]) => {
+   ["febbox-id", REVEALED.febboxClientId], ["febbox-secret", REVEALED.febboxClientSecret], ["febbox-cookie", REVEALED.febboxCookie], ["stremy-url", REVEALED.stremyUrl]].forEach(([id, v]) => {
     const e = document.getElementById(id);
     if (e && e.value === MASK && v) e.value = v;
   });
@@ -1671,12 +1715,13 @@ function setAll(id, on) {
     .forEach(i => { i.checked = on; });
   if (id === "providers") providerToggle();
 }
-// the Sources list in two halves: what comes as torrents, and what plays
-// straight from a website
 const TORRENT_GROUPS = ["Torrent sites", "Torrent addons"];
+const GROUP_SAYS = / \((Arabic|French|German|Russian|Spanish|Latino|Ukrainian)\)$/;
+const providerName = (g, n) => TORRENT_GROUPS.includes(g) ? PROVIDER_LABELS[n] || n
+  : (PROVIDER_LABELS[n] || n).replace(GROUP_SAYS, "");
 const providerGroups = groups => groups.map(([g, names]) =>
   `<div class="pgroup"><h4>${g}</h4><div class="pgrid">${names.map(n =>
-    `<label title="${n}"><span class="idx-dot" data-idx="${n}"></span><input type="checkbox" value="${n}" ${NEEDS_KEY.has(n) || OPT_IN.has(n) || REDUNDANT.has(n) || n === "zilean" ? "" : "checked"}> ${PROVIDER_LABELS[n] || n}` +
+    `<label title="${n}"><span class="idx-dot" data-idx="${n}"></span><input type="checkbox" value="${n}" ${NEEDS_KEY.has(n) || OPT_IN.has(n) || REDUNDANT.has(n) || n === "zilean" ? "" : "checked"}> ${providerName(g, n)}` +
     (NEEDS_KEY.has(n) ? `<span class="req">needs key</span>` : "") +
     `</label>`).join("")}</div></div>`).join("");
 document.getElementById("providers").innerHTML = [
@@ -1695,7 +1740,6 @@ function pickSection(button, on) {
   if (!on) document.getElementById("idx-all").checked = false;
   providerToggle();
 }
-// Zilean is ticked only when this server has an address for it
 apiFetch("/api/server-info", {quiet: true}).then(r => r.json()).then(info => {
   SERVER_INFO = info || {};
   if (info.zileanUrlDefault) {
@@ -1732,8 +1776,6 @@ function dbridToggle() {
   if (on && document.getElementById("debrid-rows").children.length === 0)
     addDebrid();  
 }
-// Show/Hide: opens or closes a box's form without touching its checkbox; the
-// label follows the form however it was opened (checkbox, wizard, a loaded config)
 function showHideSync(btn) {
   const open = document.getElementById(btn.dataset.box).style.display !== "none";
   btn.textContent = open ? "Hide" : "Show";
@@ -1767,7 +1809,6 @@ async function validateEN(btn) {
     stat.className = "vstat " + (d.valid ? "ok" : "bad");
   } catch (e) { stat.textContent = "error"; stat.className = "vstat bad"; }
 }
-// presets, snippets and fields come from the server, as AIOStreams ships them
 const FMT = {presets: [], snippets: [], fields: {}, kind: "movie", focus: null, wait: 0, asked: 0};
 const FMT_DEFAULT = "infiniterra";
 const fmtEl = id => document.getElementById(id);
@@ -1802,7 +1843,6 @@ function fmtInsert(text) {
   el.focus(); el.selectionStart = el.selectionEnd = at + text.length;
   fmtTouched();
 }
-// which preset, if any, the templates are
 function fmtSync(ms = 0) {
   const name = fmtEl("fmt-name").value, title = fmtEl("fmt-title").value;
   const p = FMT.presets.find(x => x.name === name && x.description === title);
@@ -1877,9 +1917,9 @@ function collect() {
         return d;
       })
       .filter(d => d.apiKey),
-    // P2P with a debrid or usenet service: off, alongside, or only as a fallback
     ...p2pChoice(dbridOn),
     directOnly: document.getElementById("direct-only").checked,
+    torrentsOnly: document.getElementById("torrents-only").checked,
     emitRawStreams: document.getElementById("raw").checked,
     prepareNextEpisode: document.getElementById("prepNext").checked
       || (dbridOn && document.getElementById("forceNext").checked),
@@ -1920,12 +1960,14 @@ function collect() {
       .map(l => { const [name, url] = l.split("|"); return {name: name.trim(), url: url.trim()}; }),
     providers: checked("providers"),
     providersAll: document.getElementById("idx-all").checked,
+    searchLibrary: document.getElementById("lib-search").checked,
     zileanUrl: document.getElementById("zilean-url").value.trim() || null,
     torrentclawApiKey: document.getElementById("torrentclaw-key").value.trim() || null,
     orionApiKey: document.getElementById("orion-key").value.trim() || null,
     febboxClientId: document.getElementById("febbox-id").value.trim() || null,
     febboxClientSecret: document.getElementById("febbox-secret").value.trim() || null,
     febboxCookie: document.getElementById("febbox-cookie").value.trim() || null,
+    stremyUrl: document.getElementById("stremy-url").value.trim() || null,
     indexerManager: (document.getElementById("im-enable").checked &&
                      document.getElementById("im-url").value.trim()) ? {
       type: document.getElementById("im-type").value,
@@ -1937,7 +1979,7 @@ function collect() {
     formatTitle: document.getElementById("fmt-title").value || null,
   };
 }
-["en-pass","im-key","torrentclaw-key","orion-key","febbox-id","febbox-secret","febbox-cookie"].forEach(id => addEye(document.getElementById(id)));
+["en-pass","im-key","torrentclaw-key","orion-key","febbox-id","febbox-secret","febbox-cookie","stremy-url"].forEach(id => addEye(document.getElementById(id)));
 if (CID) document.getElementById("genbtn").textContent = "Save configuration";
 if (CID) fetch(`/api/config/${CID}`, {headers: editHeaders()}).then(r => {
     if (r.status === 404) {
@@ -1949,16 +1991,12 @@ if (CID) fetch(`/api/config/${CID}`, {headers: editHeaders()}).then(r => {
     return r.ok ? r.json() : null;
   }).then(cfg => {
     if (!cfg) return;
-    // opened from Stremio's Configure button (or the install link): keys stay hidden
     document.getElementById("hidden-keys").hidden = cfg._canReveal;
     delete cfg._canReveal;
     return applyConfig(cfg);
   }).catch(() => {});
-// Every source's dot shows the Discord status board's latest check by itself,
-// like the Cows cams; reading it searches nothing. Sources that need a key
-// stay grey until Test indexers tries the user's key.
 const BOARD = {}, OWN = {};
-const BOARD_STALE = 4 * 3600;   // checked every 3 hours; older means the board stopped
+const BOARD_STALE = 4 * 3600;
 function paintDot(d) {
   const v = OWN[d.dataset.idx] || BOARD[d.dataset.idx];
   const busy = d.classList.contains("busy");
@@ -1986,8 +2024,6 @@ async function boardStatus() {
 boardStatus();
 setInterval(() => { if (!document.hidden) boardStatus(); }, 60000);
 async function testIndexers() {
-  // only what the user entered: their own keys, Zilean URL, addon sources,
-  // indexer manager and Newznab indexers
   const btn = document.getElementById("idx-test");
   const note = document.getElementById("idx-test-note");
   const report = document.getElementById("idx-report");
@@ -2081,8 +2117,6 @@ async function generate(cfg) {
       if (CID) history.replaceState(null, "", `${location.pathname}#edit=${EDIT}`);
     }
     if (!CID && d.secret) {
-      // from now on this page edits the configuration it just made, and the
-      // address is its private editor link, so a reload comes back to it
       CID = d.secret;
       history.replaceState(null, "", `/${CID}/configure#edit=${EDIT}`);
       document.getElementById("genbtn").textContent = "Save configuration";
@@ -2121,7 +2155,6 @@ async function generate(cfg) {
     const curl = document.getElementById("curl");
     curl.href = curl.textContent = EDIT ? `${cfgUrl}#edit=${EDIT}` : cfgUrl;
     document.getElementById("curl-open").href = curl.href;
-    // once the address bar holds the editor link, bookmarking this page is enough
     const here = new URL(curl.href, location.href);
     const onIt = here.pathname === location.pathname && here.hash === location.hash;
     document.getElementById("bm-here").hidden = !onIt;
@@ -2145,10 +2178,8 @@ function copyText(btn, text, label = "Copy URL") {
     setTimeout(() => { btn.textContent = label; }, 1600);
   });
 }
-// the result sits below the form: bring it into view whenever it changes
 new MutationObserver(() => document.getElementById("result").scrollIntoView({block: "nearest"}))
   .observe(document.getElementById("result"), {childList: true});
-// a ready-made config for AIOStreams: raw torrents, no services, nothing filtered here
 async function presetAIO() {
   const res = document.getElementById("result");
   res.style.display = "block"; res.innerHTML = "…";
@@ -2180,7 +2211,6 @@ async function presetAIO() {
   document.getElementById("copybtn").onclick =
     e => copyText(e.target, manifest);
 }
-// the access-key gate for new configurations (the server checks the key too)
 async function keyOk(k) {
   if (!k) return false;
   try { const r = await fetch("/api/key-check", {headers: {Authorization: `Bearer ${k}`}});
@@ -2228,14 +2258,12 @@ const AIO_HOSTS = [
   ["For The Wizards (Nightly)", "https://aiostreams.forthewizards.uk/stremio/configure"],
 ];
 fmtReady.then(() => {
-  // a new page starts on the default preset; applyConfig() replaces it with saved templates
   if (!fmtEl("fmt-name").value && !fmtEl("fmt-title").value && !FMT.restored) {
     const p = FMT.presets.find(x => x.id === FMT_DEFAULT);
     if (p) { fmtEl("fmt-name").value = p.name; fmtEl("fmt-title").value = p.description; fmtSync(); }
   }
 });
 modeSet({});
-// Fan Favorite: Cows and its cams, from the landing page's checks
 const COWS_WORDS = {up: "Online", slow: "Slow", down: "Offline", unknown: "Checking"};
 const CAM_NAMES = ["Primary cam", "Backup cam", "Third cam"];
 async function cowsStatus() {
@@ -2259,7 +2287,6 @@ async function cowsStatus() {
 cowsStatus();
 setInterval(() => { if (!document.hidden) cowsStatus(); }, 60000);
 document.getElementById("dbrid-enable").addEventListener("change", modeSync);
-// a build also means every indexer and InfiniTerra's own look
 function buildApplyExtras() {
   modeEl("idx-all").checked = true; idxAll();
   return fmtReady.then(() => {
@@ -2267,7 +2294,6 @@ function buildApplyExtras() {
     if (p) { fmtEl("fmt-name").value = p.name; fmtEl("fmt-title").value = p.description; fmtSync(); }
   });
 }
-// a build's Mode settings, on top of what's there now
 function modeApplyBuild(m) {
   modeSet({...modeGet(), ...m});
   modeEl("prepNext").checked = !!m.prepareNextEpisode;
@@ -2277,29 +2303,35 @@ function modeApplyBuild(m) {
 document.getElementById("raw").addEventListener("change", modeSync);
 document.getElementById("unet-enable").addEventListener("change", modeSync);
 
-// ------------------------------------------------ Advanced: every indexer
 function idxAll() {
   if (!document.getElementById("idx-all").checked) return;
   document.querySelectorAll("#providers input[type=checkbox]")
     .forEach(i => { if (!NEEDS_KEY.has(i.value)) i.checked = true; });
   providerToggle();
 }
-// unticking any indexer means a hand-picked list
 document.getElementById("providers").addEventListener("change", e => {
   if (e.target.matches("input[type=checkbox]") && !e.target.checked && !NEEDS_KEY.has(e.target.value))
     document.getElementById("idx-all").checked = false;
 });
-// what collect() saves about P2P: off, alongside, or only as a fallback
 function p2pChoice(dbridOn) {
   const paid = dbridOn || document.getElementById("unet-enable").checked;
   const on = document.getElementById("p2p").checked, fb = on && document.getElementById("p2p-fb").checked;
   return {enableTorrent: !paid || (on && !fb), p2pFallback: paid && fb};
 }
 
-// ------------------------------------------------------- the Simple setup
-const WIZ = {kind: null, step: null};
+const WIZ = {kind: null, step: null, langs: [], sources: [],
+             audio: [], subs: []};
+const WIZ_LANGS = ("Arabic|Bengali|Bulgarian|Chinese|Croatian|Czech|Danish|Dutch|English|Estonian|Finnish|French|German|" +
+  "Greek|Gujarati|Hebrew|Hindi|Hungarian|Indonesian|Italian|Japanese|Kannada|Korean|Latino|Latvian|Lithuanian|Malay|" +
+  "Malayalam|Marathi|Norwegian|Persian|Polish|Portuguese|Portuguese (Brazil)|Punjabi|Romanian|Russian|Serbian|Slovak|" +
+  "Slovenian|Spanish|Swedish|Tamil|Telugu|Thai|Turkish|Ukrainian|Vietnamese").split("|");
+const wizAsksLang = () => ["p2p", "direct", "both"].includes(WIZ.kind);
+const wizAsksAudio = () => !!WIZ.kind;
+fetch("/api/sources").then(r => r.json()).then(d => {
+  WIZ.sources = d.sources;
+  if (WIZ.step === "ws-lang") wizLangs();
+}).catch(() => {});
 const wizEl = id => document.getElementById(id);
-// the Advanced fieldsets the steps borrow, and where they go back to
 const WIZ_HOME = {};
 for (const id of ["debrid-fs", "unet-fs", "im-fs", "result"]) {
   const el = wizEl(id), mark = document.createComment(id);
@@ -2314,8 +2346,8 @@ function wizReturnAll() {
 }
 function wizPath() {
   const k = WIZ.kind;
-  return ["ws-kind", ...(k === "debrid" ? ["ws-debrid"] : k === "usenet" ? ["ws-usenet"] : []),
-          ...(wizEl("wiz-im").checked ? ["ws-im"] : []), "ws-done"];
+  return ["ws-kind", ...(wizAsksLang() ? ["ws-lang"] : []), ...(k === "debrid" ? ["ws-debrid"] : k === "usenet" ? ["ws-usenet"] : []),
+          ...(wizEl("wiz-im").checked ? ["ws-im"] : []), ...(wizAsksAudio() ? ["ws-audio"] : []), "ws-done"];
 }
 function wizShow(step) {
   wizReturnAll();
@@ -2327,14 +2359,14 @@ function wizShow(step) {
   wizEl("wiz-next").hidden = step === "ws-done";
   WIZ.step = step;
   wizLabel();
+  if (step === "ws-lang") wizLangs();
   if (step !== "ws-start" || document.documentElement.classList.contains("wiz-moved"))
     wizEl("wiz").scrollIntoView({block: "start", behavior: "smooth"});
   document.documentElement.classList.add("wiz-moved");
 }
-// the last question's button saves
 function wizLabel() {
   const path = wizPath();
-  wizEl("wiz-next").textContent = WIZ.step === path[path.length - 2] ? "Finish →" : "Next →";
+  wizEl("wiz-next").textContent = WIZ.kind && WIZ.step === path[path.length - 2] ? "Finish →" : "Next →";
 }
 function wizSimple() {
   document.documentElement.classList.add("wiz");
@@ -2344,8 +2376,8 @@ function wizAdvanced() {
   wizReturnAll();
   document.documentElement.classList.remove("wiz");
   wizEl("adv-back").hidden = !NEW_PAGE;
-  // whatever was picked in the Simple steps carries over
-  if (WIZ.kind) wizApplyKind();
+  if (WIZ.kind && !WIZ.built) wizBuild();
+  else if (WIZ.kind) { wizApplyKind(); wizApplyLang(); wizApplyPrefs(); }
   modeSync();
 }
 function wizStartOver() {
@@ -2360,19 +2392,89 @@ function wizKind(btn) {
   wizEl("wiz-kind-msg").textContent = "";
   wizLabel();
 }
-// the services the choice means, on the Advanced page's own controls
+function wizSources() {
+  return WIZ.sources.filter(s => !NEEDS_KEY.has(s.id) && !s.needsKey &&
+    (s.id !== "zilean" || SERVER_INFO.zileanUrlDefault) &&
+    (WIZ.kind === "both" || ["Torrents", "Torrent addons"].includes(s.group) === (WIZ.kind === "p2p")));
+}
+const wizLangOf = s => ["Spanish", "Latino"].includes(s.language) ? "Spanish/Latino" : s.language || "English";
+function wizLangs() {
+  const list = wizSources(), names = [...new Set(list.map(wizLangOf))].sort((a, b) => a.localeCompare(b));
+  WIZ.langs = WIZ.langs.filter(x => x === "All" || names.includes(x));
+  wizEl("wiz-langs").replaceChildren(...["All", ...names].map(name => {
+    const box = document.createElement("input"), label = document.createElement("label"), n = document.createElement("small");
+    box.type = "checkbox"; box.value = name; box.checked = WIZ.langs.includes(name);
+    box.onchange = () => {
+      WIZ.langs = !box.checked ? WIZ.langs.filter(x => x !== name)
+        : name === "All" ? ["All"] : [...WIZ.langs.filter(x => x !== "All"), name];
+      wizEl("wiz-langs").querySelectorAll("input").forEach(i => { i.checked = WIZ.langs.includes(i.value); });
+    };
+    const count = name === "All" ? list.length : list.filter(s => wizLangOf(s) === name).length;
+    n.textContent = `${count} source${count === 1 ? "" : "s"}`;
+    label.append(box, name, n);
+    return label;
+  }));
+}
+function wizApplyLang() {
+  if (!wizAsksLang() || !WIZ.langs.length) return;
+  const all = WIZ.langs.includes("All");
+  wizEl("idx-all").checked = all;
+  const ids = new Set(wizSources().filter(s => all || WIZ.langs.includes(wizLangOf(s))).map(s => s.id));
+  document.querySelectorAll("#providers input[type=checkbox]").forEach(i => { i.checked = ids.has(i.value); });
+  providerToggle();
+}
+function wizRank(kind) {
+  const picks = WIZ[kind], menu = wizEl(`wiz-${kind}-add`), list = wizEl(`wiz-${kind}`);
+  menu.replaceChildren(new Option("Add a language…", ""),
+    ...WIZ_LANGS.filter(x => !picks.includes(x)).map(x => new Option(x, x)));
+  menu.onchange = () => { if (menu.value) picks.push(menu.value); wizRank(kind); };
+  list.replaceChildren(...picks.map((name, i) => {
+    const li = document.createElement("li"), row = document.createElement("div"), label = document.createElement("span");
+    label.textContent = name;
+    const button = (sign, what, off, act) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "ghost"; b.textContent = sign; b.disabled = off;
+      b.setAttribute("aria-label", `${what} ${name}`);
+      b.onclick = () => { act(); wizEl("wiz-audio-msg").textContent = ""; wizRank(kind); };
+      return b;
+    };
+    const swap = j => [picks[i], picks[j]] = [picks[j], picks[i]];
+    row.append(label, button("↑", "Move up", i === 0, () => swap(i - 1)),
+      button("↓", "Move down", i === picks.length - 1, () => swap(i + 1)),
+      button("×", "Remove", false, () => picks.splice(i, 1)));
+    li.append(row);
+    return li;
+  }));
+}
+wizRank("audio"); wizRank("subs");
+function wizApplyPrefs() {
+  if (!wizAsksAudio() || !WIZ.audio.length || !Filters.loaded()) return;
+  const f = Filters.get();
+  f.preferredLanguages = [...WIZ.audio, "Dual Audio", "Multi", "Original"];
+  f.preferredSubtitles = [...WIZ.subs];
+  for (const name of Object.keys(f.sortCriteria)) {
+    const keys = f.sortCriteria[name].filter(k => k.key !== "subtitle");
+    const at = keys.findIndex(k => k.key === "language");
+    if (WIZ.subs.length && at >= 0) keys.splice(at + 1, 0, {key: "subtitle", direction: "desc"});
+    f.sortCriteria[name] = keys;
+  }
+  Filters.set(f);
+}
 function wizApplyKind() {
   const k = WIZ.kind;
   wizEl("dbrid-enable").checked = k === "debrid"; dbridToggle();
   wizEl("unet-enable").checked = k === "usenet"; unetToggle();
   wizEl("im-enable").checked = wizEl("wiz-im").checked; imToggle();
   wizEl("direct-only").checked = k === "direct";
-  const fb = k !== "p2p" && k !== "direct" && !!document.querySelector(`#ws-${k} .wiz-fb`)?.checked;
+  wizEl("torrents-only").checked = k === "p2p";
+  const fb = !["p2p", "direct", "both"].includes(k) && !!document.querySelector(`#ws-${k} .wiz-fb`)?.checked;
   wizEl("p2p").checked = fb; wizEl("p2p-fb").checked = fb;
 }
 function wizCheck(step) {
   const cfg = collect(), say = (id, t) => { wizEl(id).textContent = t; return false; };
-  if (step === "ws-kind" && !WIZ.kind) return say("wiz-kind-msg", "Pick one of the four to continue.");
+  if (step === "ws-kind" && !WIZ.kind) return say("wiz-kind-msg", "Pick one to continue.");
+  if (step === "ws-lang" && !WIZ.langs.length) return say("wiz-lang-msg", WIZ.sources.length ? "Pick All, or at least one language." : "The sources didn't load. Reload the page.");
+  if (step === "ws-audio" && !WIZ.audio.length) return say("wiz-audio-msg", "Add at least one audio language.");
   if (step === "ws-debrid" && !cfg.debridServices.length)
     return say("wiz-debrid-msg", "Add at least one service with its API key.");
   if (step === "ws-usenet") {
@@ -2397,35 +2499,40 @@ function wizPrev() {
   const path = wizPath(), i = path.indexOf(WIZ.step);
   wizShow(i > 0 ? path[i - 1] : "ws-kind");
 }
-// the Gunnz Preferred Build, every indexer and the default look, then save
-async function wizFinish() {
-  const btn = wizEl("wiz-next"), msgId = {"ws-kind": "wiz-kind-msg", "ws-debrid": "wiz-debrid-msg",
-    "ws-usenet": "wiz-usenet-msg", "ws-im": "wiz-im-msg"}[WIZ.step];
-  const fail = t => { wizEl(msgId).textContent = t; btn.disabled = false; btn.textContent = "Finish →"; };
-  btn.disabled = true; btn.textContent = "Setting it up…";
+async function wizBuild() {
   try { await Filters.ready; } catch (e) {}
-  if (!await Filters.applyBuild("gunnz", {quiet: true}))
-    return fail("The Gunnz Preferred Build didn't load. Try again in a moment.");
-  wizApplyKind();               // the build sets Mode; the P2P choice is ours
+  if (!await Filters.applyBuild("gunnz", {quiet: true})) return false;
+  WIZ.built = true;
+  wizApplyKind();
   modeSync();
   wizEl("raw").checked = false;
   await buildApplyExtras();
+  wizApplyLang();
+  wizApplyPrefs();
+  return true;
+}
+async function wizFinish() {
+  const btn = wizEl("wiz-next"), msgId = {"ws-kind": "wiz-kind-msg", "ws-lang": "wiz-lang-msg", "ws-audio": "wiz-audio-msg", "ws-debrid": "wiz-debrid-msg",
+    "ws-usenet": "wiz-usenet-msg", "ws-im": "wiz-im-msg"}[WIZ.step];
+  const fail = t => { wizEl(msgId).textContent = t; btn.disabled = false; btn.textContent = "Finish →"; };
+  btn.disabled = true; btn.textContent = "Setting it up…";
+  if (!await wizBuild())
+    return fail("The Gunnz Preferred Build didn't load. Try again in a moment.");
   const saved = await generate();
   btn.disabled = false; btn.textContent = "Finish →";
   if (!saved) {
-    // the error is in the result box: show it on this step
     wizEl(msgId).innerHTML = wizEl("result").innerHTML;
     return;
   }
   wizShow("ws-done");
 }
 wizEl("wiz-im").addEventListener("change", wizLabel);
-// a warning goes away once something is typed or picked
+for (const [from, to] of [["wiz-cows", "cows247"], ["cows247", "wiz-cows"]])
+  wizEl(from).addEventListener("change", () => { wizEl(to).checked = wizEl(from).checked; });
 for (const ev of ["input", "change"])
   wizEl("wiz").addEventListener(ev, e => {
     if (e.target.id !== "wiz-im") document.querySelectorAll(".wmsg").forEach(m => { m.textContent = ""; });
   });
-// a new configuration starts with the question; editing one goes straight to Advanced
 if (!CID) { document.documentElement.classList.add("wiz"); wizShow("ws-start"); }
 </script>
 </body>

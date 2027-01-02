@@ -1,9 +1,3 @@
-"""Sources TorrentsDB also read (2026-12-23), each checked to work without an
-account: Torrents-CSV (general, JSON API), SkTorrent (Czech/Slovak) and 1TamilMV
-(Indian languages, forum); ExtremlymTorrents, with a throwaway account
-(2026-12-28); and the pacing the regional sources share. Never raise: [] on failure.
-Base URLs are env-overridable (app/settings.py), as these sites move."""
-
 import asyncio
 import dataclasses
 import html as _html
@@ -17,20 +11,13 @@ from .base import Scraper, Torrent, hash_from_magnet, hash_from_torrent, parse_s
 from ..urlvalidate import bounded_get
 
 _MAX_DETAIL = 6
-# a season/episode code, or a year; the site searches can't take them, and the
-# pipeline always asks the plain name as well
 _EPISODE = re.compile(r"\bS\d{1,2}(E\d{1,3})?\b", re.I)
 _YEAR = re.compile(r"\b(19|20)\d{2}\b")
 
 
-# a site that answers "too many requests", or an empty page, is left alone for
-# a while (its Retry-After, at least two minutes) instead of asked again; each
-# limit in a row doubles the wait, up to an hour, as some sites (SkTorrent)
-# keep refusing for longer than they say
 _PAUSE = 120
 _paused: dict[str, float] = {}
 _strikes: dict[str, int] = {}
-# some sites send Firefox user agents empty pages
 CHROME = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                         "(KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"}
 
@@ -60,9 +47,6 @@ def _limited(url: str, r) -> bool:
 
 
 class Gate:
-    """A per-site pace: `burst` requests at once, then one every `every`
-    seconds. A request that can't go within `patience` seconds is skipped
-    rather than sent, so a site's limit is never reached."""
 
     def __init__(self, burst: int, every: float, patience: float = 3.0):
         self.burst, self.every, self.patience = burst, every, patience
@@ -87,10 +71,6 @@ _SOLVING: dict[str, asyncio.Task] = {}
 
 
 async def cf_page(url: str) -> str | None:
-    """A Cloudflare-checked page, through cloudscrape (FlareSolverr when the
-    check shows). The first solve can take 20 seconds, longer than a search
-    waits; it runs on in the background with its own client, so the one
-    after finds the clearance ready (cloudscrape keeps it an hour)."""
     from . import cloudscrape
     task = _SOLVING.get(url)
     if task is None:
@@ -119,7 +99,6 @@ async def _page(client, url, gate: Gate | None = None, **kw) -> str | None:
 
 
 class TorrentsCsvScraper(Scraper):
-    """torrents-csv.com: an open database of torrents with a JSON search."""
     name = "torrentcsv"
 
     def __init__(self, base_url: str):
@@ -148,10 +127,6 @@ class TorrentsCsvScraper(Scraper):
 
 
 class SkTorrentScraper(Scraper):
-    """sktorrent.eu: Czech and Slovak releases. Each result links details.php
-    with id=<info hash>; names read "Czech title / Original title (year)...".
-    Only film, series and cartoon sections: the site also has adult, games
-    and music."""
     name = "sktorrent"
     gate = Gate(burst=3, every=3.0)
     _VIDEO = re.compile(r"film|seri|rozpr|dokument|anim|tv", re.I)
@@ -163,7 +138,6 @@ class SkTorrentScraper(Scraper):
     async def search(self, client, query, media_type, imdb_id=None, season=None, episode=None):
         page = await _page(client, f"{self.base_url}/torrent/torrents_v2.php",
                            gate=self.gate, params={
-                               # names drop a leading article: "Intouchables (2011)"
                                "search": re.sub(r"^(the|a|an)\s+", "", query.strip(), flags=re.I),
                                "active": 0})
         if not page:
@@ -180,7 +154,7 @@ class SkTorrentScraper(Scraper):
             h = m.group(1).lower()
             seen.add(h)
             title = re.sub(r"\s*=\s*CSFD.*$", "", _html.unescape(name.group(1)).strip())
-            if " / " in title:  # keep the original title, which names the release
+            if " / " in title:
                 title = title.split(" / ", 1)[1]
             size = re.search(r"Velkost ([\d.,]+ ?[KMGT]B)", cell)
             seeds = re.search(r"Odosielaju : (\d+)", cell)
@@ -194,19 +168,12 @@ class SkTorrentScraper(Scraper):
 
 
 class TamilMVScraper(Scraper):
-    """1TamilMV: a forum. Its search (search/api/search.php, JSON; 2026-12-28)
-    gives each topic's id and title, and "priority" for an official TMV post
-    (started by staff). Official topics are opened first and their releases
-    carry official=True (a release score of at least 40); each topic page
-    lists one magnet per version, named in the magnet's dn."""
     name = "tamilmv"
     gate = Gate(burst=3, every=3.0)
 
     def __init__(self, base_url: str):
         self.base_url = base_url.rstrip("/")
 
-    # one search / topic page serves both of a film's queries ("Name Year"
-    # and "Name") for a minute: no extra load on the forum
     _shared: dict = {}
 
     async def _once(self, key, make):
@@ -238,8 +205,6 @@ class TamilMVScraper(Scraper):
     async def search(self, client, query, media_type, imdb_id=None, season=None, episode=None):
         if _EPISODE.search(query):
             return []
-        # by name: the year picks topics (by name alone, "Sardar" gave only
-        # Sardar 2 and "Kantara" its music albums; audit 2026-12-27)
         ym = _YEAR.search(query)
         year = int(ym.group(0)) if ym else None
         name = _YEAR.sub("", query).strip()
@@ -266,7 +231,6 @@ class TamilMVScraper(Scraper):
             if tid not in {t[0] for t in topics}:
                 topics.append((tid, re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:80] or "topic",
                                bool(h.get("priority"))))
-        # official posts first, so they're the ones opened
         topics.sort(key=lambda t: not t[2])
         res = await asyncio.gather(*(
             self._once(("t", tid), lambda tid=tid, slug=slug: self._topic(client, tid, slug))
@@ -300,21 +264,11 @@ class TamilMVScraper(Scraper):
 
 
 class ExtremlymScraper(Scraper):
-    """ExtremlymTorrents (extremlymtorrents.ws): general releases, many with
-    Romanian subtitles. Search and .torrent files need an account
-    (INFINITERRA_EXTREMLYM_USER/_PASS, a throwaway made 2026-12-28); its
-    login leaves two lasting cookies (uid, pass), redone when a page sends us
-    back to the login. Rows give name (cut short past ~70 letters), size and
-    seeders; magnets are for paying members only, so the hash and full name
-    come from each result's .torrent (download.php), and are kept. Many rows
-    (old copies of RARBG's) have no .torrent ("File not found", an HTML page):
-    those are remembered for a day and skipped."""
     name = "extremlym"
     gate = Gate(burst=8, every=1.0, patience=5.0)
     _cookie: str | None = None
     _failed_at = 0.0
     _lock: asyncio.Lock | None = None
-    # id -> (until, hash, name); an empty hash: the site has no file for it
     _hashes: dict[str, tuple[float, str, str]] = {}
     _ROW = re.compile(
         r'torrents\.php\?cat=(\d+)">.*?alt="([^"]*)".*?file\.php\?id=(\d+).*?<b>([^<]+)</b>'
@@ -406,7 +360,7 @@ class ExtremlymScraper(Scraper):
             hit = self._hashes.get(tid)
             if not hit or hit[0] <= time.monotonic():
                 data = await self._get(client, f"download.php?id={tid}")
-                if data is None:            # not asked (paced) or failed: try again later
+                if data is None:
                     return None
                 h = hash_from_torrent(data) or ""
                 nm = re.search(rb"4:name(\d+):", data) if h else None

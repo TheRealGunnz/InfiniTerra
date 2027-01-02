@@ -1,12 +1,3 @@
-"""Admin auth for /api/* — belt + suspenders.
-
-Gate 1 (always available): Authorization: Bearer <INFINITERRA_ADMIN_TOKEN>
-Gate 2 (tunnel hardening): Cf-Access-Jwt-Assertion verified against the
-Cloudflare Access team certs when INFINITERRA_ACCESS_TEAM_URL is set.
-
-If neither mechanism is configured, /api/* stays open (dev mode) — the
-server logs a warning once on startup so it can't go unnoticed.
-"""
 import base64
 import json
 import logging
@@ -96,7 +87,6 @@ async def require_admin(request: Request):
 
 
 async def require_member(request: Request):
-    """The member key, or anything that passes as admin."""
     key = get_settings().member_key
     auth = request.headers.get("authorization", "")
     if key and auth.startswith("Bearer ") and \

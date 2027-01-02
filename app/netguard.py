@@ -1,15 +1,3 @@
-"""Connection-time SSRF guard.
-
-url_allowed() checks a hostname before a request, but the HTTP client resolves
-it again when it connects, so a DNS-rebinding name can pass the check and then
-point at a private address. This guard closes that gap: every outbound TCP
-connection to a host the operator did not configure is resolved once, every
-address is checked, and the socket connects to the checked address itself.
-TLS still uses the original hostname for SNI and certificate checks.
-
-Hosts named in the server's own settings (and every host when
-allow_private_upstreams is on) connect as before."""
-
 import asyncio
 import ipaddress
 import socket
@@ -48,7 +36,6 @@ def guarded(host: str) -> bool:
 
 
 async def resolve_public(host: str, port: int) -> str:
-    """The address to connect to: refuses names that resolve anywhere private."""
     bare = host.strip("[]")
     try:
         ips = [str(ipaddress.ip_address(bare))]

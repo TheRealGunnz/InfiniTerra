@@ -1,7 +1,3 @@
-"""Sources that sign in with the server's own throwaway account (2026-12-28):
-Pepetorrent (API key), Rutracker (login behind Cloudflare) and
-ExtremlymTorrents (login, .torrent files). Parsed from trimmed real pages."""
-
 import asyncio
 import hashlib
 import json
@@ -58,7 +54,7 @@ def test_pepetorrent_asks_with_the_key_and_drops_lost():
     assert [(t.info_hash, t.title, t.size, t.seeders) for t in got] == [
         (H1, "Film.2020.MULTi.1080p", 2000, 9)]
     assert asked[0].headers["authorization"] == "Bearer pt_k"
-    assert asked[0].url.params["q"] == "Show S02"       # the API can't take episode codes
+    assert asked[0].url.params["q"] == "Show S02"
     assert go(PepetorrentScraper("https://pp", None), handler, "Film", "movie") == []
 
 
@@ -144,7 +140,7 @@ def test_extremlym_logs_in_reads_torrents_and_remembers_missing_files():
     assert [(t.info_hash, t.title, t.size, t.seeders) for t in got] == [
         (hashlib.sha1(info).hexdigest(), full.decode(), 2_500_000_000, 40)]
     assert len(downloads) == 2
-    go(sc, handler, "Film 2020")            # both kept: no download again
+    go(sc, handler, "Film 2020")
     assert len(downloads) == 2
 
 
@@ -177,7 +173,7 @@ def test_mediafusion_configures_once_and_falls_back(monkeypatch):
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
-            for _ in range(2):   # a new scraper each request, as the pipeline makes them
+            for _ in range(2):
                 await MediaFusionScraper("mediafusion", "https://mf").fetch_streams(
                     c, "movie", "tt1", None, None)
     asyncio.run(run())
@@ -188,7 +184,7 @@ def test_mediafusion_configures_once_and_falls_back(monkeypatch):
     monkeypatch.setattr(MediaFusionScraper, "_tried", {})
     works["encrypt"], asked[:] = False, []
     asyncio.run(run())
-    assert asked == ["https://mf/stream/movie/tt1.json"] * 2    # plain address, tried once
+    assert asked == ["https://mf/stream/movie/tt1.json"] * 2
     assert len(posts) == 2
 
 

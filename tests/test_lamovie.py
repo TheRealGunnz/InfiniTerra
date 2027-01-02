@@ -1,4 +1,3 @@
-"""LaMovie: its JSON API gives magnets per film or episode, with audio languages."""
 import asyncio
 
 import httpx

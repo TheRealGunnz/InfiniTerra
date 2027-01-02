@@ -1,8 +1,3 @@
-"""The "still downloading" notice, played where the video would be.
-
-A player only takes video, so the message is drawn into one: still frames,
-ten minutes long, so it doesn't end and roll on to the next episode."""
-
 import asyncio
 import hashlib
 import logging
@@ -14,7 +9,7 @@ log = logging.getLogger("infiniterra")
 _FONTS = ("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
           "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
 _SECONDS = 600
-_KEEP = 500             # notices on disk
+_KEEP = 500
 _LOCK = asyncio.Lock()
 
 
@@ -49,8 +44,7 @@ def lines(service: str, progress: dict) -> list[str]:
 
 
 async def notice(text: list[str]) -> str | None:
-    """The file name of a video showing these lines; None if it can't be made."""
-    text = [t.replace("⚡", "as cached") for t in text]       # not in the font
+    text = [t.replace("⚡", "as cached") for t in text]
     name = hashlib.sha256("\n".join(text).encode()).hexdigest()[:32] + ".mp4"
     out = folder() / name
     if out.exists():
@@ -69,7 +63,7 @@ async def notice(text: list[str]) -> str | None:
             old.unlink(missing_ok=True)
         draw, sources = [], []
         for i, line in enumerate(text):
-            src = out.with_suffix(f".{i}.txt")     # a file: nothing to escape
+            src = out.with_suffix(f".{i}.txt")
             src.write_text(line, encoding="utf-8")
             sources.append(src)
             size, colour = (58, "white") if i == 0 else (48, "white") if i < 3 \

@@ -1,5 +1,3 @@
-"""The provider runner's sources: read like a direct-stream addon, and only
-our own runner may sit on a private address."""
 import asyncio
 
 import httpx
@@ -47,8 +45,7 @@ def test_every_runner_source_is_listed():
 
 
 def test_runner_links_keep_their_headers(monkeypatch):
-    """A runner source's link reaches the player with the headers it needs."""
-    import pytest  # noqa: F401
+    import pytest
     from app import pipeline
     from app.config_model import UserConfig
     from app.metadata import MetaInfo

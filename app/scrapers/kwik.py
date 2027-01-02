@@ -1,6 +1,3 @@
-"""Kwik embed resolution — kwik.si/cx serve pahe-hosted files via
-Dean-Edwards-packed javascript. Pure-python unpacker + url extraction."""
-
 import re
 
 _PACKED = re.compile(
@@ -8,8 +5,6 @@ _PACKED = re.compile(
 
 
 def unpack_packer(packed: str) -> str:
-    """Standard Dean Edwards unpacker for
-    eval(function(p,a,c,k,e,d){...}('payload',a,c,'keywords'.split('|'),e,{}))."""
     m = re.search(
         r"\}\('(?P<payload>.*?)',(?P<a>\d+),(?P<c>\d+),'(?P<keywords>.*?)'\.split\('\|'\)",
         packed, re.S)
@@ -42,7 +37,6 @@ def unpack_packer(packed: str) -> str:
             return keywords[idx]
         return w
 
-    # tokens are base-N encoded indexes into the keyword table
     return re.sub(r"\b\w+\b", repl, payload)
 
 
@@ -51,7 +45,6 @@ _STREAM_URL = re.compile(r"source\s*=\s*'(https?://[^']+\.(?:m3u8|mp4)[^']*)'"
 
 
 async def resolve_kwik(client, url: str, referer: str | None = None) -> str | None:
-    """kwik embed page -> direct m3u8/mp4 url."""
     from . import cloudscrape
     headers = {"Referer": referer} if referer else None
     html = await cloudscrape.fetch(client, url, headers=headers)

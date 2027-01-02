@@ -1,7 +1,3 @@
-"""Usenet searches: punctuation in names, pasted indexer links, refused
-searches and the removal count (2026-12-22, "Love After Lockup: Relationship
-Rehab" found nothing on Easynews and DrunkenSlug)."""
-
 import asyncio
 import json
 

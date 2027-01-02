@@ -1,11 +1,3 @@
-"""The user's own FebBox files as a source, through FebBox's Open Platform API
-(https://www.febcloud.com/open/docs).
-
-Each user gives either the client ID and secret of a client they created, which
-reach only their own disk, or their "ui" login cookie, which the API takes in
-place of a token. Nothing here is shared between users: every cache is keyed by
-those credentials, and the host's own are never used."""
-
 import asyncio
 import base64
 import hashlib
@@ -29,15 +21,14 @@ log = logging.getLogger(__name__)
 
 API = "https://api.febbox.com/oauth"
 _UA = {"User-Agent": "Mozilla/5.0 (compatible; InfiniTerra)"}
-_TOKENS = TTLCache(ttl=12 * 3600, maxsize=2000)     # they last a day
+_TOKENS = TTLCache(ttl=12 * 3600, maxsize=2000)
 _FILES = TTLCache(ttl=2 * 60, maxsize=500)
-# FebBox allows 120 calls a minute: one listing never takes more than this
 _MAX_LISTINGS = 40
 _MAX_RESULTS = 10
 
 
 class FebBoxError(Exception):
-    """Worded for the user to read."""
+    pass
 
 
 class Login(NamedTuple):
@@ -51,8 +42,6 @@ class Login(NamedTuple):
 
 
 def login_of(config) -> Login | None:
-    """What the user gave: the client pair when it's complete (it reaches less
-    of the account), else the cookie."""
     if config.febboxClientId and config.febboxClientSecret:
         return Login(config.febboxClientId.strip(), config.febboxClientSecret.strip())
     cookie = cookie_value(config.febboxCookie)
@@ -60,8 +49,6 @@ def login_of(config) -> Login | None:
 
 
 def cookie_value(pasted: str | None) -> str:
-    """The token itself, from "eyJ…", "ui=eyJ…" or a whole Cookie line. Empty
-    for anything that couldn't be one."""
     text = (pasted or "").strip()
     if m := re.search(r"(?:^|[;\s])ui=([^;\s]+)", text):
         text = m.group(1)
@@ -80,11 +67,10 @@ async def _post(client: httpx.AsyncClient, url: str, data: dict, headers: dict) 
 
 
 def cookie_expiry(cookie: str) -> float | None:
-    """When the cookie stops working, as written inside it (it's a JWT)."""
     try:
         part = cookie.split(".")[1]
         exp = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))["exp"]
-        datetime.fromtimestamp(exp, timezone.utc)       # a date we can show
+        datetime.fromtimestamp(exp, timezone.utc)
         return float(exp)
     except (IndexError, KeyError, TypeError, ValueError, OverflowError, OSError):
         return None
@@ -115,7 +101,7 @@ async def call(client: httpx.AsyncClient, login: Login, module: str, **data):
     bearer = {"Authorization": f"Bearer {await token(client, login)}"}
     body = await _post(client, API, {"module": module, **data}, bearer)
     if body.get("code") != 1:
-        _TOKENS.pop(login.who, None)      # in case it was revoked
+        _TOKENS.pop(login.who, None)
         if login.cookie:
             raise FebBoxError("FebBox refused the ui cookie: copy it again "
                               "(logging out of FebBox cancels it)")
@@ -124,8 +110,6 @@ async def call(client: httpx.AsyncClient, login: Login, module: str, **data):
 
 
 async def own_videos(client: httpx.AsyncClient, login: Login) -> list[dict]:
-    """Every video on the user's own disk, each with its folder names.
-    Share folders they subscribed to are other people's, and are skipped."""
     who = login.who
     if (hit := _FILES.get(who)) is not None:
         return hit
@@ -150,7 +134,6 @@ async def own_videos(client: httpx.AsyncClient, login: Login) -> list[dict]:
 
 def _matches(video: dict, media_type: str, names: list[str], year: int | None,
              season: int | None, episode: int | None) -> bool:
-    # the file's own name, then with its folders': "Show/Season 1/S01E02.mkv"
     candidates = [video["name"]]
     if video["folders"]:
         candidates.append(f"{video['folders'][0]} {video['name']}")
@@ -160,7 +143,6 @@ def _matches(video: dict, media_type: str, names: list[str], year: int | None,
             if media_type == "movie":
                 if movie_matches(p, name, year):
                     return True
-            # a film of the same name states no episode: not this one
             elif p.episodes and episode_matches(p, name, season, episode):
                 return True
     return False
@@ -217,8 +199,6 @@ async def streams(config, media_type: str, video_id: str, secret: str) -> list[d
 
 
 async def play_url(login: Login, fid: int) -> str:
-    """A fresh link to the file (they expire after four hours). The user's own
-    traffic quota, as on the website."""
     async with httpx.AsyncClient(timeout=20, follow_redirects=False) as client:
         data = await call(client, login, "file_get_play_url_user", fid=fid)
     url = ((data or {}).get("original") or {}).get("download_url")
@@ -229,7 +209,6 @@ async def play_url(login: Login, fid: int) -> str:
 
 async def check(client: httpx.AsyncClient, client_id: str, secret: str,
                 cookie: str) -> str:
-    """For the configure page's test button."""
     login = Login(client_id, secret, cookie)
     exp = cookie_expiry(cookie) if cookie else None
     if exp and exp <= time.time():

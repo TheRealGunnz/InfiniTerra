@@ -1,5 +1,3 @@
-"""The Mode tab: auto-play groups, "Are you still there?", download links,
-errors, statistics, preloading and the next-episode cache, after AIOStreams."""
 import asyncio
 
 import pytest
@@ -21,7 +19,6 @@ class Svc:
         return self.key_ok
 
     async def check_cached(self, client, hashes):
-        # a and c are cached
         return {h: [CachedFile(0, f"Show.S01E0{h[0] == 'a' and 1 or 2}.1080p.mkv", int(2.5 * GB))]
                 for h in hashes if h[0] in "ac"}
 
@@ -48,7 +45,6 @@ def world(monkeypatch):
                        _release("d", "1080p", "DDD")]}
 
     class Source:
-        # answers per episode, so not one of the sources keyed by words alone
         name, supports = "testidx", {"movie", "series"}
 
         async def search(self, client, q, kind, imdb, season, episode):
@@ -128,7 +124,7 @@ def test_download_links_errors_and_statistics(world):
     assert got[i - 1]["url"] == downloads[0]["externalUrl"]
 
     Svc.key_ok = False
-    playmode._KEY_OK._data.clear()      # answers are kept for an hour
+    playmode._KEY_OK._data.clear()
     got = _get(_cfg())
     assert got[-1]["name"] == "[❌] torbox" and "API key" in got[-1]["title"]
     pipeline.stream_cache._data.clear()
@@ -154,7 +150,7 @@ def test_why_nothing_was_left_is_shown(world):
                      statistics={"showFilterStatsOnNoStreams": False})) == []
     world["items"] = []
     pipeline.stream_cache._data.clear()
-    from app import searchcache   # the sources' saved answers too
+    from app import searchcache
     searchcache._cache = searchcache.SearchCache(None, 10 ** 9)
     assert [s["name"] for s in _get(_cfg())] == ["🔍 No results"]
 
@@ -183,20 +179,17 @@ def test_preload_resolves_the_chosen_results(world, monkeypatch):
 
 
 def test_force_next_episode_uses_the_selector_not_the_name(world):
-    # a formatter that hides ⚡ used to fool this; "exclude uncached" used to hide the candidates
     cfg = _cfg(forceCacheNextEpisode=True, formatName="{stream.resolution}",
                filtering={"excludeUncached": True})
 
     async def go(c):
         async with __import__("httpx").AsyncClient() as client:
             await pipeline.force_next_episode(client, c, "series", "tt0000002:1:1", "s")
-    # the default adds nothing while a cached one exists
     asyncio.run(go(cfg))
     assert Svc.resolved == []
     pipeline._FORCED._data.clear()
     asyncio.run(go(cfg.model_copy(update={"precacheSelector": "uncached(streams)"})))
     assert Svc.resolved == [("b", 1, 2)]
-    # once per episode
     asyncio.run(go(cfg.model_copy(update={"precacheSelector": "uncached(streams)"})))
     assert Svc.resolved == [("b", 1, 2)]
 

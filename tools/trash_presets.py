@@ -1,31 +1,3 @@
-"""TRaSH-Guides quality profiles -> InfiniTerra quality presets.
-
-    python tools/trash_presets.py <TRaSH-Guides checkout or its docs/json>
-
-Writes app/data/quality_presets.json. TRaSH-Guides data is MIT licensed; its
-licence is app/data/TRASH-GUIDES-LICENSE (https://github.com/TRaSH-Guides/Guides).
-
-A Radarr/Sonarr quality profile is an allowed-quality ladder plus "custom
-formats": named conditions on the release name, each with a score; a release
-scores the sum of the formats it matches and is refused below the profile's
-minimum. InfiniTerra already has every piece of that, AIOStreams style:
-
-- the ladder becomes the Resolution and Quality lists (Required and Preferred,
-  best first);
-- each custom format becomes one ranked regex pattern with the format's score,
-  so InfiniTerra's "regexScore" is the *arr custom-format score;
-- the minimum score becomes an Excluded stream expression on regexScore.
-
-A format's conditions are folded into one pattern the way *arr evaluates
-them: conditions of one kind form a group, a group passes when all its
-required conditions hold (or, with none required, when any condition
-matches), negation per condition, and the format matches when every group
-passes. Release-title conditions are TRaSH's own regexes; release-group,
-source, resolution and Radarr quality-modifier conditions are written as
-regexes on the release name. Formats on language, indexer flags, size or
-release type can't be read from a name, so they're left out (listed per
-preset under "skipped")."""
-
 import json
 import re
 import sys
@@ -35,7 +7,6 @@ import regex
 
 OUT = Path(__file__).resolve().parent.parent / "app" / "data" / "quality_presets.json"
 
-# (id, label, radarr profile file, sonarr profile file, audience, note)
 PRESETS = [
     ("web-1080p", "WEB 1080p", "web-1080p", "web-1080p", "all",
      "1080p WEB-DL and WEBRip only: small files that start fast."),
@@ -53,7 +24,6 @@ PRESETS = [
      "anime", "TRaSH's anime profile: fansub and BD groups by tier, up to 1080p."),
 ]
 
-# TRaSH quality names -> (resolution, InfiniTerra quality)
 def _quality(name: str) -> tuple[str, str] | None:
     n = name.lower()
     res = next((r for r in ("2160p", "1080p", "720p", "576p", "480p") if r in n), None)
@@ -73,7 +43,6 @@ _ORDER_RES = ["2160p", "1080p", "720p", "576p", "480p"]
 _ORDER_Q = ["BluRay REMUX", "BluRay", "WEB-DL", "WEBRip", "HDTV", "DVDRip"]
 
 
-# --------------------------------------------------- conditions as regexes
 _RES = {2160: r"\b(?:2160p|4k|uhd)\b", 1080: r"\b1080[pi]\b", 720: r"\b720p\b",
         576: r"\b576[pi]\b", 480: r"\b480[pi]\b", 360: r"\b360p\b"}
 _BLURAY = r"\b(?:blu-?ray|bd(?:rip|remux)?|br-?rip|bdmv|uhd[ .-]?bd)\b"
@@ -91,8 +60,6 @@ _SOURCE = {
 _MODIFIER = {1: r"\bR[5-6]\b", 2: r"\b(?:scr|screener|dvdscr)\b", 3: r"\braw[ .-]?hd\b",
              4: r"\b(?:bdmv|bd(?:25|50|66|100)|complete[ .-]?(?:uhd[ .-]?)?blu-?ray)\b",
              5: r"\bremux\b"}
-# a name that says no source (fansubs) or no resolution passes a condition on
-# it: *arr would read the source from elsewhere, so only a contrary word refuses
 _ANY = {"SourceSpecification": "|".join(dict.fromkeys(
             [*_SOURCE["radarr"].values(), *_SOURCE["sonarr"].values()])),
         "ResolutionSpecification": "|".join(_RES.values())}
@@ -101,8 +68,6 @@ _UNREADABLE = {"LanguageSpecification", "IndexerFlagSpecification", "SizeSpecifi
 
 
 def _group_rx(value: str) -> str:
-    """A release-group condition, as a regex on the whole release name: the
-    group after the last dash (scene style) or in brackets first (fansubs)."""
     m = re.fullmatch(r"\^\((.*)\)\$", value)
     inner = m.group(1) if m else value.strip("^$")
     return (rf"(?:-(?:{inner})(?:\.[a-z0-9]{{2,4}})?(?:\s*\[[^\]]*\])*\s*$"
@@ -125,7 +90,6 @@ def _condition(app: str, spec: dict) -> str | None:
 
 
 def format_pattern(app: str, cf: dict) -> tuple[str | None, str]:
-    """One custom format as a /pattern/i, or None and the reason."""
     groups: dict[str, list] = {}
     for spec in cf.get("specifications", []):
         if spec["implementation"] in _UNREADABLE:
@@ -157,7 +121,6 @@ def format_pattern(app: str, cf: dict) -> tuple[str | None, str]:
     return "/^" + "".join(parts) + "/i", ""
 
 
-# ------------------------------------------------------------- profiles
 def _load(d: Path, app: str):
     cfs = {}
     for f in (d / app / "cf").glob("*.json"):
@@ -173,7 +136,7 @@ def profile(d: Path, app: str, name: str, cache: dict):
     cfs, groups = cache[app]
     p = json.loads((d / app / "quality-profiles" / f"{name}.json").read_text())
     score_set = p.get("trash_score_set") or "default"
-    chosen = dict(p.get("formatItems") or {})              # name -> trash_id
+    chosen = dict(p.get("formatItems") or {})
     for g in groups:
         if p["trash_id"] not in (g.get("quality_profiles", {}).get("include") or {}).values():
             continue
@@ -217,13 +180,10 @@ def build(d: Path) -> dict:
         movies = profile(d, "radarr", radarr, cache)
         series = profile(d, "sonarr", sonarr, cache)
         ladder = movies["ladder"] + [q for q in series["ladder"] if q not in movies["ladder"]]
-        # best first; TRaSH puts WEBRip and WEB-DL in one equal group, where
-        # the scores decide, and WEB-DL is the better of the two
         res = sorted(dict.fromkeys(r for r, _ in ladder), key=_ORDER_RES.index)
         qual = sorted(dict.fromkeys(q for _, q in ladder), key=_ORDER_Q.index)
         if {(r, q) for r in res for q in qual} != set(ladder):
             print(f"  {pid}: the ladder isn't a plain grid; lists allow a little more", file=sys.stderr)
-        # one pattern per format name; Radarr's version where both apps have one
         formats, seen = [], set()
         for f in movies["formats"] + series["formats"]:
             if f["name"] not in seen:

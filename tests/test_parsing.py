@@ -53,7 +53,6 @@ def test_anime_defensive_parse():
 
 
 def test_anime_trailing_dash_does_not_hang():
-    # this exact name froze the server on 2026-12-29
     p = parse_anime("Kusuriya no Hitorigoto - 02 (720p)(Multiple Subtitle)(48BEE40B)-")
     assert p.has_episode(2)
 

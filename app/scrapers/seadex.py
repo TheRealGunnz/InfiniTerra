@@ -1,7 +1,3 @@
-"""SeaDex — https://seadex.moe community-curated best-quality anime encodes.
-PocketBase API needs an anilist id (resolved via anime_map). Each entry's
-trs[] items are release torrents with per-file metadata — great for kitsu."""
-
 import httpx
 
 from ..metadata import anime_map
@@ -28,7 +24,6 @@ async def anilist_id(client, media_id: str | None, season: int | None,
 
 async def releases(client, media_id: str | None, season: int | None = None,
                    episode: int | None = None) -> list[dict]:
-    """Every release SeaDex lists for an anime: infoHash, isBest, releaseGroup, files."""
     aid = await anilist_id(client, media_id, season, episode)
     if not aid:
         return []
@@ -46,7 +41,7 @@ async def releases(client, media_id: str | None, season: int | None = None,
 
 
 class SeaDexScraper(Scraper):
-    by_id = True     # looks up by IMDb ID: the query text doesn't matter
+    by_id = True
     name = "seadex"
     supports = {"series", "movie", "anime"}
 

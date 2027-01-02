@@ -1,24 +1,3 @@
-"""What each TV's own player can't play, so the filters can keep it out.
-
-Sources, read 2026-12-20:
-- LG: webOS TV developer "AV Format" pages, webostv.developer.lge.com/develop/specifications
-  (video-audio-10 ... -260), and LG's note that 2020 models have no DTS. webOS 26 (read
-  2026-12-21): MKV lists Dolby Digital, DD+, AAC, PCM, Opus and footnoted DTS ("Some models may
-  not support ... DTS, DTS-HD, DTS:X"); no TrueHD or FLAC in any container; 4K HEVC 60 Mbps,
-  4K AV1/VP9 50 Mbps. RTINGS' 2026 B6/C6/G6 reviews: no DTS passthrough, no HDR10+.
-- Samsung: developer.samsung.com Smart TV media specifications, 2017-2026 video pages
-  ("The DTS Audio codec is not supported on 2018 TVs" and every year since; AV1 from 2020;
-  "WMV, VC-1 ... no longer supported on ... 2025 and later"; no Dolby Vision in any year).
-- Hisense: FlatpanelsHD spec database (U8H 2022, U8K 2023, U7N/U8N 2024: AV1, Dolby Vision,
-  HDR10+, DTS and TrueHD supported) and a community test of Stremio on VIDAA (AV1 not
-  decoded, Dolby Vision fine in MKV, AAC/AC-3/E-AC-3/Opus/FLAC fine).
-- Sony: Sony's supported-formats list for Android TV / Google TV (audio: AC3, DTS, AAC, FLAC,
-  PCM ...; no TrueHD) and Sony's statement that 2021 models above X80J decode AV1 in apps.
-- TCL: FlatpanelsHD (AV1, Dolby Vision and DTS on the higher series; budget models vary).
-
-A value is blocked when the maker says the TV can't play it, or doesn't list it at all for
-video files. Files whose tags don't say are left alone.
-"""
 from __future__ import annotations
 
 DTS = ["DTS", "DTS-ES", "DTS-HD", "DTS-HD MA", "DTS:X"]
@@ -65,8 +44,6 @@ PRESETS: dict[str, dict] = {
                   "missing on some models; the 2026 OLEDs don't pass DTS through at all, so it is "
                   "locked out. Plays AV1, HEVC up to 4K 60 Mbps, Opus and Dolby Vision. HDR10+ plays as HDR10.",
                   ["VC-1"], (), [*DTS, "TrueHD", "FLAC"], _VISUAL_DV_FIRST),
-    # the Gunnz Preferred Build's baseline (user's call, 2026-12-22: remuxes with
-    # TrueHD or DTS play on LG TVs in practice, likely through a second track)
     "webos26_all": _p("LG webOS", "webOS 26, TrueHD and DTS allowed",
                       "Like webOS 26, but TrueHD and DTS stay in: remuxes carrying them often play "
                       "anyway. If one plays silent or won't start, pick plain webOS 26 instead.",
@@ -117,7 +94,6 @@ def blocked(preset: str | None) -> dict[str, list[str]]:
 
 
 def public() -> dict:
-    """The list the page draws, with what each one sets."""
     return {k: {**p, "preferEncodes": [e for e in GOOD_ENCODES if e not in p["block"]["Encodes"]],
                 "preferAudio": [a for a in GOOD_AUDIO if a not in p["block"]["AudioTags"]]}
             for k, p in PRESETS.items()}

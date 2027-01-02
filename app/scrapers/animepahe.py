@@ -1,6 +1,3 @@
-"""AnimePahe — JSON api for search/episodes, kwik embeds for playback.
-All html/api fetches route through cloudscrape (DDoS-Guard JS challenge)."""
-
 import hashlib
 import re
 
@@ -21,8 +18,6 @@ async def _api(client, params: str):
     import json
     text = html.strip()
     if not text.startswith("{"):
-        # FlareSolverr returns the browser-rendered page: json wrapped in
-        # <pre>...</pre> with html-escaped entities.
         m = re.search(r"<pre[^>]*>(.*?)</pre>", text, re.S)
         if not m:
             return None
@@ -34,7 +29,6 @@ async def _api(client, params: str):
 
 
 async def resolve_animepahe(client, play_url: str) -> str | None:
-    """play page -> kwik embed -> direct stream url."""
     html = await cloudscrape.fetch(client, play_url)
     if not html:
         return None
@@ -55,7 +49,6 @@ class AnimePaheScraper(Scraper):
 
     async def search(self, client, query, media_type, imdb_id=None,
                      season=None, episode=None):
-        # api is fuzzy already; strip quality/noise tokens from the query
         q = re.sub(r"\s+s\d+(e\d+)?\b", "", query.lower()).strip()
         if not q or len(q) < 3:
             return []
@@ -81,8 +74,6 @@ class AnimePaheScraper(Scraper):
         return out
 
     async def _episode_session(self, client, session: str, episode: int) -> str | None:
-        """Paginate the release api until the absolute episode number appears.
-        Episodes sort descending; each page covers ~30."""
         per_page = 30
         page = max(1, (episode + per_page - 1) // per_page)
         for pg in sorted({1, page}):

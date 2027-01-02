@@ -16,7 +16,7 @@ def test_a_program_is_never_the_file_played():
     assert pick_file([exe], None, None, None) is None
     assert pick_file([exe], 0, None, None) is None
     video = CachedFile(1, "Film/Film.mkv", 100)
-    assert pick_file([exe, video], None, None, None) is None     # a trap, all of it
+    assert pick_file([exe, video], None, None, None) is None
 
 
 def test_a_fake_readme_video_and_what_comes_with_it():

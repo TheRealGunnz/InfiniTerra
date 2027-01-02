@@ -1,6 +1,3 @@
-"""CometNet node — WebSocket transport, handshake, gossip, peer exchange,
-torrent queries. Interops with Comet's comet.cometnet implementation."""
-
 import asyncio
 import hashlib
 import ipaddress
@@ -46,8 +43,6 @@ class PeerConnection:
 
     async def send(self, msg) -> bool:
         try:
-            # upstream rate-limits at 20 msg/s per connection and disconnects
-            # violators — throttle bursts to stay compatible
             now = time.monotonic()
             self._send_times = [t for t in self._send_times if now - t < 1.0]
             if len(self._send_times) >= 15:
@@ -117,7 +112,6 @@ class CometNetNode:
         ]
 
     def _load_state(self):
-        """Restore peers/reputation/pools persisted across restarts."""
         if not self.state_path:
             return
         try:
@@ -191,8 +185,6 @@ class CometNetNode:
                 pass
 
     def _sync_dmm(self):
-        """Fold gossiped torrents into the permanent DMM store (differential
-        by hash primary key — existing rows untouched)."""
         from ..dmm import upsert_rows
         rows = [(t.info_hash, t.title, t.size)
                 for t in self.store.by_hash.values()
@@ -223,9 +215,6 @@ class CometNetNode:
 
     @staticmethod
     def _manifest_sig_ok(m, sig_hex: str) -> bool:
-        """Verify creator signature — replicates upstream comet's canonical
-        PoolManifest form exactly: 'version' field name, members stripped to
-        consensus fields, floored timestamps, key-sorted members."""
         from .identity import verify_hex
         from .messages import canonicalize
         import msgpack
@@ -258,9 +247,6 @@ class CometNetNode:
             return False
 
     async def _send_manifests(self, conn: PeerConnection):
-        """Upstream sync: on connect, peers exchange manifests for pools they
-        are members of. Sent AS RECEIVED — never re-sign another node's
-        manifest with our key."""
         for m in list(self._pool_manifests.values()):
             try:
                 await conn.send(m)
@@ -315,7 +301,6 @@ class CometNetNode:
         return hs.sender_id
 
     async def handle_ws(self, ws) -> None:
-        """Inbound peer connection (mounted on the addon's HTTP server)."""
         node_id = None
         peer_ip = (ws.remote_address[0] if ws.remote_address else "unknown")
         try:
@@ -336,9 +321,6 @@ class CometNetNode:
             await ws.send(self._handshake_msg().to_bytes())
             node_id = peer_id
             if node_id in self.connections:
-                # upstream behavior: one live connection per node identity —
-                # duplicates get a clean close, else inbound/outbound pairs
-                # fight and churn both sides' connection tables
                 log.info("cometnet: duplicate conn for %s, closing", node_id[:12])
                 await ws.close(1000, "duplicate")
                 return
@@ -378,8 +360,6 @@ class CometNetNode:
                 await ws.close()
                 return None
             if node_id in self.connections:
-                # already connected (typically inbound) — upstream treats
-                # duplicates as one connection per identity
                 try:
                     await ws.close(1000, "duplicate")
                 except Exception:
@@ -474,9 +454,6 @@ class CometNetNode:
                 if not msg.creator_key:
                     continue
                 if not self._manifest_sig_ok(msg, sig_hex):
-                    # advisory only — upstream canonicalization varies per
-                    # pool/version; rejecting costs real memberships while
-                    # the security boundary is per-torrent validation anyway
                     self._drop_reasons["manifestsig"] = \
                         self._drop_reasons.get("manifestsig", 0) + 1
                 cur = self._pool_manifests.get(msg.pool_id)
@@ -505,7 +482,6 @@ class CometNetNode:
             why = None
             if len(t.info_hash or "") != 40 or \
                     not all(c in "0123456789abcdefABCDEF" for c in (t.info_hash or "")):
-                # upstream: len(info_hash) == 40 and hex-parseable — hard invalid
                 why = "hashfmt"
             elif t.size <= 0:
                 why = "size"
@@ -523,14 +499,8 @@ class CometNetNode:
             elif t.updated_at > time.time() + 60:
                 why = "future"
             elif t.updated_at < time.time() - 604800:
-                # upstream treats 7+ day old torrents as INVALID contributions
-                # (-50 rep each) — forwarding them gets us slashed as if we
-                # originated them, so they must neither store nor propagate
                 why = "stale"
             else:
-                # upstream requires valid contributor sigs on ALL torrents;
-                # accepting/forwarding unsigned ones gets US slashed -50 per
-                # item by every upstream peer that receives our repropagation
                 signed = bool(t.contributor_id and t.contributor_signature
                               and t.contributor_public_key)
                 if not signed:
@@ -565,7 +535,6 @@ class CometNetNode:
                   51820, 2053, 2083, 2086, 2095, 4443}
 
     async def _pex_ok(self, address: str) -> bool:
-        """PEX SSRF guard — resolve + check every IP, not just literals."""
         try:
             u = urlparse(address)
             if u.scheme not in ("ws", "wss") or not u.hostname:

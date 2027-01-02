@@ -1,6 +1,3 @@
-"""CometNet node identity — ECDSA SECP256K1 keypair, PEM persistence,
-node_id = sha256(DER public key) hex."""
-
 import hashlib
 from pathlib import Path
 

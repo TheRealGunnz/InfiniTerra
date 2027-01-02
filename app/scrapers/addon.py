@@ -1,9 +1,3 @@
-"""Generic "Stremio addon as source" scraper (Comet pattern).
-Any addon endpoint serving /stream/{type}/{id}.json with infoHash streams
-becomes an indexer: Torrentio, Peerflix, MediaFusion, Comet,
-StremThru Torz, Cauldron, Orion, Jackettio, AIOStreams — even other
-InfiniTerra instances."""
-
 import asyncio
 import base64
 import json
@@ -17,7 +11,7 @@ from ..cache import TTLCache
 from ..filtering.attrs import languages_from_flags
 from .base import Scraper, Torrent, parse_size
 
-_SEEDERS = re.compile(r"[👤👥]\s*(\d+)")       # 👥: IlCorsaroViola
+_SEEDERS = re.compile(r"[👤👥]\s*(\d+)")
 _SIZE = re.compile(r"💾\s*([\d.,]+\s*[KMGT]?i?B)", re.IGNORECASE)
 _TRACKER = re.compile(r"(?:⚙️|🔍|🔎)\s*([^\n|•]+)")
 _FILE_LINE = re.compile(r"^(?:📄|📁|📂)\s*(.+)$", re.MULTILINE)
@@ -110,19 +104,14 @@ def _rest_429(name: str, r) -> None:
     pacing.rest(name, asked)
 
 
-# Torrentio's strem.fun answers httpx's own user agent with a 403 page (any
-# other name gets through; 2026-12-28), so addons are asked under ours
 _UA = {"User-Agent": "Mozilla/5.0 (compatible; InfiniTerra)"}
 
 class AddonScraper(Scraper):
-    by_id = True     # looks up by IMDb ID: the query text doesn't matter
+    by_id = True
     def __init__(self, name: str, base_url: str, reads_kitsu: bool = True,
                  local: bool = False):
         self.name = name
-        # our own provider runner on this machine: the only addon allowed a
-        # private address (a user's addon URL never sets this)
         self.local = local
-        # people paste the install link as it is
         self.base_url = re.sub(r"^stremio://", "https://", base_url.strip()) \
             .removesuffix("/manifest.json").rstrip("/")
         self.reads_kitsu = reads_kitsu
@@ -194,19 +183,14 @@ async def _is_dead(client, url: str, headers: dict | None) -> bool:
     if 200 <= r.status_code < 300:
         return page
     if r.status_code == 403 and page and _GONE.search(r.text[:600]):
-        return True   # Google Drive mirrors: quota used up / file deleted
+        return True
     return r.status_code in (400, 401, 404, 410) or (r.status_code == 403 and not page)
 
 
-# a 403 page usually means a bot check aimed at this server, which the viewer's
-# player would not meet; these say the file itself can't be had right now
-# (seen on most 4KHDHub links, audit 2026-12-27)
 _GONE = re.compile(r"download quota for this file|File not found:|"
                    r'"reason":\s*"(downloadQuotaExceeded|notFound)"', re.I)
 
 
-# HdHub's "resolve/cj" links are CineJoy's video: its host answers 404 without
-# these, and the add-on doesn't send them
 _CINEJOY_HEADERS = {
     "Referer": "https://cinejoy.pk/", "Origin": "https://cinejoy.pk",
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -216,13 +200,11 @@ _CJ_VARIANT = re.compile(r"^(https://\S+/hls/[\w-]+)/\d+p/playlist\.\w+$", re.M)
 
 
 async def _from_cinejoy(client, t: Torrent) -> None:
-    """Points at the video host's own master.m3u8, so the playlist and its
-    pieces are all on the one site the headers are sent to."""
     from ..urlvalidate import url_allowed
     t.proxy_headers = dict(_CINEJOY_HEADERS)
-    key = t.magnet.rsplit("/", 1)[0]        # 1080p and 720p: the same video
+    key = t.magnet.rsplit("/", 1)[0]
     master = _CJ_MASTER.get(key)
-    for _ in range(0 if master else 3):     # HdHub often answers 500
+    for _ in range(0 if master else 3):
         try:
             r = await client.get(t.magnet, timeout=4, headers=_CINEJOY_HEADERS)
         except httpx.HTTPError:
@@ -239,14 +221,42 @@ async def _from_cinejoy(client, t: Torrent) -> None:
         t.info_hash = hashlib.sha1(master.encode()).hexdigest()
 
 
+_CJ_PICTURE = re.compile(r"^(https://\S+/hls/[\w-]+(?:/\d+)?)/(\d+)p/playlist\.m3u8$")
+
+
+def _picture_quality(s: dict) -> int:
+    m = _CJ_PICTURE.match(str(s.get("url") or ""))
+    return int(m[2]) if m else 0
+
+
+async def _with_sound(client, t: Torrent) -> None:
+    from ..urlvalidate import url_allowed
+    m = _CJ_PICTURE.match(t.magnet)
+    if not m:
+        return
+    master = f"{m[1]}/master.m3u8"
+    if _CJ_MASTER.get(master) is None:
+        try:
+            r = await client.get(master, timeout=4, headers=t.proxy_headers or _CINEJOY_HEADERS)
+        except httpx.HTTPError:
+            return
+        if r.status_code != 200 or "TYPE=AUDIO" not in r.text or not await url_allowed(master):
+            return
+        _CJ_MASTER.put(master, master)
+    t.magnet = master
+    t.info_hash = hashlib.sha1(master.encode()).hexdigest()
+
+
 class DirectAddonScraper(AddonScraper):
-    """An addon whose streams are plain video links rather than torrents."""
 
     async def search(self, client, query, media_type, imdb_id=None, season=None, episode=None):
         import hashlib
         from ..urlvalidate import url_allowed
         out = []
-        for s in await self.fetch_streams(client, media_type, imdb_id, season, episode):
+        streams = await self.fetch_streams(client, media_type, imdb_id, season, episode)
+        if self.name == "cinejoy":
+            streams = sorted(streams, key=_picture_quality, reverse=True)
+        for s in streams:
             url = s.get("url")
             if s.get("infoHash") or not isinstance(url, str) \
                     or not url.startswith(("http://", "https://")):
@@ -267,10 +277,16 @@ class DirectAddonScraper(AddonScraper):
                 magnet=url,
             )
             t.proxy_headers = (hints.get("proxyHeaders") or {}).get("request")
+            t.subtitles = [x for x in s.get("subtitles") or []
+                           if isinstance(x, dict) and str(x.get("url")).startswith(("http://", "https://"))]
+            if self.name == "cinejoy":
+                await _with_sound(client, t)
+                if any(o.magnet == t.magnet for o in out):
+                    continue
             if "/resolve/cj/" in url:
                 await _from_cinejoy(client, t)
                 if any(o.magnet == t.magnet for o in out):
-                    continue        # its 1080p and 720p are one playlist
+                    continue
             out.append(t)
         dead = await asyncio.gather(*(_is_dead(client, t.magnet, t.proxy_headers) for t in out))
         return [t for t, d in zip(out, dead) if not d]
@@ -280,9 +296,7 @@ _CJ_FOUND = TTLCache(ttl=6 * 3600, maxsize=4096)
 
 
 class HdHubScraper(DirectAddonScraper):
-    """HdHub includes CineJoy's link in only some of its answers, so it is
-    asked again when the link is missing, and remembered once found."""
-    _TRIES = 10     # about one answer in four has it
+    _TRIES = 10
 
     async def fetch_streams(self, client, media_type, imdb_id, season, episode) -> list[dict]:
         key = (media_type, imdb_id, season, episode)
@@ -296,18 +310,14 @@ class HdHubScraper(DirectAddonScraper):
                 return got
             out = got or out
             if _CJ_FOUND.get(key) or not got:
-                break       # already known, or not answering at all
+                break
         have = {s.get("url") for s in out}
         return out + [s for s in _CJ_FOUND.get(key) or [] if s.get("url") not in have]
 
 
 class MirroredAddonScraper(AddonScraper):
-    """One addon served by several mirrors that give the same answers
-    (Torrentio: strem.fun, notprod.fyi, stremio.ru returned identical lists in
-    the 2026-12-27 audit). Asked once, at the first mirror that answers; a
-    mirror that fails or says 429 waits its turn at the back for a while."""
     _down: dict[str, float] = {}
-    _EACH = 8.0     # seconds one mirror gets before the next is tried
+    _EACH = 8.0
 
     def __init__(self, name: str, base_urls: list[str], reads_kitsu: bool = True):
         super().__init__(name, base_urls[0], reads_kitsu)
@@ -328,7 +338,6 @@ class MirroredAddonScraper(AddonScraper):
         task = self._pending.get(key)
         if task is None:
             now = time.monotonic()
-            # mirrors that are up first, in the order given
             order = sorted(self.bases, key=lambda b: self._down.get(b, 0) > now)
 
             async def get():
@@ -361,19 +370,9 @@ class MirroredAddonScraper(AddonScraper):
 
 
 class MediaFusionScraper(AddonScraper):
-    """MediaFusion answers 25 streams a title unless configured. Its settings
-    can't be written into the URL by us: the instance encrypts them
-    (POST /encrypt-user-data), and the answer is the path to ask under. Asked
-    for 100 streams (the most the instance gives, measured 2026-12-28), at
-    most 34 a resolution, which spreads them over 2160p, 1080p and 720p (at
-    50, 2160p and 1080p took them all; at 25, a quarter had no resolution).
-    Scrapers are made for each request, so the path is kept for the process,
-    and made again each day in case the instance changes its key; until one
-    is made, the plain address (25 streams) is used."""
     CONFIG = {"max_streams": 100, "max_streams_per_resolution": 34}
     _REFRESH = 86400
     _RETRY = 600
-    # plain address -> (made at, configured address); -> last try
     _made: dict[str, tuple[float, str]] = {}
     _tried: dict[str, float] = {}
     _lock: asyncio.Lock | None = None
@@ -404,7 +403,6 @@ class MediaFusionScraper(AddonScraper):
                 secret = None
             if isinstance(secret, str) and re.fullmatch(r"[A-Za-z0-9_\-=.]+", secret):
                 made = cls._made[plain] = (time.monotonic(), f"{plain}/{secret}")
-            # a failed refresh keeps yesterday's path rather than drop to 25
             return made[1] if made else plain
 
     async def fetch_streams(self, client, media_type, imdb_id, season, episode) -> list[dict]:

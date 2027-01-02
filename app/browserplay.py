@@ -1,5 +1,3 @@
-"""Is a direct link there to be played? Asked for "direct streams only"."""
-
 import asyncio
 import re
 from urllib.parse import urljoin
@@ -15,13 +13,11 @@ _SEEN = TTLCache(ttl=600, maxsize=8192)
 
 
 def is_direct(stream: dict) -> bool:
-    """A link from a direct source: not a torrent, debrid or usenet result."""
     url = stream.get("url") or ""
     return bool(url) and ("/playback/" not in url or "/playback/direct/" in url)
 
 
 async def probe(client: httpx.AsyncClient, stream: dict) -> str | None:
-    """Asks for the first bytes. None when the site can't be reached in time."""
     url = stream["url"]
     if "/playback/direct/" in url:
         return PLAY
@@ -55,7 +51,6 @@ async def probe(client: httpx.AsyncClient, stream: dict) -> str | None:
 
 
 def judge(status: int, headers, head: bytes, url: str) -> str | None:
-    """DEAD: gone, refused or a web page. PLAY: video of any kind."""
     if status in (401, 403, 404, 410):
         return DEAD
     if status not in (200, 206):
@@ -69,8 +64,6 @@ def judge(status: int, headers, head: bytes, url: str) -> str | None:
 
 
 async def sort_out(streams: list[dict], only_direct: bool) -> list[dict]:
-    """For "direct streams only": each direct link is tried, and dead ones and
-    archives are left out. Stremio plays MKV, MP4 and HLS alike."""
     if not only_direct:
         return streams
     limit = asyncio.Semaphore(12)
@@ -85,7 +78,7 @@ async def sort_out(streams: list[dict], only_direct: bool) -> list[dict]:
                 kind = await asyncio.wait_for(probe(client, s), 6.0)
             except asyncio.TimeoutError:
                 kind = None
-        return None if kind == DEAD else s      # can't tell: kept
+        return None if kind == DEAD else s
 
     async with httpx.AsyncClient(timeout=6, follow_redirects=False,
                                  headers={"User-Agent": "Mozilla/5.0"}) as client:

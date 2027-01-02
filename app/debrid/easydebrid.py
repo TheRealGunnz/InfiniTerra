@@ -1,9 +1,3 @@
-"""EasyDebrid — https://easydebrid.com/api/v1 (Bearer apikey).
-Cache check: POST /link/lookupdetails {urls} -> result[] in the same order,
-each {cached, files: [{name, size, folder}]}.
-Resolve: POST /link/generate {url} -> files[{filename, directory, size, url}]
-(cached magnets only)."""
-
 from .base import CachedFile, DebridService, api_json, magnet_of, pick_file
 
 _BASE = "https://easydebrid.com/api/v1"
@@ -16,7 +10,6 @@ class EasyDebridService(DebridService):
     cache_chunk = 100
 
     async def _api(self, client, method, path, **kw) -> dict:
-        # without Accept: application/json a bad key answers with a login page
         status, d = await api_json(
             client, method, f"{_BASE}{path}",
             headers={"Authorization": f"Bearer {self.api_key}",

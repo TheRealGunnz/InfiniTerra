@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>New submission · InfiniTerra</title>
+<style>
+  :root{color-scheme:light dark}
+  body{font:16px/1.5 system-ui,sans-serif;max-width:640px;margin:0 auto;padding:24px 16px}
+  label{display:block;margin:12px 0}
+  [hidden]{display:none!important}
+  input,select,textarea{display:block;width:100%;box-sizing:border-box;font:inherit;padding:8px;margin-top:4px}
+  input[type=checkbox]{display:inline;width:auto;margin-right:8px}
+  button{font:inherit;padding:10px 18px;margin:8px 8px 0 0}
+  .row{display:grid;grid-template-columns:repeat(2,1fr);gap:0 12px}
+  .hint{opacity:.7;font-size:14px}
+  #out{white-space:pre-wrap;border:1px solid;border-radius:6px;padding:12px;margin-top:16px}
+</style>
+</head>
+<body>
+<h1>Add a release</h1>
+<p class="hint">Goes into this server's DMM library and out to CometNet. Only add what you have the right to share:
+CometNet passes it to other servers, and it can't be taken back.</p>
+<form id="f" autocomplete="off" novalidate>
+  <label>Admin token<input type="password" id="token" required></label>
+  <label>Magnet link<textarea id="magnet" rows="3" required></textarea></label>
+  <label>Release name<input id="name" placeholder="Title 2024 2160p WEB-DL DDP5.1 H.265-GROUP">
+    <span class="hint">Filled from the magnet. Resolution, quality, codec, audio and language are read from this name, so put them in it.</span></label>
+  <div class="row">
+    <label>IMDb ID<input id="imdb_id" placeholder="tt1234567" required></label>
+    <label>Type<select id="media_type"><option value="movie">Movie</option><option value="series">Series</option></select></label>
+    <label>Size in GB<input id="size_gb" type="number" step="any" min="0"></label>
+    <label>Seeders (optional)<input id="seeders" type="number" min="0"></label>
+    <label class="tv" hidden>Season<input id="season" type="number" min="0"></label>
+    <label class="tv" hidden>Episode (empty: whole season)<input id="episode" type="number" min="0"></label>
+  </div>
+  <label><input type="checkbox" id="rights">I have the right to share this release</label>
+  <button type="submit">Check</button>
+  <button type="button" id="publish">Publish to DMM and CometNet</button>
+</form>
+<div id="out" role="status" hidden></div>
+<script>
+const $ = id => document.getElementById(id);
+const out = $("out");
+function say(text) { out.hidden = false; out.textContent = text; }
+$("magnet").addEventListener("input", () => {
+  const q = new URLSearchParams($("magnet").value.split("?")[1] || "");
+  if (q.get("dn")) $("name").value = q.get("dn");
+  if (+q.get("xl") > 0) $("size_gb").value = (q.get("xl") / 2 ** 30).toFixed(2);
+});
+$("media_type").addEventListener("change", () =>
+  document.querySelectorAll(".tv").forEach(e => e.hidden = $("media_type").value !== "series"));
+function missing() {
+  for (const [id, label] of [["token", "your admin token"], ["magnet", "the magnet link"], ["imdb_id", "the IMDb ID"]])
+    if (!$(id).value.trim()) { $(id).focus(); return "Fill in " + label; }
+  for (const id of ["size_gb", "seeders", "season", "episode"])
+    if ($(id).validity.badInput) { $(id).focus(); return "That isn't a number: " + id.replace("_gb", " in GB"); }
+  return "";
+}
+function body(publish) {
+  const num = id => $(id).value === "" || (id === "size_gb" && +$(id).value === 0) ? null : Number($(id).value);
+  return {magnet: $("magnet").value.trim(), imdb_id: $("imdb_id").value.trim(),
+    media_type: $("media_type").value, name: $("name").value, size_gb: num("size_gb"),
+    season: num("season"), episode: num("episode"), seeders: num("seeders"),
+    rights: $("rights").checked, publish};
+}
+async function send(publish) {
+  const problem = missing();
+  if (problem) return say(problem), null;
+  say(publish ? "Publishing…" : "Checking…");
+  try {
+    const r = await fetch("/api/newsubmit", {method: "POST",
+      headers: {"Content-Type": "application/json", Authorization: "Bearer " + $("token").value.trim()},
+      body: JSON.stringify(body(publish))});
+    const d = await r.json().catch(() => ({}));
+    if (r.ok && d.entry) return d;
+    say(r.status === 401 ? "That admin token isn't right"
+      : typeof d.detail === "string" ? d.detail : `It didn't work (error ${r.status})`);
+  } catch (err) { say("The server didn't answer: " + err.message); }
+  return null;
+}
+function describe(e) {
+  return `${e.title} (${e.year || "?"})` + (e.season == null ? "" : ` season ${e.season}` +
+    (e.episode == null ? "" : ` episode ${e.episode}`)) +
+    `\nRelease: ${e.name}\nResolution: ${e.resolution}\nSize: ${(e.size / 2 ** 30).toFixed(2)} GB\nHash: ${e.info_hash}`;
+}
+$("f").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const d = await send(false);
+  if (d) say(`Looks good.\n\n${describe(d.entry)}`);
+});
+$("publish").addEventListener("click", async () => {
+  if (!$("rights").checked) return say("Tick the box to say you have the right to share this");
+  $("publish").disabled = true;
+  const checked = await send(false);
+  if (checked) {
+    const what = describe(checked.entry);
+    if (!confirm(`Publish this? CometNet can't take it back.\n\n${what}`)) say(`Not published.\n\n${what}`);
+    else {
+      const d = await send(true);
+      if (d) say(`${d.dmm}. ${d.cometnet}.\n\n${what}`);
+    }
+  }
+  $("publish").disabled = false;
+});
+</script>
+</body>
+</html>

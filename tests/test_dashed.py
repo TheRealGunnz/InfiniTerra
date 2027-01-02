@@ -6,7 +6,7 @@ PACK = [CachedFile(i, f"show/{n}.mp4", size) for i, (n, size) in enumerate(
 
 def test_season_dash_episode_names():
     assert pick_file(PACK, None, 2, 1) is PACK[1]
-    assert pick_file(PACK, 3, 2, 1) is PACK[1]      # a wrong index doesn't win
+    assert pick_file(PACK, 3, 2, 1) is PACK[1]
     assert pick_file(PACK, None, 1, 1) is PACK[0]
     assert pick_file(PACK, None, 2, 7) is None and lacks_episode(PACK, 2, 7)
 

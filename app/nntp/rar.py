@@ -1,12 +1,3 @@
-"""RAR volume handling — Phase 3.
-Scene posts pack video into .rar/.r00.. or .partNN.rar volumes. When the
-video entry is stored uncompressed (pack_size == file_size — the common
-case for already-compressed video), its raw bytes sit contiguously across
-the concatenated volumes and stream exactly like a plain file.
-
-This module: orders volumes, merges their segment tables with per-volume
-base offsets, and parses RAR4/RAR5 headers to locate the video entry."""
-
 import re
 from dataclasses import dataclass
 
@@ -27,8 +18,6 @@ class RarEntry:
 
 
 def volume_sort_key(name: str) -> tuple:
-    """rar < r00 < r01… or part01.rar < part02.rar…
-    Names are often truncated mid-extension (…part001.r) — match loosely."""
     n = name.lower()
     m = re.search(r"\.part(\d+)\.r", n)
     if m:
@@ -45,7 +34,6 @@ def volume_sort_key(name: str) -> tuple:
 
 
 def rar_volumes(files: list[NzbFile]) -> list[NzbFile] | None:
-    """Return the ordered volume list if this post is RAR-packed, else None."""
     vols = [f for f in files
             if re.search(r"(\.part\d+\.r|\.r(ar|\d+)?$|\.\d{3}$)",
                          (f.name or "").lower())
@@ -58,8 +46,6 @@ def rar_volumes(files: list[NzbFile]) -> list[NzbFile] | None:
 
 
 def merge_volumes(vols: list[NzbFile]) -> tuple[NzbFile, list[int]]:
-    """Concat volumes into one pseudo-NzbFile; returns (file, vol_of_segment).
-    vol_of_segment[i] = volume index for segments[i]."""
     merged = NzbFile(name=vols[0].name, subject="merged-volumes")
     vol_idx = []
     for vi, f in enumerate(vols):
@@ -70,8 +56,6 @@ def merge_volumes(vols: list[NzbFile]) -> tuple[NzbFile, list[int]]:
 
 
 def parse_rar_heads(data: bytes) -> tuple[str, list[RarEntry]]:
-    """Parse RAR headers from the start of the concatenated stream.
-    Returns ("rar4"|"rar5", entries) — entries in header order."""
     if data[:7] == RAR4_MARK:
         return "rar4", _parse_rar4(data)
     if data[:8] == RAR5_MARK:
@@ -174,9 +158,6 @@ def _parse_rar5(data: bytes) -> list[RarEntry]:
 def pick_rar_video(entries: list[RarEntry],
                    season: int | None = None,
                    episode: int | None = None) -> RarEntry | None:
-    """Video entry for the requested episode inside a multi-entry archive.
-    S/E-aware: prefers an entry whose filename matches sNNeNN; falls back to
-    the largest stored video entry (movies / single-episode posts)."""
     vids = [e for e in entries
             if e.stored and VIDEO_EXT.search(e.name or "")
             and "sample" not in e.name.lower()]

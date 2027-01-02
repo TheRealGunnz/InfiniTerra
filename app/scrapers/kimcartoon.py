@@ -19,8 +19,6 @@ _GOGO = re.compile(r'iframe[^>]+src="(/gogo-player\.php\?ep=\d+&[^"]*)"')
 _MP_IFRAME = re.compile(r'iframe[^>]+src="(https://megaplay[^"]+)"')
 _DATAID = re.compile(r'data-mediaid="(\d+)"')
 
-# megaplay.buzz source-encryption — recovered from their e1-player bundle.
-# Constant client-side: AES-CBC, zero-padded key/IV, base64url ciphertext.
 _MP_KEY = b"i?LMTAx0Q6,:}50U".ljust(32, b"\x00")
 _MP_IV = b"W0;27ToaUpl_P%'c".ljust(16, b"\x00")
 
@@ -37,8 +35,6 @@ def _decrypt_sources(enc: str) -> dict | None:
 
 
 async def resolve_direct(client, page_url: str) -> str | None:
-    """Episode-page URL → m3u8. gogo-player → megaplay iframe →
-    getSourcesNew → AES-CBC decrypt."""
     try:
         r = await bounded_get(client, page_url, headers=_UA)
         m = _GOGO.search(r.text)
@@ -110,8 +106,6 @@ class KimCartoonScraper(Scraper):
                 html, re.I):
             items[title[1]] = title[0].strip() or items.get(title[1], title[1])
 
-        # the results page mixes real hits with sidebar/latest items —
-        # keep only entries whose title shares enough words with the query
         qw = set(re.findall(r"[a-z0-9]+", query.lower()))
         scored = []
         for url, title in items.items():
@@ -131,8 +125,6 @@ class KimCartoonScraper(Scraper):
                     slug = url.rstrip("/").rsplit("/", 1)[-1]
                     eps2 = {u: n for u, n in eps2.items()
                             if u.split("/")[-2].startswith(slug)}
-                    # exact episode only: falling back to "the first one listed"
-                    # served a different episode than the one asked for
                     pick = next((u for u, n in eps2.items() if n == episode), None)
                 except Exception:
                     continue
@@ -149,8 +141,6 @@ class KimCartoonScraper(Scraper):
         if out or not episode:
             return out
 
-        # fallback: stray episode posts on the results page — only trust
-        # ones whose slug plausibly matches the query
         qw = set(re.findall(r"[a-z0-9]+", query.lower()))
         eps = {u: int(n) for u, n in _EP_LINK.findall(html)}
         for u, n in list(eps.items())[:8]:

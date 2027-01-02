@@ -1,6 +1,3 @@
-"""Atlantic (atlantic.bz): its player reads one HLS master playlist per title,
-addressed by IMDb id, so there is nothing to search."""
-
 import hashlib
 import logging
 import re
@@ -12,14 +9,12 @@ from .base import Scraper, Torrent
 log = logging.getLogger(__name__)
 
 BASE = "https://vedge.cursed.st"
-# what the site's own player sends (user's report, 2027-01-01)
 HEADERS = {"Origin": "https://atlantic.bz", "Referer": "https://atlantic.bz/",
            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64; rv:153.0) Gecko/20100101 Firefox/153.0"}
 _SIZE = re.compile(r"RESOLUTION=(\d+)x(\d+)")
 
 
 def _label(width: int, height: int) -> str:
-    """By width too: a wide film's 1080p picture is only 800 lines high."""
     for name, w, h in (("2160p", 3800, 2000), ("1440p", 2500, 1400), ("1080p", 1900, 1000),
                        ("720p", 1200, 700)):
         if width >= w or height >= h:

@@ -12,14 +12,11 @@ _ASSETS = {"sky.js": "text/javascript", "filters.js": "text/javascript", "logo.s
            "apple-touch-icon.png": "image/png"}
 
 
-# Staging copy of the page (and its own assets) at /test/configure, for
-# overhauling without touching production; promote by copying it back over.
 _TEST_PAGE = _PAGE.parent / "test" / "configure.html"
 _TEST_STATIC = _TEST_PAGE.parent / "static"
 
 
 def _page() -> str:
-    """Names its script by the file's age, so browsers fetch a changed one."""
     age = int((_STATIC / "filters.js").stat().st_mtime)
     return _PAGE.read_text().replace('"/assets/filters.js"', f'"/assets/filters.js?v={age}"')
 
@@ -46,7 +43,6 @@ async def test_asset(name: str):
                         headers={"Cache-Control": "no-cache"})
 
 
-# registered before /{secret}/configure, which would otherwise take "test" as a secret
 @router.get("/test/configure", response_class=HTMLResponse, include_in_schema=False)
 async def test_configure():
     return HTMLResponse(_test_page(), headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})

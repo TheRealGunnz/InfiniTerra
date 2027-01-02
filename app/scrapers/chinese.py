@@ -1,11 +1,3 @@
-"""1lou (BT之家, www.1lou.me): a Chinese Xiuno forum that TorrentsDB reads,
-checked to work without an account (2026-12-28). Its search is a JSON API
-(search/api/search.php?q=); each topic page carries .torrent attachments
-(attach-download-<id>.htm), named after the release: one for a film, one an
-episode for a series. No magnets anywhere, so the info hash is read from the
-.torrent file itself, and kept, as an attachment never changes.
-Never raise: [] on failure."""
-
 import asyncio
 import html as _html
 import re
@@ -17,9 +9,6 @@ from .base import Scraper, Torrent, hash_from_torrent, parse_size
 from .regional import CHROME, Gate, _limited, _page, _resting
 from ..urlvalidate import bounded_get
 
-# the forums with films and series: 1 latest films, 3 HD films, 2 TV series,
-# 4 HD series, 10 documentaries and variety, 17 anime (the rest are cloud
-# drive links, music, games, books and the site's own)
 _FIDS = {"movie": {1, 3, 10, 17}, "series": {2, 4, 10, 17}}
 _MAX_TOPICS = 5
 _MAX_FILES = 10
@@ -33,10 +22,6 @@ _SIZE = re.compile(r"([\d.]+\s*[KMGT]B)\b", re.I)
 
 
 def _clean(fname: str) -> str:
-    """'Film.2023.1080p-GRP[1LOU.ME].torrent' / '...-GRP.mkv.bt.torrent' ->
-    'Film.2023.1080p-GRP'. The audio stays for the parser to read: most
-    releases here are the original with Chinese subtitles (中文字幕), so no
-    language is assumed."""
     t = re.sub(r"\.torrent$", "", fname, flags=re.I)
     t = re.sub(r"\[(?:www\.)?1lou\.[a-z]+\]", "", t, flags=re.I)
     t = re.sub(r"(\.(?:mkv|mp4|avi|ts|bt))+$", "", t, flags=re.I)
@@ -45,9 +30,7 @@ def _clean(fname: str) -> str:
 
 class OneLouScraper(Scraper):
     name = "onelou"
-    # one search a title, then a few topic pages and .torrent files
     gate = Gate(burst=6, every=1.0, patience=5.0)
-    # attachment id -> info hash (they never change); topic id -> (until, files)
     _hashes: dict[str, str] = {}
     _topics: dict[str, tuple[float, list[tuple[str, str]]]] = {}
 
@@ -55,8 +38,6 @@ class OneLouScraper(Scraper):
         self.base_url = base_url.rstrip("/")
 
     async def search(self, client, query, media_type, imdb_id=None, season=None, episode=None):
-        # the forum's search takes names, not episode codes; the season and
-        # episode asked pick the files inside each topic
         name = _EPISODE.sub("", query).strip()
         if not name:
             return []
@@ -84,8 +65,6 @@ class OneLouScraper(Scraper):
             if not tid.isdigit() or tid in seen or h.get("fid") not in fids:
                 continue
             low = subject.lower()
-            # every word of the name, each as a whole word (a name in Chinese
-            # characters only: the name itself)
             if words and not all(re.search(rf"(?<![a-z0-9]){re.escape(w)}(?![a-z0-9])", low)
                                  for w in words):
                 continue
@@ -135,7 +114,6 @@ class OneLouScraper(Scraper):
                 now = time.monotonic()
                 for k in [k for k, v in self._topics.items() if v[0] <= now]:
                     self._topics.pop(k, None)
-            # a series topic gains episodes as they air
             self._topics[tid] = (time.monotonic() + 3600, files)
         return files
 

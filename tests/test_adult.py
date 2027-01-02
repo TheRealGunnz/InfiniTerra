@@ -1,5 +1,3 @@
-"""Porn showing up for Cops S15E01 (2026-12-29)."""
-
 from app.parsing.adult import is_adult
 from app.parsing.matching import episode_matches, movie_matches
 from app.parsing.titles import parse_title
@@ -97,7 +95,7 @@ def test_sources_labels_and_adult_titles(tmp_path, monkeypatch):
     assert adult.adult_request(["Adult"]) and not adult.adult_request(["Action"])
     adult.block(["AB" * 20])
     assert adult.blocked("ab" * 20) and not adult.blocked("cd" * 20)
-    monkeypatch.setattr(adult, "_blocked", None)      # survives a restart
+    monkeypatch.setattr(adult, "_blocked", None)
     assert adult.blocked("AB" * 20)
 
 

@@ -1,5 +1,3 @@
-"""Cap/ordering semantics — stub scrapers + meta so the pipeline is offline."""
-
 import pytest
 
 from app import pipeline

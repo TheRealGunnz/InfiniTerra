@@ -1,5 +1,3 @@
-"""In-memory CometNet torrent store — hash-indexed, title-indexed, TTL."""
-
 import re
 import time
 from collections import defaultdict

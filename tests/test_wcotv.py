@@ -31,7 +31,6 @@ def _restore():
 @pytest.mark.parametrize("query,pages,season,episode,want", [
     ("The Wingfeather Saga", {"/anime/the-wingfeather-saga": PLAIN}, 1, 1, "-episode-1-leeli"),
     ("The Wingfeather Saga", {"/anime/the-wingfeather-saga": PLAIN}, 2, 1, "-season-2-episode-1-y"),
-    # season 1 named as such (2026-12-28)
     ("Courage the Cowardly Dog", {"/anime/courage-the-cowardly-dog": NAMED}, 1, 1,
      "-season-1-episode-1-a-night-at-the-katz-motel"),
     ("Courage the Cowardly Dog", {"/anime/courage-the-cowardly-dog": NAMED}, 2, 1,

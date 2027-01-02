@@ -6,6 +6,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from . import __version__
 from .auth import auth_warn, require_admin
+from .routes.submit import router as submit_router
+from .hlsfix import router as hlsfix_router
 from .routes import (api_pub_router, api_router, configure_router, nzbp_router,
                      playback_router, stremio_router)
 from .settings import get_settings
@@ -36,13 +38,11 @@ async def lifespan(app: FastAPI):
                     await dmm.ensure_fresh()
                 except Exception:
                     pass
-                # checks hourly; pulls DMM's changes once they're 6 hours old
                 await asyncio.sleep(3600)
 
         dmm_task = asyncio.create_task(_dmm_loop())
     import asyncio as _aio
     from .scrapers import cloudscrape
-    # keep Cloudflare clearances fresh so no user search waits for a solve
     warm_task = _aio.create_task(cloudscrape.warm_loop()) \
         if s.flaresolverr_url else None
     yield
@@ -67,7 +67,6 @@ MAX_BODY = 256 * 1024
 
 
 class BodyLimit:
-    """Refuses request bodies over MAX_BODY, declared or streamed."""
 
     def __init__(self, app):
         self.app = app
@@ -107,7 +106,6 @@ async def _too_large(send):
 
 
 def _show_own_messages() -> None:
-    """uvicorn only shows its own; what the filters removed is worth reading."""
     log = logging.getLogger("infiniterra")
     log.setLevel(logging.INFO)
     if not log.handlers:
@@ -142,6 +140,8 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.add_middleware(BodyLimit)
+    app.include_router(submit_router)
+    app.include_router(hlsfix_router)
     app.include_router(configure_router)
     app.include_router(stremio_router)
     app.include_router(playback_router)
@@ -193,7 +193,6 @@ def create_app() -> FastAPI:
 
     @app.get("/cometnet/search", dependencies=[Depends(require_admin)])
     async def cometnet_search(q: str, limit: int = 50):
-        """Title search over the cometnet store."""
         from .cometnet import get_node, remote
         if remote.remote_url():
             import httpx

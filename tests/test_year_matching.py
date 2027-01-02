@@ -1,6 +1,3 @@
-"""Strict year matching: a movie result whose name has no year is dropped,
-unless it was found by the title's IMDb id (2026-12-28, Peerflix's yearless
-Spanish/English releases of Ray Gunn were dropped)."""
 from app.filtering import engine
 from app.filtering.attrs import parse_file
 from app.filtering.config import FilterConfig
@@ -19,10 +16,10 @@ def test_yearless_names_pass_only_when_found_by_id():
                                                       "strict": True, "strictTypes": ["movie"]}})
     req = Request(type="movie", title="Ray Gunn", year=2026)
     streams = [
-        _s(1, "Ray Gunn Castellano-Ingles BD-Rip 1080p.mkv", True),    # found by id: kept
-        _s(2, "Ray Gunn BD-Rip 1080p.mkv", False),                      # by name, no year: dropped
-        _s(3, "Ray Gunn 1998 BD-Rip 1080p.mkv", True),                  # another year: dropped
-        _s(4, "Ray Gunn (2026) BluRay 1080p.mkv", False),               # the year: kept
+        _s(1, "Ray Gunn Castellano-Ingles BD-Rip 1080p.mkv", True),
+        _s(2, "Ray Gunn BD-Rip 1080p.mkv", False),
+        _s(3, "Ray Gunn 1998 BD-Rip 1080p.mkv", True),
+        _s(4, "Ray Gunn (2026) BluRay 1080p.mkv", False),
     ]
     out, _ = engine.run(f, req, streams, ["torbox"], ["peerflix"])
     assert sorted(s.id for s in out) == ["1", "4"]

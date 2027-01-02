@@ -1,14 +1,3 @@
-"""PixelDrain links in direct-source results, checked against PixelDrain's
-public file info (https://pixeldra.in/api, no key needed):
-
-- files that are gone, reported or locked behind a captcha are left out, as
-  are archives and other things that aren't video;
-- the rest take the file's real name and exact size. Providers often title
-  them "Pixeldrain 1080p", which names no film, so they were all thrown away
-  as another title.
-
-If PixelDrain can't be asked, the results are returned as they came."""
-
 import copy
 import logging
 import re
@@ -23,16 +12,13 @@ log = logging.getLogger(__name__)
 _LINK = re.compile(r"^https?://(?:www\.)?(?:pixeldrain\.(?:com|net|dev|in)|pixeldra\.in)"
                    r"/(?:api/file|u)/([A-Za-z0-9_-]+)/?(?:\?.*)?$")
 _INFO = "https://pixeldrain.com/api/file/{}/info"
-_BATCH = 100        # the API's own limit
-# refusals that belong to the file. The others (download and transfer limits)
-# count against whoever asks, so this server meeting one says nothing about
-# the viewer
+_BATCH = 100
 _LOCKED = {"file_rate_limited_captcha_required", "hotlink_detected",
            "virus_detected_captcha_required", "unavailable_for_legal_reasons"}
 _SITE_TAG = re.compile(r"^\s*\[+[^\[\]]*\.(?:com|net|org|in)\s*\]+[\s._-]*", re.I)
 _RESOLUTION = re.compile(r"(?<![a-z0-9])(?:2160|1440|1080|720|576|480)[pi](?![a-z0-9])|\b4k\b", re.I)
 _CACHE = TTLCache(ttl=10 * 60, maxsize=4096)
-_GONE = {}          # what is remembered for a file that doesn't exist
+_GONE = {}
 
 
 def file_id(url: str | None) -> str | None:
@@ -41,8 +27,6 @@ def file_id(url: str | None) -> str | None:
 
 
 async def _info(client: httpx.AsyncClient, ids: list[str]) -> dict[str, dict]:
-    """What PixelDrain says about each file. An id it couldn't be asked about
-    is left out; one it doesn't have is {}."""
     out = {i: hit for i in ids if (hit := _CACHE.get(i)) is not None}
     ask = [i for i in ids if i not in out]
     for start in range(0, len(ask), _BATCH):
@@ -74,8 +58,6 @@ def _usable(f: dict) -> bool:
 
 
 def _named(t, f: dict):
-    """A copy carrying the file's own name and size (the original is shared
-    with other requests)."""
     t = copy.copy(t)
     name = _SITE_TAG.sub("", str(f.get("name") or "")).strip()
     if name:
@@ -85,14 +67,11 @@ def _named(t, f: dict):
         t.title = name
     if isinstance(f.get("size"), int) and f["size"] > 0:
         t.size = f["size"]
-    # PixelDrain wants no headers, and the provider's Referer (another site's
-    # page) would only send the player through Stremio's proxy
     t.proxy_headers = None
     return t
 
 
 async def check(client: httpx.AsyncClient, torrents: list) -> list:
-    """The results, with the PixelDrain ones checked and named."""
     ids = {t.magnet: i for t in torrents if (i := file_id(t.magnet))}
     if not ids:
         return torrents
@@ -100,7 +79,7 @@ async def check(client: httpx.AsyncClient, torrents: list) -> list:
     out = []
     for t in torrents:
         f = info.get(ids.get(t.magnet))
-        if f is None:       # not PixelDrain's, or it couldn't be asked
+        if f is None:
             out.append(t)
         elif _usable(f):
             out.append(_named(t, f))

@@ -13,8 +13,6 @@ class DebridServiceEntry(BaseModel):
     apiKey: str
     storeName: str | None = None
     url: str | None = None
-    # Real-Debrid: look up what's cached through StremThru, which is sent the
-    # key. None (saved before this was offered) means no.
     cacheViaStremThru: bool | None = None
 
 
@@ -24,7 +22,6 @@ class UsenetServiceEntry(BaseModel):
     password: str = ""
     apiKey: str = ""
     url: str | None = None
-    # address the player uses when it differs from the one this server uses
     publicUrl: str | None = None
 
 
@@ -34,7 +31,6 @@ class IndexerManager(BaseModel):
     apiKey: str = ""
 
 
-# playback extras, with AIOStreams' names and defaults (UserData in db/schemas.ts)
 AUTO_PLAY_ATTRIBUTES = ("service", "cached", "addon", "proxied", "resolution", "quality",
                         "encode", "audioTags", "visualTags", "languages", "releaseGroup",
                         "type", "infoHash", "size")
@@ -74,14 +70,11 @@ class Preload(BaseModel):
 
 
 class UserConfig(BaseModel):
-    """Everything the configure page can set. Serialized to JSON, encrypted with
-    the server SECRET_KEY (Fernet) and embedded in manifest/stream URLs."""
 
     debridServices: list[DebridServiceEntry] = Field(default_factory=list)
     enableTorrent: bool = False
-    # for people with no debrid or usenet who don't want P2P: only results
-    # that play straight from a website
     directOnly: bool = False
+    torrentsOnly: bool = False
     emitRawStreams: bool = False
     disableUncached: bool = True
     resolutions: list[str] = Field(
@@ -99,8 +92,6 @@ class UserConfig(BaseModel):
     providers: list[str] = Field(
         default_factory=lambda: ["knaben", "tpb", "yts", "eztv", "nyaa", "therarbg"]
     )
-    # every source the server runs, now and later (not those needing the
-    # user's own key): providers is filled in again each time the config loads
     providersAll: bool = False
     languages: list[str] = Field(default_factory=lambda: ["en"])
     sort: str = "cached-resolution-seeders"
@@ -108,16 +99,14 @@ class UserConfig(BaseModel):
     zileanUrl: str | None = None
     torrentclawApiKey: str | None = None
     orionApiKey: str | None = None
-    # the user's own FebBox client (their files only)
     febboxClientId: str | None = Field(None, max_length=200)
     febboxClientSecret: str | None = Field(None, max_length=200)
-    febboxCookie: str | None = Field(None, max_length=4100)    # instead of the pair
+    febboxCookie: str | None = Field(None, max_length=4100)
+    stremyUrl: str | None = Field(None, max_length=500)
+    searchLibrary: bool = False
     prepareNextEpisode: bool = False
     enableCows247: bool = False
     forceCacheNextEpisode: bool = False
-    # None: the older rule (P2P whenever there's no debrid, or enableTorrent).
-    # True/False: P2P only without debrid or usenet, or, when True, as a
-    # fallback for a search where no debrid or usenet result is left
     p2pFallback: bool | None = None
     addonSources: list[dict] = Field(default_factory=list, max_length=50)
     usenetServices: list[UsenetServiceEntry] = Field(default_factory=list)
@@ -127,7 +116,6 @@ class UserConfig(BaseModel):
     @field_validator("newznabIndexers")
     @classmethod
     def _plain_keys(cls, v):
-        """A pasted API or RSS link becomes the key inside it."""
         from .usenet import newznab_key
         for idx in v:
             if isinstance(idx, dict) and isinstance(idx.get("apiKey"), str):
@@ -142,8 +130,6 @@ class UserConfig(BaseModel):
     sortKeys: list[str] = Field(
         default_factory=lambda: ["cached", "service", "quality", "group",
                                  "seeders", "preferred", "size"])
-    # the filters; None in configs saved before these settings existed, which
-    # are still described by the older ones above
     filtering: FilterConfig | None = None
     formatName: str | None = Field(None, max_length=15000)
     formatTitle: str | None = Field(None, max_length=15000)
@@ -152,7 +138,6 @@ class UserConfig(BaseModel):
     externalDownloads: bool = False
     hideErrors: bool = False
     statistics: Statistics = Field(default_factory=Statistics)
-    # which of the next episode's results "force" adds to the debrid service
     precacheSelector: str | None = Field(None, max_length=2000)
     precacheSingleStream: bool = True
     preloadStreams: Preload = Field(default_factory=Preload)
@@ -161,14 +146,21 @@ class UserConfig(BaseModel):
     def _every_provider(self):
         if self.providersAll:
             from .source_status import NEEDS_KEY, every_provider
-            # plus any keyed source the user ticked and gave a key for
             self.providers = every_provider() + [n for n in dict.fromkeys(self.providers)
                                                  if n in NEEDS_KEY]
+            if self.directOnly and not self.emitRawStreams:
+                from .source_status import SOURCES, A, T
+                self.providers = [n for n in self.providers
+                                  if n in SOURCES and SOURCES[n][1] not in (T, A)]
+        if self.torrentsOnly and not self.directOnly:
+            from .source_status import SOURCES, A, T
+            self.providers = [n for n in self.providers
+                              if n in SOURCES and SOURCES[n][1] in (T, A)]
         return self
 
     @field_serializer("filtering")
     def _dump_filtering(self, v: FilterConfig | None):
-        return v and v.dump()       # with the names the page and AIOStreams use
+        return v and v.dump()
 
     def filter_config(self) -> FilterConfig:
         return self.filtering or migrate(self)
@@ -176,8 +168,6 @@ class UserConfig(BaseModel):
 
 @lru_cache(maxsize=4096)
 def load_config(secret: str) -> "UserConfig | None":
-    """Resolve a URL path segment to a validated UserConfig.
-    Short ids hit the config store; long tokens are decrypted (cached)."""
     stored = cfgstore.load(secret)
     if stored is not None:
         try:

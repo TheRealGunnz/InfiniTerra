@@ -1,5 +1,3 @@
-"""Cinemeta: IMDB id -> canonical title, year, dates and episodes."""
-
 import re
 from dataclasses import dataclass, field
 
@@ -19,14 +17,13 @@ class MetaInfo:
     aliases: list[str] = field(default_factory=list)
     episodes: list[tuple[int, int]] = field(default_factory=list)
     year_end: int | None = None
-    runtime: int | None = None          # minutes
+    runtime: int | None = None
     genres: list[str] = field(default_factory=list)
     country: str | None = None
-    released: str | None = None         # dates are YYYY-MM-DD
+    released: str | None = None
     dvd_release: str | None = None
     tmdb_id: int | None = None
     tvdb_id: int | None = None
-    # (season, episode) -> (title, time of first airing)
     episode_info: dict[tuple[int, int], tuple[str | None, str | None]] = field(
         default_factory=dict)
 
@@ -37,7 +34,6 @@ def _int(v) -> int | None:
 
 
 def minutes(v) -> int | None:
-    """"181 min", "3h 1m", 45"""
     m = re.fullmatch(r"\s*(?:(\d+)\s*h\w*)?\s*(?:(\d+)\s*m?\w*)?\s*", str(v or ""))
     return (int(m[1] or 0) * 60 + int(m[2] or 0)) or None if m else None
 

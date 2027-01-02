@@ -1,5 +1,3 @@
-"""Comparing a release's title with the titles a film or show is known by."""
-
 import difflib
 import math
 import unicodedata
@@ -17,7 +15,6 @@ _SEPARATORS = [regex.compile(r"\s*[/|]\s*"),
 
 
 def normalise(title: str) -> str:
-    """One spelling for a title: plain lowercase letters and digits only."""
     t = unicodedata.normalize("NFD", title.translate(_FOLD))
     t = regex.sub("[\u0300-\u036f]", "", t).replace("&", "and")
     t = regex.sub(r"[^\p{L}\p{N}+]", "", t).lower()
@@ -31,7 +28,6 @@ def _process(s: str) -> str:
 
 
 def _lcs(a: str, b: str) -> int:
-    """Longest common subsequence, computed on the bits of one big number."""
     where: dict[str, int] = {}
     for i, c in enumerate(a):
         where[c] = where.get(c, 0) | 1 << i
@@ -68,8 +64,6 @@ def _partial(a: str, b: str) -> int:
 
 def best_match(title: str, titles: list[tuple[str, str | None]], threshold: float,
                contains: bool = False, limit: int = 0) -> tuple[bool, str | None]:
-    """Whether a normalised title is close enough to any known one, and the
-    language of the closest. `titles` holds (normalised title, language)."""
     titles = titles[:limit] if limit else titles
     if threshold == 1 and not contains:
         hit = next((t for t in titles if t[0] == title), None)
@@ -91,7 +85,6 @@ def best_match(title: str, titles: list[tuple[str, str | None]], threshold: floa
 
 
 class KnownTitles:
-    """The titles of what was asked for, prepared once per request."""
 
     def __init__(self, titles: list[tuple[str, str | None]]):
         self.plain = [t for t, _ in titles]
@@ -101,8 +94,6 @@ class KnownTitles:
                        / len(titles) > 0.2 for p in _SEPARATORS]
 
     def suffix(self, title: str, names) -> str | None:
-        """A country or year the name parser took out of the title, when the
-        title is only known with it ("Blade Runner 2049")."""
         base = normalise(title)
         if not base or not self.plain or base in self.set:
             return None

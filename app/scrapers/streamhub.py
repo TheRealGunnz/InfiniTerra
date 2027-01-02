@@ -1,8 +1,3 @@
-"""StreamHub (streamhub.treamz.me): one addon serving many direct-stream sites.
-Each site is asked on its own, by IMDb or Kitsu id, so each can be ticked and
-checked like any other source. Its results carry no release name, only a line
-about the voice or server, so one is made from the title asked for."""
-
 import asyncio
 import hashlib
 from urllib.parse import parse_qs, urljoin, urlsplit
@@ -18,7 +13,6 @@ from .base import Torrent
 
 BASE = "https://streamhub.treamz.me/sources%3D"
 
-# StreamHub's own grouping: heading -> (id, name, tag on results, language)
 GROUPS = {
     "Ukrainian": [
         ("animeon", "AnimeON", "AON", "Ukrainian"), ("uakino", "UAKino", "UAK", "Ukrainian"),
@@ -62,10 +56,8 @@ def about(stream: dict) -> str:
 
 
 def release_name(query: str, season, episode, stream: dict, label: str) -> str:
-    """"Name S01E02 1080p <label>": only what we know is so; the source's own
-    words (other seasons, voice lists) would be read as episode numbers."""
     text = f"{about(stream)} {stream.get('name') or ''}"
-    found = _RESOLUTION.findall(text)    # the last: "... 4K · 1080p" plays 1080p
+    found = _RESOLUTION.findall(text)
     pair = _SIZE_PAIR.search(text)
     resolution = found[-1] if found else f"{pair.group(1)}p" if pair else ""
     number = f"S{season or 1:02d}E{episode:02d}" if episode is not None else ""
@@ -74,27 +66,21 @@ def release_name(query: str, season, episode, stream: dict, label: str) -> str:
 
 
 def _stand_in(url: str) -> bool:
-    """atlantic.st "official" links are one 30-minute filler file, whatever the
-    title (measured 2027-01-01); the atlantic source has the real playlist."""
     u = urlsplit(url)
     return u.hostname == "atlantic.st" and "/official/" in u.path
 
 
 _LIMIT = re.compile(rb"(?i)error(?:\s+code:?)?(?:\s|<[^>]*>)*1027\b")
-_SPENT = TTLCache(ttl=600, maxsize=256)     # host -> over its daily allowance
+_SPENT = TTLCache(ttl=600, maxsize=256)
 
 
 def _refuses(status: int, body: bytes) -> bool:
-    """The proxy turns everything away: over its daily allowance (Cloudflare
-    says so as a line of text or a whole page), or a flat "nope"."""
     if status == 429:
         return bool(_LIMIT.search(body))
     return status == 403 and body.strip().lower() == b"nope"
 
 
 async def _spent(client, url: str, headers: dict | None) -> bool:
-    """A stream proxy that is refusing its links just now. Asked once per host,
-    and again after ten minutes, so its results come back when it recovers."""
     host = urlsplit(url).netloc
     hit = _SPENT.get(host)
     if hit is None:
@@ -110,16 +96,13 @@ async def _spent(client, url: str, headers: dict | None) -> bool:
 
 
 _DOOD = re.compile(r"(?:^|\.)(?:dood[a-z]*|d0{2,}d|ds2play|playmogo)\.[a-z]+$")
-# Cloudflare challenges a bare "Mozilla/5.0" there
 _BROWSER = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64; rv:153.0) Gecko/20100101 Firefox/153.0",
             "Accept": "text/html,application/xhtml+xml,*/*;q=0.8",
             "Accept-Language": "en-US,en;q=0.5"}
-_DELETED = TTLCache(ttl=6 * 3600, maxsize=4096)     # video page -> it's gone
+_DELETED = TTLCache(ttl=6 * 3600, maxsize=4096)
 
 
 async def _deleted(client, url: str) -> bool:
-    """A relay link to a DoodStream video that has been taken down: the relay
-    would only give up after 30 seconds, but the video's own page says so."""
     page = (parse_qs(urlsplit(url).query).get("e") or [""])[0]
     u = urlsplit(page)
     if u.scheme != "https" or not _DOOD.search(u.hostname or ""):

@@ -38,7 +38,7 @@ def test_copies_of_a_torrent_are_combined():
                                                       "p2p": "single_result"}), kept, ["one", "two"])
     assert best.provider == "one" and best.seeders == 50 and best.size == 100
     assert best.languages == ["en", "fr"]
-    assert a.seeders == 5 and a.size is None        # the cached original is untouched
+    assert a.seeders == 5 and a.size is None
 
 
 def test_copies_stay_when_duplicates_are_kept():

@@ -1,11 +1,7 @@
-"""Minimal yEnc decoder — decode one article body into raw bytes.
-Strips =ybegin/=ypart/=yend control lines; `=` escape pairs; CR/LF."""
-
 from __future__ import annotations
 
 
 def decode(body: bytes) -> bytes | None:
-    """Decode a yEnc-encoded article body. None on malformed input."""
     out = bytearray()
     i = 0
     n = len(body)
@@ -40,7 +36,6 @@ def decode(body: bytes) -> bytes | None:
 
 
 def meta(body: bytes) -> dict:
-    """Parse ybegin/ypart parameters out of an article body without decoding."""
     info = {}
     for line in body.split(b"\n")[:6]:
         line = line.strip()

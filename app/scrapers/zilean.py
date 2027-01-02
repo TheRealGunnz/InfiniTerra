@@ -1,7 +1,3 @@
-"""Zilean — self-hosted DMM-hashlist indexer (https://github.com/iPromKnight/zilean).
-POST /dmm/search — every hash is one a debrid user already verified cached,
-so hits have an outsized chance of being ⚡ on the user's service too."""
-
 import httpx
 
 from ..urlvalidate import revalidated_get, url_allowed
@@ -35,8 +31,6 @@ class ZileanScraper(Scraper):
                 continue
             out.append(Torrent(
                 info_hash=h,
-                # newer Zilean names it raw_title (seen 2026-12-27); without it
-                # every result had no name and the title check dropped them all
                 title=it.get("raw_title") or it.get("filename") or it.get("title") or "",
                 size=parse_size(it.get("size")),
                 seeders=None,

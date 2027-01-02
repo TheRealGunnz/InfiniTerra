@@ -1,18 +1,3 @@
-"""Monthly source audit (first run by hand 2026-12-27; a systemd timer runs it
-on the 1st of each month: infiniterra-audit.timer).
-
-Every source searches several known titles the way the pipeline asks them
-(including the local-language titles regional sources get); every result is
-graded (valid hash, on-title, seeders, size) and direct-stream links must
-actually play. Catches what the status board can't: a site redesign that
-still returns "results" whose names or links are junk.
-
-A full run leaves its summary for the Discord bot, which posts it in
-#monthly-audit and has it deleted here (app/audit_store.py: nothing builds
-up but last month's grades). Naming sources runs just those and only prints
-the summary, for testing. Read-only otherwise. Usage:
-    .venv/bin/python -I tools/source_audit.py [source ...]
-"""
 import asyncio
 import datetime as dt
 import json
@@ -26,21 +11,21 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 os.chdir(ROOT)
 
-import httpx  # noqa: E402
+import httpx
 
-from app import audit_store  # noqa: E402
-from app import source_status as ss  # noqa: E402
-from app.metadata.localized import SOURCE_LANGS, local_names  # noqa: E402
-from app.parsing.matching import episode_matches, movie_matches, title_matches  # noqa: E402
-from app.parsing.titles import parse_title  # noqa: E402
-from app.playcheck import any_plays  # noqa: E402
-from app.scrapers.runner import RUNNER  # noqa: E402
-from app.settings import get_settings  # noqa: E402
+from app import audit_store
+from app import source_status as ss
+from app.metadata.localized import SOURCE_LANGS, local_names
+from app.parsing.matching import episode_matches, movie_matches, title_matches
+from app.parsing.titles import parse_title
+from app.playcheck import any_plays
+from app.scrapers.runner import RUNNER
+from app.settings import get_settings
 
 
-M = lambda n, i, y: dict(name=n, kind="movie", imdb=i, s=None, e=None, year=y)  # noqa: E731
-S = lambda n, i, s, e: dict(name=n, kind="series", imdb=i, s=s, e=e, year=None)  # noqa: E731
-A = lambda n, i, alias=None, s=None, e=None: dict(  # noqa: E731
+M = lambda n, i, y: dict(name=n, kind="movie", imdb=i, s=None, e=None, year=y)
+S = lambda n, i, s, e: dict(name=n, kind="series", imdb=i, s=s, e=e, year=None)
+A = lambda n, i, alias=None, s=None, e=None: dict(
     name=n, kind="anime", imdb=i, s=s, e=e, year=None, alias=alias)
 
 OPP, SHAW = M("Oppenheimer", "tt15398776", 2023), M("The Shawshank Redemption", "tt0111161", 1994)
@@ -48,7 +33,6 @@ DUNE2, INTOUCH = M("Dune: Part Two", "tt15239678", 2024), M("The Intouchables", 
 BB, SEV = S("Breaking Bad", "tt0903747", 1, 1), S("Severance", "tt11280740", 2, 1)
 OP, FRIEREN = A("One Piece", "tt0388629"), A("Frieren", "tt22248376", alias="Sousou no Frieren")
 GEN = [OPP, SHAW, BB, SEV]
-# titles the user checked on each site by hand (2026-12-28)
 GHOST, DEADPOOL = M("Ghost Soldier", "tt38686316", 2026), M("Deadpool & Wolverine", "tt6263850", 2024)
 CASES = {
     "eztv": [BB, SEV], "yts": [OPP, SHAW],
@@ -76,9 +60,9 @@ CASES = {
     **dict.fromkeys(["hdhub4u", "4khdhub", "hdhub"], [GHOST, OPP]),
     "cinejoy": [OPP, BB],
     "vidrock": [DEADPOOL],
-    "orion": [OPP],     # 100 links a day: one title
+    "orion": [OPP],
 }
-from app.scrapers.streamhub import STREAMHUB  # noqa: E402
+from app.scrapers.streamhub import STREAMHUB
 DIRECT = {"kimcartoon", "wcotv", "anipm", "miruro", "hdhub", *RUNNER, *STREAMHUB}
 
 
@@ -161,7 +145,7 @@ async def run_case(name, c):
                 off=[t.title[:90] for t in ts if t not in rel][:4])
 
 
-_ONE_AT_A_TIME = asyncio.Lock()     # Torrentio 429s when asked many at once
+_ONE_AT_A_TIME = asyncio.Lock()
 
 
 async def audit(name, sem):
@@ -194,7 +178,6 @@ async def _audit(name, sem):
 
 
 def grade(name, cases):
-    """("ok" | "degraded" | "failing", reasons)."""
     run = [c for c in cases if "n" in c]
     if not run:
         skipped = [c.get("skipped") or c.get("error") for c in cases]
@@ -261,7 +244,6 @@ async def main():
     previous = None if partial else audit_store.last_grades()
     text = summary(report, grades, previous)
     if partial:
-        # testing: the details too, nothing saved
         for n, cs in report.items():
             for c in cs:
                 if "n" in c:

@@ -11,7 +11,6 @@ from app.config_model import UserConfig
 
 @pytest.fixture
 def net(monkeypatch):
-    """Answers by host; keeps every request made."""
     seen, hosts = [], {}
 
     def h(req):
@@ -57,8 +56,6 @@ def store(monkeypatch, tmp_path):
 
 
 def test_the_button_leaves_standard_sources_alone(net, store):
-    """Their dots come from the status board on the page; the button
-    searches nothing for them however often it is pressed."""
     rows, made, _ = store
     rows.update(tpb=status(True), x1337x=status(False))
     got = run(providers=["tpb", "x1337x", "eztv", "zilean", "dmm", "cometnet", "orion"])
@@ -68,8 +65,6 @@ def test_the_button_leaves_standard_sources_alone(net, store):
 
 def test_rest_between_checks_whoever_asks(store):
     rows, made, _ = store
-    # a pass rests 2 hours: one that passed a 30-minute retry is checked again
-    # by the next 3-hourly round, 2.5 hours on (eztv)
     rows.update(yts=status(True, age=90 * 60), tpb=status(False, age=20 * 60),
                 bt4g=status(False, age=30 * 60), nyaa=status(True, age=3 * 3600),
                 eztv=status(True, age=150 * 60))
@@ -92,7 +87,6 @@ def test_a_check_only_asks_whether_the_site_answers(monkeypatch):
         return httpx.Response(codes["eztv" if "eztv" in str(request.url) else "yts"])
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
     ss._pinged.__init__(60, 8)
-    # a rate limit is still an answer; a server error isn't
     assert asyncio.run(ss.ping("yts")) == (True, "")
     assert asyncio.run(ss.ping("eztv")) == (False, "HTTP 502")
     assert all(u.count("/") == 3 and u.endswith("/") for u in asked), "no searches"
@@ -112,7 +106,6 @@ def test_board_endpoints_and_member_key(store, monkeypatch):
     c = TestClient(create_app())
     listed = {x["id"]: x for x in c.get("/api/sources").json()["sources"]}
     assert listed["tpb"]["label"] == "The Pirate Bay" and listed["orion"]["needsKey"]
-    # only the status board, with its token, starts checks
     ask = lambda **h: c.post("/api/sources/check", json={"sources": ["orion"]}, headers=h)
     assert ask().status_code == 403
     monkeypatch.setattr(s, "status_token", "board")
@@ -126,13 +119,11 @@ def test_board_endpoints_and_member_key(store, monkeypatch):
     assert codes("member") == (True, 401)
     assert codes("admin") == (True, 200)
     assert codes("wrong") == (False, 401)
-    # the formatter preview is open, like the sort example
     assert c.post("/api/format-preview", json={}).status_code == 200
 
 
 @pytest.mark.parametrize("page", ["configure.html", "test/configure.html"])
 def test_the_pages_list_the_sources_as_the_status_board_does(page):
-    # every source, in the board's groups and order, under the board's labels
     import json
     import re
     from pathlib import Path
@@ -141,14 +132,21 @@ def test_the_pages_list_the_sources_as_the_status_board_does(page):
     listed = [(g, re.findall(r'"([^"]+)"', ids))
               for g, ids in re.findall(r'\["([^"]+)", \[(.*?)\]\]', groups, re.S)]
     labels = json.loads(re.search(r"const PROVIDER_LABELS = (\{.*?\});", text).group(1))
-    # every source, whatever logins this server has (statuses() leaves out
-    # the ones it can't use), in the board's order
     board = sorted(({"id": n, "label": label, "group": group}
                     for n, (label, group) in ss.SOURCES.items()), key=ss._board_order)
     heads = {"Torrents": "Torrent sites"}
     want: dict[str, list[str]] = {}
     for r in board:
         want.setdefault(heads.get(r["group"], r["group"]), []).append(r["id"])
+    direct = [r for r in board if r["group"] not in (ss.T, ss.A)]
+
+    def lang(r):
+        v = ss.LANGUAGE.get(r["id"])
+        return "Spanish/Latino" if v in ("Spanish", "Latino") else v or "English"
+
+    want = {g: ids for g, ids in want.items() if g in ("Torrent sites", ss.A)}
+    for r in sorted(direct, key=lambda r: (lang(r) != "English", lang(r), r["label"].casefold())):
+        want.setdefault(lang(r), []).append(r["id"])
     assert listed == list(want.items())
     assert labels == {r["id"]: r["label"] for r in board}
 

@@ -1,15 +1,3 @@
-"""1337x — official mirrors (per 1337x-status.org PGP-signed list).
-Search rows carry title/seeds/size; the magnet only lives on each torrent's
-detail page, so we fetch a bounded number concurrently.
-NOTE: 1337x sits behind Cloudflare anti-bot — under sustained attack they
-challenge/ban aggressively; this scraper is best-effort.
-
-Rows are kept only when their name holds every word of the title, and the
-year or episode asked for ranks first, before the detail pages are opened:
-1337x.la (a copy of the site, added 2026-12-27) matches ANY word of a search
-and doesn't rank by relevance, so it is searched with the title's most
-distinctive word alone and its rows are sorted out here."""
-
 import asyncio
 import html
 import re
@@ -22,7 +10,6 @@ import urllib.parse
 
 _MIRRORS = ("1337x.tube", "1337x.la", "1337x.to", "1337x.st", "x1337x.ws",
             "x1337x.eu", "x1337x.se", "x1337x.cc")
-# mirrors whose search matches any one word: searched by one word instead
 _ANY_WORD = {"1337x.la"}
 _STOP = {"the", "a", "an", "and", "of", "&"}
 _YEAR = re.compile(r"(19|20)\d\d")
@@ -41,8 +28,6 @@ class X1337xScraper(Scraper):
 
     def __init__(self, mirrors=_MIRRORS):
         self.mirrors = list(mirrors)
-        # one request per page for a whole title search: the queries for a
-        # title ("Name 2024", "Name") can come down to the same one-word search
         self._pages: dict[str, asyncio.Future] = {}
 
     async def _page(self, client, url: str) -> str | None:
@@ -106,8 +91,6 @@ def _words(text: str) -> list[str]:
 
 
 class _Wanted:
-    """What a search asks for: the title's words (all needed), and the year,
-    episode or season (ranked first; another year or episode is dropped)."""
 
     def __init__(self, query: str):
         words = _words(query)
@@ -118,17 +101,12 @@ class _Wanted:
         elif len(words) > 1 and (m := _SEASON.fullmatch(words[-1])):
             words.pop(); self.season = int(m[1])
         self.title = [w for w in words if w not in _STOP] or words
-        # for an any-word search: the two longest title words, tried in turn
-        # (a long word is usually a rare one), each only if the last found
-        # nothing
         long = sorted(dict.fromkeys(w for w in self.title if len(w) >= 4), key=len, reverse=True)
-        # then the whole search, which sometimes has it on the first page
         self.one_words = list(dict.fromkeys([*long[:2], query]))
 
     def score(self, name: str) -> int | None:
         w = _words(name)
         have = set(w)
-        # release names start with the title (after a "[group]" tag, if any)
         lead = [x for x in _words(re.sub(r"^\s*[\[(][^\])]*[\])]", "", html.unescape(name)))
                 if x not in _STOP]
         if lead[:len(self.title)] != self.title:
@@ -142,8 +120,6 @@ class _Wanted:
             return None
         if self.season is not None and seasons and self.season not in seasons:
             return None
-        # an episode search wants an episode or a season pack, not a film or
-        # an app that shares the title's words
         if self.season is not None and not seasons and not have & {"season", "complete"}:
             return None
         return (2 if self.ep and self.ep in eps else 0) \
@@ -158,7 +134,6 @@ class _Wanted:
 
 
 def _parse_rows(html: str):
-    """(detail_path, title, seeds) — 1337x table-list rows."""
     out = []
     for m in _ROW.finditer(html):
         try:

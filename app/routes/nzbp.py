@@ -1,7 +1,3 @@
-"""NZB playback — streams usenet video over NNTP through our own engine.
-URL: /{secret}/playback/nzb/{token} where token is base64url JSON
-{u: nzb_url, p: provider_index, f: file_idx}."""
-
 import asyncio
 import base64
 import json
@@ -24,7 +20,6 @@ from ..urlvalidate import url_allowed
 
 
 def _vol_bases(merged, vol_idx) -> list[int]:
-    """Estimated decoded base per volume — refined as segments are fetched."""
     nvol = max(vol_idx) + 1
     est = []
     for vi in range(nvol):
@@ -122,7 +117,6 @@ async def easy_playback(secret: str, token: str, request: Request):
 
 @router.get("/{secret}/playback/febbox/{fid}")
 async def febbox_playback(secret: str, fid: int, request: Request):
-    """A file on the user's own FebBox: a fresh link each time it is played."""
     from fastapi.responses import RedirectResponse
     from .. import febbox
     from .stremio import _throttle
@@ -135,6 +129,29 @@ async def febbox_playback(secret: str, fid: int, request: Request):
         url = await febbox.play_url(login, fid)
     except febbox.FebBoxError as e:
         raise HTTPException(502, str(e))
+    return RedirectResponse(url, status_code=302)
+
+
+@router.get("/{secret}/playback/tblib/{uid}")
+async def torbox_library_playback(secret: str, uid: int, request: Request,
+                                  s: str = "", e: str = ""):
+    from fastapi.responses import RedirectResponse
+    from .. import library_source
+    from ..nzb_services import TorboxUsenet
+    from .stremio import _throttle
+    _throttle(request.client.host if request.client else "?", rpm=120)
+    config = load_config(secret)
+    key = config and library_source.torbox_key(config)
+    if not key:
+        raise HTTPException(404)
+
+    class _Entry:
+        apiKey = key
+    season, episode = (int(x) if x.isdigit() else None for x in (s, e))
+    async with httpx.AsyncClient(timeout=20) as client:
+        url = await TorboxUsenet(_Entry).download_link(client, uid, season, episode)
+    if not url:
+        raise HTTPException(502, "TorBox gave no link for this download")
     return RedirectResponse(url, status_code=302)
 
 
@@ -186,10 +203,6 @@ async def direct_playback(secret: str, token: str, request: Request):
                 target = await resolver(client, url)
             if target and resolver is not resolve_embed \
                     and (".m3u8" in target or "media.settlar.io" in target):
-                # relative URIs inside playlists resolve against whatever url
-                # the player thinks is the origin — a redirect here makes them
-                # boomerang back to us. serve a rewritten playlist instead:
-                # tiny server-side fetch, media bytes still flow cdn->client.
                 import re as _re
                 from urllib.parse import urljoin as _uj
                 ref = ("https://embed.settlar.io/" if "settlar" in target
@@ -233,7 +246,6 @@ _SVC_LOCKS = _TTL(ttl=3600, maxsize=2048)
 
 @router.get("/{secret}/playback/nzbsvc/{token}")
 async def nzb_service_playback(secret: str, token: str, request: Request):
-    """Hands the NZB to a usenet service and redirects to its stream URL."""
     from fastapi.responses import RedirectResponse
 
     from ..nzb_services import build_nzb_service
@@ -406,7 +418,6 @@ async def nzb_playback(secret: str, token: str, request: Request):
 
 
 def _parse_range(header, total):
-    """Returns (start, end) — end is exclusive. None start = whole file."""
     if not header or not total:
         return (0, total)
     if not header.startswith("bytes="):
@@ -430,5 +441,4 @@ def _parse_range(header, total):
 
 
 def _estimate_total(nzb_file) -> int:
-    """ybegin.size was unavailable — estimate decoded from encoded size."""
     return int(sum(s.enc_size for s in nzb_file.segments) * 0.75)

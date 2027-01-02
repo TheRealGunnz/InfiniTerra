@@ -1,7 +1,3 @@
-"""Newznab indexer — standard /api?t=search JSON/XML used by NZBGeek,
-DrunkenSlug, NZBHydra2 and every newznab-compatible indexer.
-Yields NZB URLs for the usenet emission path (not infoHash torrents)."""
-
 import xml.etree.ElementTree as ET
 
 import httpx
@@ -45,8 +41,6 @@ class NewznabScraper:
         return _parse_xml(r.text, self.name)
 
     def _check_json(self, res):
-        """Newznab errors come as {"error": {"@attributes": {code, description}}}
-        or as {"code": ..., "description": ...}."""
         if not isinstance(res, dict):
             return
         err = res.get("error")

@@ -1,5 +1,3 @@
-# FlareSolverr-compatible solver (Byparr) for InfiniTerra only; AIOS has its own.
-# InfiniTerra reaches it through INFINITERRA_FLARESOLVERR_URL=http://localhost:8191/v1
 name: infiniterra-flaresolverr
 services:
   flaresolverr:

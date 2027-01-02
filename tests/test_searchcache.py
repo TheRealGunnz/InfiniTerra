@@ -1,4 +1,3 @@
-"""The shared answer cache and the per-source pace (2026-12-24)."""
 import asyncio
 import os
 import time
@@ -43,7 +42,7 @@ def test_saved_answers_survive_a_restart(tmp_path):
     t = got["k1"].results[0]
     assert (t.info_hash, t.title, t.languages, t.provider) == ("a" * 40, "Show S01E01 1080p",
                                                                 ["English"], "knaben")
-    assert t.age and t.age > 1000           # worked out again from the date
+    assert t.age and t.age > 1000
     assert not got["k2"].ok
     assert c.total > 0
 
@@ -93,12 +92,11 @@ def test_keys_share_what_can_be_shared():
     k = searchcache.key_for
     a = k(Src(), "Show", "series", "tt1", 1, 1, query_only=True, by_id=False)
     b = k(Src(), "show ", "series", "tt1", 1, 2, query_only=True, by_id=False)
-    assert a == b                    # the words alone, every episode
+    assert a == b
     assert k(Src(), "Show", "series", "tt1", 1, 1, False, False) != \
         k(Src(), "Show", "series", "tt1", 1, 2, False, False)
     assert k(Src(), "x", "series", "tt1", 1, 1, False, True) == \
-        k(Src(), "y", "series", "tt1", 1, 1, False, True)       # by id
-    # a source someone set up themselves never shares with others
+        k(Src(), "y", "series", "tt1", 1, 1, False, True)
     assert a != k(Src(base_url="https://mine"), "Show", "series", "tt1", 1, 1, True, False)
 
 
@@ -117,14 +115,14 @@ def test_freshness_follows_the_age_of_the_title():
 
 def test_the_pace_holds_users_back_briefly_and_refreshes_more():
     pacing._budgets.clear()
-    b = pacing.budget("sktorrent")           # 3 at once, then one every 3 s
+    b = pacing.budget("sktorrent")
     assert asyncio.run(pacing.take("sktorrent"))
-    assert pacing.spare("sktorrent") is False  # refreshes leave the last 2 to users
+    assert pacing.spare("sktorrent") is False
     assert asyncio.run(pacing.take("sktorrent")) and asyncio.run(pacing.take("sktorrent"))
     t0 = time.monotonic()
-    assert asyncio.run(pacing.take("sktorrent")) is False   # 3 s away: not waited for
+    assert asyncio.run(pacing.take("sktorrent")) is False
     assert time.monotonic() - t0 < 0.1
-    assert asyncio.run(pacing.take("dmm"))                  # ours: no limit
+    assert asyncio.run(pacing.take("dmm"))
     assert b.burst == 3
 
 
@@ -163,9 +161,8 @@ def test_the_next_user_and_episode_come_from_the_cache(monkeypatch):
     assert asked >= 1
     pipeline.stream_cache._data.clear()
     asyncio.run(pipeline.get_streams(cfg, "series", "tt0000002:1:1", "u2"))
-    assert len(calls) == asked               # nobody asked the site again
+    assert len(calls) == asked
     asyncio.run(pipeline.get_streams(cfg, "series", "tt0000002:1:2", "u3"))
-    # the next episode: only its own "Show S01E02"; "Show S01" and "Show" are saved
     assert calls[asked:] == ["Show S01E02"]
 
 

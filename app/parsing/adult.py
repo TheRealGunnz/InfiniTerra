@@ -1,7 +1,3 @@
-"""Keeps adult releases out of film and series results. A marker the request
-itself carries ("xXx", an episode called "The One with the Free Porn") does
-not count against a release."""
-
 import re
 from pathlib import Path
 
@@ -21,8 +17,6 @@ def _words(s: str) -> str:
 
 
 def is_adult(names, asked=()) -> bool:
-    """True when any of the release's names (torrent, folder, file) carries an
-    adult marker that none of the asked titles does."""
     allowed = set()
     for a in asked:
         allowed.update(m.group().replace(" ", "") for m in _MARKERS.finditer(_words(a or "")))
@@ -30,8 +24,6 @@ def is_adult(names, asked=()) -> bool:
                for n in names if n for m in _MARKERS.finditer(_words(n)))
 
 
-# categories as the sources name them: "XXX", "Porn", The Pirate Bay's 5xx and
-# Newznab's 6000s are passed in by the parser that knows the numbering
 def adult_category(label) -> bool:
     return bool(re.search(r"xxx|porn|\badult\b|hentai", str(label or ""), re.I))
 
@@ -47,8 +39,6 @@ def adult_request(genres) -> bool:
     return any(str(g).strip().lower() in _GENRES for g in genres or [])
 
 
-# releases a source filed as adult. Remembered, so that the same release found
-# elsewhere under an innocent name, or played from an old link, stays blocked
 _FILE = Path("data/adult-hashes.txt")
 _blocked: set[str] | None = None
 
@@ -77,4 +67,4 @@ def block(hashes) -> None:
         with _FILE.open("a") as f:
             f.write("".join(h + "\n" for h in sorted(new)))
     except OSError:
-        pass  # still blocked until the next restart
+        pass

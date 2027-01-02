@@ -1,4 +1,3 @@
-// Animated sky from the infiniterra.live landing page (its static/app.js).
 (() => {
   "use strict";
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");

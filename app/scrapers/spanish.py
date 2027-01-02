@@ -1,12 +1,3 @@
-"""Spanish-language sites that Torrentio, Peerflix and TorrentClaw read, each
-checked to work without an account (2026-12-24): PelisPanda (a JSON API),
-Cinecalidad (Latin American Spanish) and MejorTorrent (behind Cloudflare, so
-through FlareSolverr). DonTorrent and WolfTorrent share MejorTorrent's
-catalogue but hand files out only after a proof-of-work, a captcha and a
-per-address download limit, so MejorTorrent stands for all three. Films only:
-these sites name series in Spanish, by season, in ways the matcher can't read.
-Never raise: [] on failure."""
-
 import asyncio
 import html as _html
 import re
@@ -27,9 +18,6 @@ def _language(text: str) -> list[str]:
 
 
 class PelisPandaScraper(Scraper):
-    """PelisPanda (pelispanda.org): its site runs on a JSON API; a search
-    names each film's slug, and the film's entry lists its downloads, each a
-    magnet with quality and size."""
     name = "pelispanda"
     gate = Gate(burst=4, every=1.0)
 
@@ -75,9 +63,6 @@ class PelisPandaScraper(Scraper):
 
 
 class CinecalidadScraper(Scraper):
-    """Cinecalidad (cinecalidad.am): Latin American Spanish films. The search
-    finds the film's page; each "?download=" link on it opens a page whose
-    button holds a magnet, named in its dn."""
     name = "cinecalidad"
     gate = Gate(burst=4, every=1.5)
 
@@ -94,13 +79,8 @@ class CinecalidadScraper(Scraper):
             return []
         base = re.escape(self.base_url)
         films = list(dict.fromkeys(re.findall(base + r"/ver-pelicula/[a-z0-9-]+/", page)))
-        # the page also lists unrelated films (sidebar, "related"): keep the
-        # ones whose address shares a title word, or "Dune Part Two" opened
-        # Enola Holmes 2 (audit 2026-12-27)
         words = {w for w in re.findall(r"[a-z0-9]+", q.lower()) if len(w) > 2} or \
             set(re.findall(r"[a-z0-9]+", q.lower()))
-        # most of the title's words: "parte" alone matched "Misión Imposible
-        # ... parte uno" for "Duna: Parte dos"
         need = max(1, -(-len(words) // 2))
         films = [f for f in films
                  if len(words & set(f.rstrip("/").rsplit("/", 1)[-1].split("-"))) >= need]
@@ -132,13 +112,8 @@ class CinecalidadScraper(Scraper):
 
 
 class MejorTorrentScraper(Scraper):
-    """MejorTorrent (mejortorrent.eu, numbered www hosts): behind a Cloudflare
-    check, so pages come through FlareSolverr (one solve serves an hour). A
-    search lists film pages; each links one .torrent, whose info hash is read
-    from the file. The file is named "214840-Oppenheimer--2023---BluRay-720p"."""
     name = "mejortorrent"
     gate = Gate(burst=3, every=3.0, patience=1.0)
-    # Cloudflare asks again when many pages come at once: two at a time
     at_once = asyncio.Semaphore(2)
 
     def __init__(self, base_url: str):
@@ -149,7 +124,6 @@ class MejorTorrentScraper(Scraper):
             return []
         q = urllib.parse.quote_plus(re.sub(r"\s+\b(19|20)\d{2}\b$", "", query).strip())
         page = await cf_page(f"{self.base_url}/busqueda?q={q}")
-        # the page also links other films (popular, latest): keep the ones named
         words = [w for w in re.findall(r"[a-z0-9]+", query.lower()) if len(w) > 1
                  and w not in ("the", "an", "of", "and")
                  and not re.fullmatch(r"(19|20)\d{2}", w)][:3]
@@ -171,7 +145,6 @@ class MejorTorrentScraper(Scraper):
             name = urllib.parse.unquote(url.rsplit("/", 1)[-1])[:-len(".torrent")]
             name = re.sub(r"^\d+-", "", name)
             name = re.sub(r"\s+", " ", name.replace("-", " ")).strip()
-            # the page gives no size
             return Torrent(info_hash=h, title=name, size=None, seeders=None,
                            tracker="mejortorrent", languages=["Spanish"])
         got = await asyncio.gather(*(one(p) for p in films[:4]))
@@ -193,7 +166,6 @@ _LM_LANG = {"latino": "Latino", "ingles": "English", "inglés": "English", "engl
 
 
 def _lm_languages(label: str) -> list[str]:
-    """'Latino - Ingles - Portugues' or 'Latino/Inglés' -> our language names."""
     out = [_LM_LANG.get(w.strip().lower()) for w in re.split(r"[-/,|]", label or "")]
     return list(dict.fromkeys(x for x in out if x)) or ["Latino"]
 
@@ -206,8 +178,6 @@ _ES_TITLES: dict[str, list[str]] = {}
 
 
 async def _spanish_titles(client, imdb_id: str, media_type: str) -> list[str]:
-    """A film's or show's Latin American and Spain titles, from TMDB; needs
-    the host's TMDB key (INFINITERRA_TMDB_API_KEY), else none."""
     from ..settings import get_settings
     key = get_settings().tmdb_api_key
     if not key or not re.fullmatch(r"tt\d+", imdb_id or ""):
@@ -234,9 +204,6 @@ async def _spanish_titles(client, imdb_id: str, media_type: str) -> list[str]:
 
 
 class LaMovieScraper(Scraper):
-    """LaMovie (lamovie.org, Latin American Spanish): its site runs on a JSON
-    API. A search finds the film or show; each film or episode lists magnets,
-    most of them dual or multi audio (Latino with English, often Portuguese)."""
     name = "lamovie"
     gate = Gate(burst=4, every=1.0)
 
@@ -272,8 +239,6 @@ class LaMovieScraper(Scraper):
                     and (not year or media_type != "movie"
                          or str(p.get("release_date") or "")[:4]
                          in (year, str(int(year) - 1), str(int(year) + 1)))]
-        # its search knows only the Spanish titles: the original one matches
-        # when both are the same, else ask TMDB for the Spanish ones
         posts = matches(await self._api(client, "search", postType="any", q=title, postsPerPage=30))
         if not posts and imdb_id:
             for es in await _spanish_titles(client, imdb_id, media_type):
@@ -306,8 +271,6 @@ class LaMovieScraper(Scraper):
                 label = f"{name} {when} {d.get('quality') or ''}"
                 rel = label
                 if dn and (not tag or re.search(tag, dn, re.I)):
-                    # the release name, under the original title when it uses
-                    # the Spanish one ("Proyecto.Fin.Del.Mundo.2026.1080P.Dual-Lat")
                     rel = dn
                     if _norm(name) not in _norm(dn):
                         cut = re.search(re.escape(when) if when else r"$", dn, re.I)

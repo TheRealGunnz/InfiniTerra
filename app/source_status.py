@@ -1,10 +1,3 @@
-"""How every source is doing: the one place they are checked.
-
-The Discord status board asks for checks here (GET /api/sources, POST
-/api/sources/check) and the configure page's "Test indexers" button shows the
-same results. A check only asks whether the source's site or API answers: no
-search, so checking never uses up a site's rate limit or a key's quota."""
-
 import asyncio
 import json
 import logging
@@ -20,26 +13,18 @@ from .settings import get_settings
 
 log = logging.getLogger("infiniterra.sources")
 _FILE = Path("data/source-status.json")
-SLOW = 20        # seconds
-PATIENCE = 35   # the "Test indexers" button's searches of the user's own
-_PING = 20      # seconds a site gets to answer a check
-# Only the Discord status board starts checks (POST /api/sources/check needs
-# its token): every 3 hours, and 30 minutes after a failure. These are the
-# least time between two checks of a source, so a restarted bot can't check
-# anything twice in a row. A passed source rests 2 hours, not just under 3: one
-# that passed its 30-minute retry was skipped by the next round 2.5 hours on,
-# went about 6 hours unchecked and greyed out on the configure page, which
-# treats 4 hours as stale (TokyoTosho, 2026-12-28)
+SLOW = 20
+PATIENCE = 35
+_PING = 20
 REST_OK = 2 * 3600
 REST_FAILED = 30 * 60 - 5 * 60
-from .scrapers.sitereaders import ANITUBE, GNULA, RETRO  # noqa: E402
-from .scrapers.streamhub import BASE as STREAMHUB_BASE  # noqa: E402
-from .scrapers.x1337x import _MIRRORS as X1337X_MIRRORS  # noqa: E402
+from .scrapers.sitereaders import ANITUBE, GNULA, RETRO
+from .scrapers.streamhub import BASE as STREAMHUB_BASE
+from .scrapers.x1337x import _MIRRORS as X1337X_MIRRORS
 
 T, A, D = "Torrents", "Torrent addons", "Direct streams"
-from .scrapers.runner import RUNNER as _RUNNER  # noqa: E402
-from .scrapers.streamhub import ANIME as _SH_ANIME, GROUPS as _GROUPS, STREAMHUB as _STREAMHUB  # noqa: E402
-# id -> (name, group); the ids are the providers of a configuration
+from .scrapers.runner import RUNNER as _RUNNER
+from .scrapers.streamhub import ANIME as _SH_ANIME, GROUPS as _GROUPS, STREAMHUB as _STREAMHUB
 SOURCES = {
     "knaben": ("Knaben", T), "tpb": ("The Pirate Bay", T),
     "therarbg": ("TheRARBG", T), "tgx": ("TorrentGalaxy", T),
@@ -79,13 +64,10 @@ SOURCES = {
        for head, rows in _GROUPS.items() for sid, name, _, lang in rows},
 }
 NEEDS_KEY = {"torrentclaw", "orion", "febbox"}
-# run with the server's own account (a key or a login), for everyone: in "all
-# indexers" whenever the server has it
 HOST_KEY = {"pepetorrent", "rutracker", "extremlym"}
 
 
 def paused(name: str) -> bool:
-    """A source that needs a key is checked only when the host has its own."""
     s = get_settings()
     own = {"torrentclaw": s.torrentclaw_api_key, "orion": s.orion_api_key,
            "febbox": s.febbox_secret_client_id and s.febbox_client_secret,
@@ -94,8 +76,6 @@ def paused(name: str) -> bool:
            "extremlym": s.extremlym_user and s.extremlym_pass}
     return name in NEEDS_KEY | HOST_KEY and not own.get(name)
 
-# where a source lives, when that isn't its own "<id>_url" setting. Where
-# several are listed, any one answering will do
 _SITES = {
     "tpb": ("https://apibay.org",), "seadex": ("https://seadex.moe",),
     "x1337x": tuple(f"https://{d}" for d in X1337X_MIRRORS),
@@ -110,7 +90,6 @@ _SITES = {
 
 
 def sites(name: str) -> tuple[str, ...]:
-    """The addresses that show a source is up."""
     if name in _SITES:
         return _SITES[name]
     if name in _STREAMHUB:
@@ -141,7 +120,6 @@ def _record(name: str, ok: bool, took: float, detail: str = "",
     rows = _load()
     rows[name] = {"ok": ok, "checkedAt": int(time.time() * 1000),
                   "took": int(took * 1000), "slow": timed_out or took >= SLOW,
-                  # an address may carry a search
                   "detail": re.sub(r"https?://([^\s/]+)\S*", r"\1", detail)[:160]}
     try:
         _FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -153,7 +131,6 @@ def _record(name: str, ok: bool, took: float, detail: str = "",
 
 
 async def local(name: str) -> tuple[bool, str]:
-    """CometNet and the DMM library are ours: no search is needed."""
     if name == "dmm":
         def filled():
             from . import dmm
@@ -178,8 +155,6 @@ async def local(name: str) -> tuple[bool, str]:
 
 
 async def _answers(client: httpx.AsyncClient, url: str) -> str:
-    """"" when the site answers, else why not. A refusal or a rate limit is
-    still an answer: the site is up."""
     u = urlsplit(url)
     try:
         async with client.stream("GET", f"{u.scheme}://{u.netloc}/") as r:
@@ -191,7 +166,6 @@ async def _answers(client: httpx.AsyncClient, url: str) -> str:
         return "Can't connect"
 
 
-# many sources share one site (StreamHub): it is asked once for all of them
 _pinged = TTLCache(ttl=300, maxsize=256)
 
 
@@ -213,7 +187,6 @@ async def ping(name: str) -> tuple[bool, str]:
             why = await one(url)
             if not why:
                 break
-        # our own runner has to be up too for the sources it runs
         if not why and name in _RUNNER:
             own = f"{get_settings().providers_url}/{name}/manifest.json"
             why = await _answers(client, own) and "InfiniTerra's source runner is down"
@@ -221,8 +194,6 @@ async def ping(name: str) -> tuple[bool, str]:
 
 
 async def _febbox() -> tuple[bool, str]:
-    """Signs in with the host's client and lists its top folder: a real test of
-    the API, where the website answering says little."""
     from . import febbox
     s = get_settings()
     login = febbox.Login(s.febbox_secret_client_id, s.febbox_client_secret)
@@ -251,17 +222,12 @@ def available(name: str) -> bool:
 
 
 def every_provider() -> list[str]:
-    """What "all indexers" means today: every source this server runs, but
-    not those needing the user's own key, and Zilean only with the server's
-    own address."""
     s = get_settings()
     zilean = bool(s.zilean_url and "localhost" not in s.zilean_url)
     return [n for n in SOURCES if available(n) and n not in NEEDS_KEY
             and not (n in HOST_KEY and paused(n)) and (n != "zilean" or zilean)]
 
 
-# the language of a source's releases, where it isn't mostly English: on the
-# status board each language's sources sit together, after the general ones
 LANGUAGE = {
     "onelou": "Chinese", "sktorrent": "Czech/Slovak",
     "pepetorrent": "French", "tamilmv": "Indian",
@@ -272,13 +238,11 @@ LANGUAGE = {
     "ilcorsaroviola": "Italian",
     **{n: lang for n, (_, _, lang) in _STREAMHUB.items() if lang != "English"},
 }
-_GROUP_ORDER = {T: 0, A: 1, D: 2,     # then StreamHub's headings, in its order
+_GROUP_ORDER = {T: 0, A: 1, D: 2,
                 **{head: 3 + i for i, head in enumerate(h for h in _GROUPS if h != "English")}}
 
 
 def _board_order(r: dict):
-    """Within each group: the general sources A to Z, then each language's
-    sources together, the languages A to Z and their sources A to Z."""
     lang = LANGUAGE.get(r["id"])
     return (_GROUP_ORDER.get(r["group"], 9), lang is not None, lang or "",
             r["label"].casefold())
@@ -298,8 +262,6 @@ def row(name: str) -> dict | None:
 
 
 def start(names: list[str]) -> list[asyncio.Task]:
-    """Checks the sources that are due, in the background. Returns the running
-    checks of everything asked for."""
     out = []
     for name in dict.fromkeys(names):
         if not available(name) or paused(name):

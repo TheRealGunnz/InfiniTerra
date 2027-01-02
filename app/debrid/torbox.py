@@ -1,6 +1,3 @@
-"""TorBox — https://api-docs.torbox.app
-Best-in-class instant availability: /torrents/checkcached (batch ~100)."""
-
 import httpx
 
 from .base import CachedFile, DebridService, jdict, pick_file
@@ -113,13 +110,13 @@ class TorboxService(DebridService):
         if t.get("download_finished") or state.startswith(("error", "failed")):
             return None
         try:
-            done = float(t.get("progress") or 0)        # 0..1
+            done = float(t.get("progress") or 0)
             speed = float(t.get("download_speed") or 0)
             eta = float(t.get("eta") or 0)
             left = float(t.get("size") or 0) * (1 - done)
         except (TypeError, ValueError):
             return None
-        if not 0 < eta < 8_640_000:         # 8640000 is the client's "forever"
+        if not 0 < eta < 8_640_000:
             eta = left / speed if speed > 0 else None
         return {"state": "queued" if state.startswith("queued") else "downloading",
                 "percent": done * 100, "eta": eta}

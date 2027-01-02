@@ -1,20 +1,3 @@
-"""Every source's answer to every search, shared by all users (2026-12-24).
-
-One search for "Oppenheimer" asks some 40 sites; the next user who searches it
-gets their answers from here instead of asking the sites again. Answers live
-in a database file (settings.search_cache_path, on the Samsung drive) for up
-to a day, and when the file reaches its cap (search_cache_max_gb) the oldest
-go first. The most used are also kept in memory.
-
-How fresh an answer must be depends on the title: see pipeline._freshness.
-A fresh answer is used as it is. A stale one (still under a day old) is used
-too, and the pipeline asks the site again in the background when the site's
-pace allows. A failure is remembered for a few minutes so that a site that
-is down or refusing isn't asked the same thing by every user at once.
-
-Reads and writes run in threads, writes in batches, so the event loop never
-waits on the disk. If the file can't be opened, the cache runs in memory."""
-
 import asyncio
 import collections
 import copy
@@ -33,13 +16,13 @@ from .scrapers.base import Torrent
 
 log = logging.getLogger("infiniterra.searchcache")
 
-MAX_AGE = 24 * 3600          # nothing older than a day is used
-FAILED_FOR = 5 * 60          # a failure is remembered this long
-_HOT = 30_000                # answers kept in memory
-_FLUSH_EVERY = 0.5           # seconds between batched writes
+MAX_AGE = 24 * 3600
+FAILED_FOR = 5 * 60
+_HOT = 30_000
+_FLUSH_EVERY = 0.5
 _PRUNE_EVERY = 10 * 60
 _FIELDS = [f.name for f in dataclasses.fields(Torrent)]
-_ROW = 160                   # a row's own bytes and its share of the indexes
+_ROW = 160
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS answers (
@@ -59,15 +42,12 @@ CREATE INDEX IF NOT EXISTS answers_stored ON answers(stored);
 @dataclasses.dataclass
 class Hit:
     results: list[Torrent]
-    fresh: bool          # young enough to use without asking again
-    ok: bool             # False: the site failed, recently
+    fresh: bool
+    ok: bool
 
 
 def key_for(sc, query: str, media_type: str, imdb_id, season, episode,
             query_only: bool, by_id: bool) -> str:
-    """What makes two searches the same. Everything that sets the scraper up
-    (its address, a key) is part of it, so sources a user added themselves, or
-    keyed ones, never share answers with others."""
     setup = sorted((k, v) for k, v in vars(sc).items()
                    if not k.startswith("_") and isinstance(v, (str, int, float, bool)))
     ident = hashlib.sha1(repr((type(sc).__name__, setup)).encode()).hexdigest()[:16]
@@ -86,7 +66,7 @@ def _rows(results: list[Torrent]) -> list[dict]:
     for t in results:
         d = {k: getattr(t, k) for k in _FIELDS}
         if d.get("posted") is not None:
-            d.pop("age", None)          # worked out again from the date
+            d.pop("age", None)
         rows.append(d)
     return rows
 
@@ -143,7 +123,6 @@ class SearchCache:
             except (sqlite3.Error, OSError) as e:
                 log.warning("search cache: %s; keeping answers in memory only", e)
 
-    # ---------------------------------------------------------------- disk
     def _conn(self) -> sqlite3.Connection:
         c = getattr(self._local, "conn", None)
         if c is None:
@@ -163,7 +142,6 @@ class SearchCache:
             c.executescript(_SCHEMA)
             self.total = c.execute("SELECT COALESCE(SUM(bytes),0) FROM answers").fetchone()[0]
         except sqlite3.DatabaseError as e:
-            # a damaged file is thrown away: the cache can always start over
             log.warning("search cache: %s; starting a new file", e)
             self._local.conn = None
             for suffix in ("", "-wal", "-shm"):
@@ -207,7 +185,6 @@ class SearchCache:
                 self._prune(c, now)
 
     def _prune(self, c: sqlite3.Connection, now: float) -> None:
-        """Past a day, or over the cap (oldest first, to 95% of it)."""
         self._last_prune = now
         log.info("search cache: %.2f GB, %d in memory, hit rate %s",
                  self.total / 1024 ** 3, len(self.hot), self.stats()["hitRate"])
@@ -230,7 +207,6 @@ class SearchCache:
             c.executemany("DELETE FROM answers WHERE id=?", drop)
             self.total -= freed
 
-    # ------------------------------------------------------------- memory
     def _remember(self, key: str, e: _Entry) -> None:
         self.hot[key] = e
         self.hot.move_to_end(key)
@@ -244,10 +220,7 @@ class SearchCache:
             return None
         return Hit(_torrents(e.rows), now < e.fresh, True)
 
-    # ---------------------------------------------------------------- api
     async def get_many(self, keys: list[str]) -> dict[str, Hit]:
-        """The answers there are for these searches, from memory, else in one
-        read of the file."""
         now = time.time()
         out, missing = {}, []
         for k in dict.fromkeys(keys):
@@ -335,5 +308,4 @@ def cache() -> SearchCache:
 
 
 def copies(results: list[Torrent]) -> list[Torrent]:
-    """Each request gets its own objects: the pipeline sets fields on them."""
     return [copy.copy(t) for t in results]

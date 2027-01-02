@@ -1,5 +1,3 @@
-"""What was asked for, as far as the filters care."""
-
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 
@@ -15,36 +13,35 @@ def to_date(v) -> date | None:
 
 @dataclass
 class Request:
-    type: str                                   # "movie" or "series"
+    type: str
     is_anime: bool = False
     season: int | None = None
     episode: int | None = None
     title: str = ""
-    titles: list[tuple[str, str | None]] = field(default_factory=list)  # with language code
+    titles: list[tuple[str, str | None]] = field(default_factory=list)
     year: int | None = None
     year_end: int | None = None
     release_years: list[int] = field(default_factory=list)
     season_year: int | None = None
     country: str | None = None
     genres: list[str] = field(default_factory=list)
-    runtime: int | None = None                  # minutes
-    original_language: str | None = None        # a name from LANGUAGES
+    runtime: int | None = None
+    original_language: str | None = None
     release_date: date | None = None
     episode_date: date | None = None
     episode_dates: list[str] = field(default_factory=list)
     episode_titles: list[tuple[str, str | None]] = field(default_factory=list)
     absolute_episode: int | None = None
     relative_episode: int | None = None
-    other_season: int | None = None             # the same episode in another numbering
+    other_season: int | None = None
     other_episode: int | None = None
-    seasons: dict[int, int] = field(default_factory=dict)       # episodes in each season
+    seasons: dict[int, int] = field(default_factory=dict)
     digital_dates: list[date] = field(default_factory=list)
-    any_release_dates: bool = False             # whether release dates are known at all
+    any_release_dates: bool = False
     conflicts: list[tuple[int | None, str | None]] = field(default_factory=list)
     next_air_date: date | None = None
     first_aired: date | None = None
     last_aired: date | None = None
-    # SeaDex: hashes and groups it calls best, and everything it lists
     best_hashes: set[str] = field(default_factory=set)
     all_hashes: set[str] = field(default_factory=set)
     best_groups: set[str] = field(default_factory=set)
@@ -57,7 +54,6 @@ class Request:
         return self.type
 
     def in_scope(self, types: list[str]) -> bool:
-        """An empty list means every type; anime has to be named as well."""
         return not types or (self.type in types and (not self.is_anime or "anime" in types))
 
     def expression_context(self) -> dict:

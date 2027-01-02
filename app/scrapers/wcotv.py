@@ -16,8 +16,6 @@ _SEASON_LINK = re.compile(
 _SHOW_LINK = re.compile(r'href="(https://www\.wco\.tv/anime/([^"]+))"')
 _EMBED_IFRAME = re.compile(
     r'<iframe[^>]*?\bsrc="([^"]*/inc/embed/index\.php\?[^"]+)"')
-# 2026-12: the player iframe is written by script from base64 pieces, each
-# decoding to digits that, less a fixed number, give one character
 _OBF = re.compile(
     r'\[((?:\s*"[A-Za-z0-9+/=]+"\s*,?)+)\]\s*;\s*\w+\.forEach\(\s*function\s*\w*'
     r'\(\s*\w+\s*\)\s*\{\s*\w+\s*\+=\s*String\.fromCharCode\(\s*parseInt\(\s*atob'
@@ -25,7 +23,6 @@ _OBF = re.compile(
 
 
 def _unhide(html: str) -> str:
-    """The page with its script-written parts appended as plain HTML."""
     import base64
     extra = []
     for m in _OBF.finditer(html):
@@ -44,8 +41,6 @@ async def _fetch(client, url):
 
 
 async def _premium_only(client, page_url: str) -> bool:
-    """A page that only WCO's paying members can watch has no player to
-    open, so it isn't listed. When it can't be told, it is."""
     slug = page_url.rstrip("/").rsplit("/", 1)[-1]
     notice = False
     for url in dict.fromkeys((f"https://www.wcostream.tv/{slug}", page_url)):
@@ -60,16 +55,7 @@ async def _premium_only(client, page_url: str) -> bool:
 
 
 async def resolve_wco(client, page_url: str, player: str | None = None) -> str | None:
-    """Episode page → CDN video URL. WCO locks that URL to the User-Agent that
-    asked for it (getvidlink), and then needs no Referer: so it is asked in
-    the name of the `player` that is going to fetch it. Chain (per browser HAR):
-    embed index.php → ad-verify {nonce,clear,pid} → video-js.php?…&n=nonce
-    → getvidlink.php?v=<server>/<path> → {"enc": evid} → getvid?evid=… → 302.
-    """
     try:
-        # wcostream.tv, WCO's own "faster" mirror (2026-12-28), carries the
-        # player on the episode page; wco.tv's page often doesn't (it was
-        # the fallback before), so it's asked first and wco.tv second
         slug = page_url.rstrip("/").rsplit("/", 1)[-1]
         m = None
         for url in dict.fromkeys((f"https://www.wcostream.tv/{slug}", page_url)):
@@ -93,8 +79,6 @@ async def resolve_wco(client, page_url: str, player: str | None = None) -> str |
 
         await bounded_get(client, emb, headers={
             **_UA, "Referer": page_url})
-        # the player page now and then answers 503 and works when asked
-        # again (1 in 4 tries, 2026-12-28): a second go, with a new nonce
         for attempt in range(2):
             nonce = secrets.token_hex(16)
             await client.post(f"{host}/ad-verify",
@@ -112,8 +96,6 @@ async def resolve_wco(client, page_url: str, player: str | None = None) -> str |
             return None
         m2 = re.search(r'getvidlink\.php\?v=([^"\']+)', r.text)
         if m2:
-            # exactly what the player asks for: it names its own folder
-            # (putting the mirror's "www/" before it asked for no such file)
             fpath = m2.group(1).replace("&amp;", "&")
         elif fpath:
             fpath = f"{server}/{fpath}"
@@ -125,7 +107,6 @@ async def resolve_wco(client, page_url: str, player: str | None = None) -> str |
                      "Referer": f"{host}/inc/embed/video-js.php?{qs}&n={nonce}",
                      "X-Requested-With": "XMLHttpRequest"})
         d = r.json() or {}
-        # the best of what's offered: full HD, then HD, then the default
         evid = d.get("fhd") or d.get("hd") or d.get("enc")
         srv = d.get("server") or d.get("cdn") or f"https://{server}.wcostream.com"
         if not evid:
@@ -175,14 +156,8 @@ class WCOTvScraper(Scraper):
         for url, title, h in shows:
             u, t = url, title
             if episode is not None:
-                # exact matches only, for this show: /{show}-episode-N for
-                # season 1, /{show}-season-S-episode-N for the rest. The old
-                # "closest" fallbacks handed out the wrong episode (Gravity
-                # Falls 1x1 -> 2x1, Avatar 1x1 -> a Book 2 page; audit 2026-12-27)
                 slug2 = url.rstrip("/").rsplit("/", 1)[-1]
                 want_s = season or 1
-                # some shows name season 1 too (Courage the Cowardly Dog:
-                # /courage-the-cowardly-dog-season-1-episode-1-...; 2026-12-28)
                 sea = rf"{re.escape(slug2)}-season-{want_s}-episode-{episode}"
                 pat = (rf"/(?:{re.escape(slug2)}-episode-{episode}|{sea})(?:-[^\"/]*)?/?"
                        if want_s == 1 else rf"/{sea}(?:-[^\"/]*)?/?")

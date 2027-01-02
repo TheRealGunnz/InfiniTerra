@@ -1,4 +1,3 @@
-"""Regression tests for v3 review findings."""
 import gzip
 import hashlib
 import zlib
@@ -13,8 +12,6 @@ from app.urlvalidate import bounded_get
 
 @pytest.mark.asyncio
 async def test_bounded_get_gzip():
-    """Gzip upstream → aiter_bytes yields decompressed; rebuilt response
-    must not double-decompress."""
     payload = b'{"ok": true}'
     gz = gzip.compress(payload)
 
@@ -58,7 +55,6 @@ async def test_bounded_get_cap():
 
 
 def test_nzb_sig_roundtrip():
-    """Emit-side and verify-side fields must match (v2 R2 regression)."""
     secret = cache_key("tok")[:16]
     url, pidx, s, e, f = "https://idx/dl?x=1", 0, 1, 2, None
     emit = sig(secret, "nzb", url, pidx, s, e, f)
@@ -67,14 +63,12 @@ def test_nzb_sig_roundtrip():
 
 
 def test_usenet_pseudo_hash_survives():
-    """sha1(url) is 40-hex → survives Torrent.__post_init__ hash check."""
     h = hashlib.sha1(b"https://members.easynews.com/dl/x").hexdigest()
     t = Torrent(info_hash=h, title="t", size=1, seeders=None, tracker="EN")
     assert t.info_hash == h
 
 
 def test_md5_hash_rejected():
-    """32-hex pseudo-hash (old bug) is dropped → "" so it can't reach magnets."""
     h = hashlib.md5(b"x").hexdigest()
     t = Torrent(info_hash=h, title="t", size=1, seeders=None, tracker="NZB")
     assert t.info_hash == ""
@@ -82,8 +76,6 @@ def test_md5_hash_rejected():
 
 @pytest.mark.asyncio
 async def test_auth_unconfigured_dev_mode():
-    """V4-1: no admin token + loopback base_url → dev mode passes;
-    public base_url → 503, and NO NameError on the way."""
     from fastapi import HTTPException
     from unittest.mock import MagicMock
     from app.auth import require_admin
@@ -101,9 +93,9 @@ async def test_auth_unconfigured_dev_mode():
 
     try:
         s.base_url = "http://localhost:8000"
-        await require_admin(req)               # loopback client → OK
+        await require_admin(req)
         try:
-            await require_admin(wan_req)       # LAN client → denied
+            await require_admin(wan_req)
             assert False
         except HTTPException as e:
             assert e.status_code == 403
@@ -119,8 +111,6 @@ async def test_auth_unconfigured_dev_mode():
 
 
 def test_easy_token_roundtrip():
-    """V6-1: token minted the way pipeline emits it (eu-encrypted) must
-    survive the route's decode+decrypt+sig path."""
     import base64, json
     from app.crypto import encrypt_config, decrypt_config
     secret = "tok"
@@ -129,7 +119,6 @@ def test_easy_token_roundtrip():
     tok = base64.urlsafe_b64encode(json.dumps(
         {"eu": encrypt_config(link),
          "sig": sig(ck, "easy", link)}).encode()).decode().rstrip("=")
-    # route decode path
     meta = json.loads(base64.urlsafe_b64decode(
         tok + "=" * (-len(tok) % 4)))
     url = meta.get("u") or decrypt_config(meta.get("eu") or "")

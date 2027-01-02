@@ -1,7 +1,3 @@
-"""AniList id -> anime titles via graphql.anilist.co (free, no key).
-Richer than Kitsu for matching: romaji + english + native + synonyms —
-fansub releases use all of these (HxH, MHA, abbreviations)."""
-
 import re
 
 import httpx

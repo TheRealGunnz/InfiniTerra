@@ -1,6 +1,3 @@
-"""TheRarBg (RARBG successor) — public JSON API + per-imdb lookup.
-https://therarbg.com/developers/ — anon ~30 req/min."""
-
 import httpx
 
 from ..parsing.adult import adult_category

@@ -1,5 +1,3 @@
-"""Extended cuts come through and lead the list (2026-12-29)."""
-
 from app.filtering.attrs import parse_file
 from app.parsing.matching import movie_matches
 from app.parsing.titles import parse_title

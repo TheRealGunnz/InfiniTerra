@@ -1,6 +1,3 @@
-"""Anime filename parsing via anitopy — the [Group] Title - ep (res) [hash]
-grammar, which the standard title parser can't handle."""
-
 import anitopy
 
 import re
@@ -17,10 +14,6 @@ _BATCH = re.compile(r"\b(?:batch|complete)\b", re.IGNORECASE)
 
 
 def _search_for_episode_title(self):
-    """anitopy 2.1.1's version restarts from the first token after skipping a
-    dash that has no bracket or identifier behind it, so a name ending in "-"
-    loops for ever and freezes the server (outage of 2026-12-29). Same logic,
-    with the search always moving forward."""
     flags = TokenFlags.NOT_ENCLOSED | TokenFlags.UNKNOWN
     begin = Tokens.find(flags)
     while begin is not None:

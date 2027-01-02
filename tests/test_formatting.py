@@ -1,6 +1,3 @@
-"""The formatter against AIOStreams' own engine: every case in the fixture was
-rendered by AIOStreams (packages/core/dist/formatters/engine) with the same
-values, and InfiniTerra has to give exactly the same text."""
 import gzip
 import json
 from pathlib import Path
@@ -33,7 +30,6 @@ def test_renders_exactly_as_aiostreams():
 
 def test_presets_and_snippets_are_aiostreams_own():
     ids = [p["id"] for p in DATA["presets"]]
-    # InfiniTerra's own preset first (promoted from /test/configure 2026-12-27), then AIOStreams'
     assert ids == ["infiniterra", "gdrive", "lightgdrive", "minimalisticgdrive", "prism", "tamtaro",
                    "torrentio", "torbox"]
     names = {p["id"]: p["label"] for p in DATA["presets"]}
@@ -46,7 +42,6 @@ def test_layout_tools_and_empty_lines():
     pv = {"stream": {"message": "x\u0012", "seeders": None, "title": "A"}}
     assert render("one{tools.newLine}two\n\n{stream.seeders}\nend", pv) == "one\ntwo\nend"
     assert render("keep\ngone {tools.removeLine}\nalso", pv) == "keep\nalso"
-    # a value cannot forge a layout directive
     assert render("{stream.message}|", pv) == "x|"
     assert render("{?👤 {stream.seeders}?}{stream.title}", pv) == "A"
 
@@ -69,7 +64,6 @@ def test_values_come_from_the_filters():
                  "{stream.size::sbytes} · {stream.bitrate::sbitrate} · {stream.rseMatched::join(' ')}"
                  , pv)
     assert out == "[RD⚡] 2160p\n60 GB · 40 Mbps · Remux"
-    # every field a template may name is there, so none renders as an error
     for section in ("stream", "metadata", "user", "service", "addon", "config"):
         for field in __import__("app.formatting").formatting.FIELD_REGISTRY[section]:
             assert "unknown" not in render("{%s.%s}" % (section, field), pv), field
@@ -88,7 +82,6 @@ def test_preview_and_presets_endpoints():
     assert len(r["samples"]) >= 4
     assert r["samples"][0]["name"].startswith("[TB⚡] InfiniTerra 2160p")
     assert any("P2P" in x["name"] for x in r["samples"])
-    # bad settings fall back to the defaults rather than failing
     assert c.post("/api/format-preview", json={"name": "{stream.resolution}",
                                                "settings": {"excludedResolutions": 5}}).status_code == 200
     assert c.post("/api/format-preview", json={"name": "x" * 15001}).status_code == 422

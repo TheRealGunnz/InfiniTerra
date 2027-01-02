@@ -41,7 +41,6 @@ def _int(s) -> int | None:
     return int(m.group(1)) if m else None
 
 
-# ------------------------------------------------------------- transforms
 
 _MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
 _RE_MONTH = rx(r"(?:feb(?:ruary)?|jan(?:uary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?"
@@ -203,8 +202,6 @@ def _transform(spec, i):
             226: _t_season_dash, 230: _t_cap}[i]
 
 
-# ------------------------------------------------------------- validators
-# each takes (text, spans); spans[2*n], spans[2*n+1] bound group n
 
 def _not_decimal(t, s):
     return not (t[s[0]:s[0] + 1] == "." and s[0] > 0 and t[s[0] - 1].isdigit())
@@ -274,7 +271,6 @@ def _validator(spec, i):
     raise ValueError(fn)
 
 
-# ------------------------------------------------------------- processors
 
 _RE_VOLUME = rx(r"\bvol(?:ume)?[. -]*(\d{1,3})", "i")
 
@@ -388,7 +384,6 @@ def _processor(spec, i):
             436: _p_group}[i]
 
 
-# ----------------------------------------------------------------- rules
 
 class _Rule:
     __slots__ = ("field", "pattern", "validate", "transform", "process", "remove",
@@ -551,7 +546,6 @@ def _parse(title: str) -> dict:
     return out
 
 
-# ----------------------------------------------------------------- titles
 
 _FOREIGN = "\u3040-\u309f\u30a0-\u30ff\u4e00-\u9fff\u0400-\u04ff"
 _CAST = rx(rf"(\([^)]*[{_FOREIGN}][^)]*\))$|(?:\/.*?)(\(.*\))$")
@@ -691,7 +685,6 @@ def _episode_title(w: str, start: int, group: str | None) -> str | None:
     return out
 
 
-# ------------------------------------------------------------------ group
 
 _TOKEN = r"[^\s.\-\[\]()/\\]+"
 _EXT = rx(rf"(?:[. ][a-z]{{2,3}}(?:-[a-z]{{2}})?)?[. ](?:{EXTENSIONS})$", "i")

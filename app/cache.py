@@ -1,6 +1,3 @@
-"""In-memory TTL cache — right scope for a single-instance self-hosted addon.
-Stream responses ~15min, Cinemeta meta ~24h, resolved links ~3h (playback.py)."""
-
 import time
 from collections.abc import MutableMapping
 from threading import Lock
@@ -31,7 +28,6 @@ class TTLCache(MutableMapping):
         self.put(key, value)
 
     def put(self, key, value, ttl: float | None = None):
-        """Store with this entry's own lifetime, or the cache's."""
         with self._lock:
             if len(self._data) >= self.maxsize:
                 now = time.time()
@@ -47,8 +43,6 @@ class TTLCache(MutableMapping):
             del self._data[key]
 
     def _live(self) -> list[tuple[str, object]]:
-        """The unexpired entries, as one snapshot. Reading keys and then
-        looking each one up raises KeyError on an expired one."""
         with self._lock:
             now = time.time()
             return [(k, v) for k, (v, exp) in self._data.items() if exp >= now]

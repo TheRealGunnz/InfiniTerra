@@ -1,10 +1,3 @@
-"""Does a direct-stream source's link actually play? (2026-12-27 audit: a
-source can find "results" while every link is a dead mirror.) Used by the
-status board for direct sources and by the monthly audit.
-
-Page links (WCO, AniPM, KimCartoon) are resolved the way playback resolves
-them; the first bytes must be video or an HLS playlist, not a web page."""
-
 import httpx
 
 _UA = "Mozilla/5.0 (X11; Linux x86_64) Firefox/140"
@@ -63,9 +56,6 @@ async def plays(url: str, headers: dict | None = None) -> tuple[bool, str]:
 
 
 async def any_plays(found, tries: int = 3) -> tuple[bool, str]:
-    """True when one of the first few results plays. A file host that refused
-    (403/429, e.g. a throttled Google Drive) is skipped for the rest of the list,
-    so the links on other hosts still get a turn."""
     from urllib.parse import urlparse
     last, tried, refused = "no links", 0, set()
     for t in list(found)[:12]:

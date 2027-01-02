@@ -1,6 +1,3 @@
-"""Every title a film or show is released under, from TMDB (translations and
-alternative titles), so a result can be judged by its name in any language."""
-
 import re
 
 import httpx
@@ -12,7 +9,6 @@ _CACHE: dict[str, list[str]] = {}
 
 
 async def all_titles(client, imdb_id: str) -> list[str]:
-    """Empty without the host's TMDB key, or when TMDB can't be reached."""
     key = get_settings().tmdb_api_key
     if not key or not re.fullmatch(r"tt\d+", imdb_id or ""):
         return []

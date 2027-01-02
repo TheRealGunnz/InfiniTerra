@@ -1,11 +1,3 @@
-"""Fan Favorite: the live Cows addon, passed through.
-
-InfiniTerra holds no copy of Cows. Its catalog, meta and stream requests go to
-the Cows addon (INFINITERRA_COWS_URL, https://cows.infiniterra.live by
-default) and its answers come back unchanged, so every Cows update — cams,
-failover, posters, names — shows here at once. The video plays from wherever
-Cows points; nothing is relayed through InfiniTerra. A slow or broken Cows
-never holds up InfiniTerra's own results."""
 from __future__ import annotations
 
 import logging
@@ -25,7 +17,6 @@ _MANIFEST = TTLCache(ttl=3600, maxsize=4)
 _ANSWERS = TTLCache(ttl=60, maxsize=256)
 _PART = re.compile(r"^[A-Za-z0-9._:%=&+-]{1,200}$")
 
-# what Cows serves today, used until its manifest has been read once
 _FALLBACK = {"idPrefixes": ["cows-247"], "types": ["movie"],
              "catalogs": [{"type": "movie", "id": "cows", "name": "24/7 Cows",
                            "extra": [{"name": "search"}]}]}
@@ -56,7 +47,6 @@ async def _get(path: str) -> dict | None:
 
 
 async def manifest() -> dict:
-    """The parts of Cows' manifest InfiniTerra's manifest takes on."""
     hit = _MANIFEST.get("m")
     if hit is not None:
         return hit
@@ -72,7 +62,6 @@ async def manifest() -> dict:
 
 
 def known_manifest() -> dict:
-    """Without waiting: the last manifest read, or the fallback."""
     return _MANIFEST.get("m") or _FALLBACK
 
 
@@ -105,9 +94,6 @@ async def streams(kind: str, vid: str) -> list:
     return [s for s in got.get("streams") or [] if isinstance(s, dict)]
 
 
-# ---------------------------------------------------------------- status
-# Read from the landing page's status (infiniterra.live/api/status), which
-# already checks Cows and its three cams every minute — no probe of our own.
 _STATUS = TTLCache(ttl=30, maxsize=2)
 CAMS = ("main", "backup", "third")
 

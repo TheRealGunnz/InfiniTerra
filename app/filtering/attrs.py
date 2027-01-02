@@ -1,7 +1,3 @@
-"""What a file name says about a release: resolution, quality, tags, languages
-and the rest, in AIOStreams' terms. The patterns come from AIOStreams' parser
-and are kept in app/data/parse_tables.json."""
-
 import re
 import json
 from ..parsing.editions import version_editions
@@ -62,7 +58,6 @@ class File:
     upscaled: bool = False
     subbed: bool = False
     dubbed: bool = False
-    # from a media probe, when one is known
     media_quality: str | None = None
     media_source: str | None = None
     audio_tracks: list[dict] = field(default_factory=list)
@@ -95,7 +90,6 @@ def _resolution(r: str | None) -> str | None:
 
 
 def language_name(value: str | None) -> str | None:
-    """A language's name in our list, from a code or a name; None if unknown."""
     if not value:
         return None
     v = value.strip().lower()
@@ -140,7 +134,6 @@ def _parse(name: str) -> File:
         if n:
             langs.append(n)
     editions = list(r.get("editions") or [])
-    # Encore and Superfan come first, for formatters that show one edition
     found = version_editions(name)
     own = [e for e in ("Encore Edition", "Superfan Edition") if e in found]
     if own and "Extended Edition" not in found:
@@ -172,8 +165,6 @@ def _copy(f: File) -> File:
 
 def parse_file(filename: str | None, folder: str | None = None, size: int | None = None,
                folder_size: int | None = None, languages=()) -> File:
-    """Read a file name and the name of the torrent or folder it is in; the
-    file's own name wins where both say something."""
     a = _parse(filename) if filename else None
     b = _parse(folder) if folder and folder != filename else None
     if a is None or b is None:

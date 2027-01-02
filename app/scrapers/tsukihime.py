@@ -1,6 +1,3 @@
-"""TsukiHime — anime torrent index with a JSON API, looked up by AniList ID
-when the request has one and by title otherwise."""
-
 import httpx
 
 from .base import Scraper, Torrent

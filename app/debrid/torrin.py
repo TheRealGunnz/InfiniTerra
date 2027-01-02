@@ -1,6 +1,3 @@
-"""Torrin — https://api.torrin.app — open-source debrid service that
-implements the StremThru store API directly (/v0/store, Bearer key)."""
-
 from .stremthru import StremThruService
 
 

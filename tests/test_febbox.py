@@ -12,7 +12,6 @@ def empty_caches():
 
 
 def _api(disks):
-    """A FebBox where each client ID sees its own files."""
     def answer(request):
         from urllib.parse import parse_qs
         data = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
@@ -41,7 +40,7 @@ async def test_each_user_sees_only_their_own_files_and_not_shares():
         a = await febbox.own_videos(c, febbox.Login("a", "s"))
         b = await febbox.own_videos(c, febbox.Login("b", "s"))
         with pytest.raises(febbox.FebBoxError):
-            await febbox.own_videos(c, febbox.Login("a", "wrong"))   # the ID alone opens nothing
+            await febbox.own_videos(c, febbox.Login("a", "wrong"))
     assert [v["fid"] for v in a] == [1, 5]
     assert [v["fid"] for v in b] == [9]
 
@@ -76,7 +75,7 @@ async def test_the_ui_cookie_stands_in_for_the_client_pair():
         assert febbox.login_of(UserConfig(febboxCookie=junk)) is None
     both = UserConfig(febboxClientId="a", febboxClientSecret="s", febboxCookie=jwt)
     assert febbox.login_of(both) == febbox.Login("a", "s")
-    async with _api({jwt: {0: [_file(1, "Heat (1995).mp4")]}}) as c:     # no token request
+    async with _api({jwt: {0: [_file(1, "Heat (1995).mp4")]}}) as c:
         assert len(await febbox.own_videos(c, febbox.Login(cookie=jwt))) == 1
 
 
@@ -104,6 +103,5 @@ async def test_the_host_key_is_for_the_status_check_only(monkeypatch):
     monkeypatch.setattr(get_settings(), "febbox_client_secret", "s")
     assert not source_status.paused("febbox")
     assert "febbox" not in source_status.every_provider()
-    # a user with no login of their own gets a notice, not the host's files
     got = await febbox.streams(UserConfig(providers=["febbox"]), "movie", "tt0111161", "x")
     assert [s["title"][0] for s in got] == ["⚠"]

@@ -1,7 +1,3 @@
-"""Stream expressions: AIOStreams' small language for picking results, such as
-`negate(resolution(streams, '2160p'), streams)`. Same grammar, functions and
-constants; nothing in it can reach outside the list of results."""
-
 import math
 import random as _random
 import time
@@ -22,7 +18,6 @@ class SelError(ValueError):
     pass
 
 
-# ---------------------------------------------------------------- parsing
 
 _SPACE = regex.compile(r"(?:[ \t\n\r]+|/\*.*?(?:\*/|$))+", regex.S)
 _NUMBER = regex.compile(r"0x[0-9a-fA-F]+|0b[01]+|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
@@ -159,7 +154,6 @@ class _Parser:
         return self._left(("*", "/"), self.factor, "bin")
 
     def factor(self):
-        """`not`, `-` and the rounding words bind tighter than anything else."""
         op = self.op("-", "+", "not")
         kind, v = self.t[self.i]
         if not op and kind == "name" and v in _UNARY:
@@ -227,7 +221,6 @@ def parse(text: str):
     return _Parser(text).program()
 
 
-# ----------------------------------------------------- JavaScript's values
 
 def _truthy(v) -> bool:
     if isinstance(v, (list, Stream)) or callable(v):
@@ -317,7 +310,6 @@ def _unary(op, v):
                   "round": _round}[op](n))
 
 
-# fields that can be read off a single result, streams[0].size
 _FIELDS = {
     "id": lambda s: s.id, "type": lambda s: s.type, "filename": lambda s: s.filename,
     "folderName": lambda s: s.folder, "size": lambda s: s.size, "age": lambda s: s.age,
@@ -353,7 +345,6 @@ def _get(o, key):
     return getattr(o, attr, None) if attr and not isinstance(o, (str, list, float)) else None
 
 
-# -------------------------------------------------------------- functions
 
 _NOT_STREAMS = "Your streams input must be an array of streams"
 
@@ -427,7 +418,6 @@ _MATH = {
 
 
 def parse_bytes(v):
-    """'10 GB' in bytes, with 1 GB = 1024 MB; None when it is not a size."""
     if not isinstance(v, str):
         return v
     m = regex.match(r"^([-+]?\d+(?:\.\d+)?) *(kb|mb|gb|tb|pb)$", v, regex.I)
@@ -447,7 +437,6 @@ def parse_bitrate(v):
 
 
 def _among(*values):
-    """Filter by a set of names, whatever their case; no value is "Unknown"."""
     def make(read, what):
         def f(streams, *wanted):
             streams = _streams(streams)
@@ -466,7 +455,6 @@ def _many(attr):
 
 
 def _between(read, what, lo=None, hi=None):
-    """AIOStreams treats a bound of 0 as no bound here."""
     return lambda s: not (lo and (read(s) or 0) < lo) and not (hi and (read(s) or 0) > hi)
 
 
@@ -807,7 +795,6 @@ _FUNCTIONS = {
     "message": _message, "passthrough": _passthrough,
     "count": lambda st: float(len(_streams(st))), "negate": _negate, "merge": _merge,
     "slice": _slice, "perGroup": _per_group,
-    # from the expression library itself
     "random": lambda n=1: _random.random() * (_number(n) or 1),
     "hypot": lambda *a: math.hypot(*map(_number, a)),
     "pyt": lambda *a: math.hypot(*map(_number, a)),
@@ -840,7 +827,6 @@ CONTEXT = {
 
 
 class Selector:
-    """Evaluates expressions for one request and remembers what pin() asked."""
 
     def __init__(self, context: dict | None = None, matcher: Matcher | None = None,
                  health: dict[str, bool] | None = None):
@@ -945,12 +931,10 @@ class Selector:
 
 
 def names_in(text: str) -> list[str]:
-    """Names given in comments, /* like this */; those starting with # are not names."""
     return [c for c in regex.findall(r"/\*\s*(.*?)\s*\*/", text) if not c.startswith("#")]
 
 
 def check(text: str) -> str | None:
-    """What is wrong with an expression, tried on sample results; None if fine."""
     from .attrs import File
     try:
         sample = [Stream(str(i), t, "test", "Test Addon", "realdebrid", True, "test.mkv",

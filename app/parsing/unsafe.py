@@ -1,18 +1,11 @@
-"""Programs passed off as films. A release or file that is one, or whose name
-uses the right-to-left override to hide its ending ("...Refl<U+202E>vkm.exe"
-reads as if it ended in .mkv), is never listed or played (2026-12-29)."""
-
 import re
 from pathlib import Path
 
 _PROGRAM = re.compile(
     r"\.(?:exe|msi|msix|appx|apk|jar|vbs|vbe|wsf|hta|ps1|lnk|pif|cpl|dmg|pkg)\s*$", re.I)
-# lower case only, as words in titles are capitalised ("The.Bat"); "scr" is
-# also how a screener is tagged ("DVD.SCR", "hd.scr")
 _SCRIPT = re.compile(r"(?<!dvd)(?<!bd)(?<!hd)(?<!web)\.(?:scr|bat|cmd)\s*$")
 _DISGUISE = re.compile("[\u202d\u202e]")
 
-# a "video" named as instructions: the bait beside a program, never a film
 _DECOY = re.compile(
     r"(?:^|[/\\])\W*(?:read[ ._-]*me|read[ ._-]*this|how[ ._-]*to[ ._-]*(?:play|watch|open)"
     r"|instructions?|password|codec)\W*\.(?:mkv|mp4|avi|mov|wmv|m4v|webm|ts|mpg)\s*$", re.I)
@@ -27,7 +20,6 @@ def is_program(name: str | None) -> bool:
 
 
 def is_bait(name: str | None) -> bool:
-    """A program, a disguised one, or the fake video that comes with one."""
     return is_program(name) or bool(name and _DECOY.search(name))
 
 
@@ -46,7 +38,6 @@ def unsafe(info_hash: str | None) -> bool:
 
 
 def mark_unsafe(hashes) -> None:
-    """Remembered, so the same torrent is refused under any other name."""
     new = {h.lower() for h in hashes if h} - _known()
     if new:
         _known().update(new)

@@ -1,5 +1,3 @@
-"""TRaSH quality presets: the converter folds a custom format's conditions the
-way Radarr/Sonarr do, and every shipped preset loads as valid filter settings."""
 import sys
 from pathlib import Path
 
@@ -10,7 +8,7 @@ from app.filtering.config import FilterConfig
 from app.filtering.patterns import compile_pattern
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
-import trash_presets  # noqa: E402
+import trash_presets
 
 
 def _cf(*specs):
@@ -25,7 +23,6 @@ def _matches(app, cf, name):
 
 
 def test_conditions_fold_like_arr():
-    # x265 (HD): title x265, and not 2160p
     cf = _cf(("ReleaseTitleSpecification", r"[xh][ ._-]?265|\bHEVC(\b|\d)", False, True),
              ("ResolutionSpecification", 2160, True, True))
     assert _matches("radarr", cf, "Film.2023.1080p.WEB-DL.x265-GRP")
@@ -39,11 +36,11 @@ def test_groups_and_sources():
                ("SourceSpecification", 7, False, False), ("SourceSpecification", 8, False, False))
     assert _matches("radarr", tier, "Film.2023.1080p.AMZN.WEB-DL.DDP5.1.H.264-FLUX")
     assert _matches("radarr", tier, "Film.2023.1080p.WEB-DL.H.264-NTb.mkv")
-    assert not _matches("radarr", tier, "Film.2023.1080p.BluRay.x264-FLUX")      # says another source
+    assert not _matches("radarr", tier, "Film.2023.1080p.BluRay.x264-FLUX")
     assert not _matches("radarr", tier, "Film.2023.1080p.WEB-DL.x264-FLUXX")
     fansub = _cf(("ReleaseGroupSpecification", "^(SubsPlease)$", False, False),
                  ("SourceSpecification", 3, False, False))
-    assert _matches("sonarr", fansub, "[SubsPlease] Frieren - 01 (1080p) [ABCD1234].mkv")  # names no source
+    assert _matches("sonarr", fansub, "[SubsPlease] Frieren - 01 (1080p) [ABCD1234].mkv")
 
 
 def test_unreadable_formats_are_left_out():
@@ -64,9 +61,9 @@ def test_every_preset_is_valid_settings(pid):
 
 def test_web_1080p_scores_like_trash():
     rx = [(p["score"], compile_pattern(p["pattern"])) for p in qp.settings("web-1080p")["rankedRegexPatterns"]]
-    score = lambda n: sum(s for s, r in rx if r.search(n))          # noqa: E731
-    assert score("Film.2023.1080p.AMZN.WEB-DL.DDP5.1.H.264-FLUX") == 1775   # WEB Tier 01 + AMZN
-    assert score("Film.2023.1080p.WEB-DL.x265-YIFY") < 0                    # x265 (HD), LQ
+    score = lambda n: sum(s for s, r in rx if r.search(n))
+    assert score("Film.2023.1080p.AMZN.WEB-DL.DDP5.1.H.264-FLUX") == 1775
+    assert score("Film.2023.1080p.WEB-DL.x265-YIFY") < 0
     assert score("Film.2023.3D.1080p.BluRay.x264-GRP") <= -10000
 
 

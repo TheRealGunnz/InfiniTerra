@@ -1,6 +1,3 @@
-"""DMM provider — searches the locally imported Debrid Media Manager hashlist
-(SQLite store filled by app/dmm.py background ingest)."""
-
 from .. import dmm
 from .base import Scraper, Torrent
 

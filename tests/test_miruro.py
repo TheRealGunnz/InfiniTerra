@@ -1,5 +1,3 @@
-"""Miruro: shows picked by AniList id from its search, streams read from the
-episode page, the headers its servers need carried in the result's link."""
 import asyncio
 
 import pytest
@@ -58,7 +56,7 @@ def test_episode_page_streams_by_track_and_provider():
     got = streams(EPISODE)
     assert set(got) == {"ssub", "sub", "dub"}
     assert [u for _, u in got["sub"]["sun"]] == ["https://cdn/dead.m3u8", "https://cdn/sub.m3u8"]
-    assert "bun" not in got["sub"]                       # web players only
+    assert "bun" not in got["sub"]
     assert got["dub"]["bee"][0][0] == {"Referer": "https://megaplay.buzz/"}
 
 
@@ -83,7 +81,7 @@ def test_not_anime_asks_nothing(site):
 def test_play_resolves_a_fresh_working_stream(site):
     link = asyncio.run(MiruroScraper().search(None, "Frieren", "series", imdb_id="tt22248376",
                                               season=2, episode=1))[0].magnet
-    assert asyncio.run(resolve_miruro(None, link)) == "https://cdn/sub.m3u8"   # dead one skipped
+    assert asyncio.run(resolve_miruro(None, link)) == "https://cdn/sub.m3u8"
 
 
 def test_later_parts_count_their_episodes_from_one(monkeypatch):

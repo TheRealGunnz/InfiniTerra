@@ -1,13 +1,3 @@
-"""Cloudflare-challenged fetch — four paths, in order:
-1. direct GET
-2. replay cf_clearance from the user's live Firefox cookie store
-   (INFINITERRA_CF_BROWSER=firefox — stays fresh as long as the user
-   visits the site in their browser)
-3. replay a user-pasted cf_clearance cookie (INFINITERRA_CF_COOKIES:
-   "domain~ua~cookie, domain2~ua2~cookie2" — cookie is IP+UA bound,
-   so the UA must be the one that solved the challenge)
-4. FlareSolverr (FLARESOLVERR_URL, e.g. http://localhost:8191/v1)"""
-
 import asyncio
 import configparser
 import re
@@ -23,7 +13,6 @@ from ..urlvalidate import bounded_get
 
 
 def _cf_cookies() -> dict[str, tuple[str, str]]:
-    """{domain: (user_agent, cookie_header)} from settings."""
     out = {}
     raw = get_settings().cf_cookies or ""
     for part in raw.split(","):
@@ -38,9 +27,6 @@ def _host(url: str) -> str:
 
 
 def _firefox_entry(domain: str) -> tuple[str, str] | None:
-    """cf_clearance for `domain` from the live Firefox cookie store.
-    Firefox stores cookie values unencrypted (unlike Chromium), and
-    refreshes clearance on every real visit — so this stays current."""
     for ff_dir in (Path.home() / ".config/mozilla/firefox",
                    Path.home() / ".mozilla/firefox",
                    Path.home() / ".var/app/org.mozilla.firefox/.mozilla/firefox"):
@@ -79,8 +65,6 @@ def _firefox_entry(domain: str) -> tuple[str, str] | None:
 
 
 def _firefox_ua(ff_dir: Path, cfg: configparser.RawConfigParser) -> str | None:
-    """UA must match the browser that solved the challenge — rebuild the
-    Firefox UA from the version recorded in compatibility.ini."""
     for sec in cfg.sections():
         if not sec.startswith("Profile"):
             continue
@@ -107,8 +91,6 @@ _SOLVE_LOCKS: dict = {}
 
 
 def _solved_entry(domain: str):
-    """FlareSolverr-solved cookie+UA, cached per domain — one user's solve
-    serves every user of the shared process until CF invalidates it."""
     from ..cache import TTLCache
     global _SOLVED
     if not isinstance(_SOLVED, TTLCache):
@@ -150,8 +132,6 @@ _INSECURE_CLIENT: httpx.AsyncClient | None = None
 
 
 def _insecure_client(ref: httpx.AsyncClient) -> httpx.AsyncClient:
-    """Some hosts serve incomplete cert chains (missing intermediates) that
-    no fresh client can verify. Scrape-only fallback — verify=False."""
     global _INSECURE_CLIENT
     if _INSECURE_CLIENT is None or _INSECURE_CLIENT.is_closed:
         _INSECURE_CLIENT = httpx.AsyncClient(
@@ -160,20 +140,16 @@ def _insecure_client(ref: httpx.AsyncClient) -> httpx.AsyncClient:
 
 
 def _is_challenge_page(text: str) -> bool:
-    """DDoS-Guard / interstitial served with a 200 — not real content."""
     head = text[:3000]
     return ("<title>Redirecting...</title>" in head
             or "ddos-guard" in head.lower()
             or "<title>Just a moment" in head
-            # torrentgalaxy's cookie check on /get-posts/ (2026-12)
             or "<title>Searching...</title>" in head)
 
 
 async def fetch(client: httpx.AsyncClient, url: str,
                 flaresolverr_url: str | None = None,
                 headers: dict | None = None) -> str | None:
-    """GET a page — cf_clearance replay, then FlareSolverr on 403/503.
-    Returns HTML text or None."""
     base = "" if getattr(client, "_nosolve", False) else (
         flaresolverr_url or get_settings().flaresolverr_url or "").rstrip("/")
     entry = _solved_entry(_host(url)) or _cookie_entry(url)
@@ -225,9 +201,6 @@ async def fetch(client: httpx.AsyncClient, url: str,
             sol = (r.json().get("solution") or {})
             if sol.get("status") == 200:
                 _remember_solution(domain, sol)
-                # malvertising on these sites hijacks the solver's browser —
-                # sol["response"] can be an ad lander. re-fetch directly with
-                # the fresh clearance cookies instead: no js, no redirects.
                 entry = _solved_entry(domain)
                 if entry:
                     ua, cookie = entry
@@ -248,16 +221,10 @@ async def fetch(client: httpx.AsyncClient, url: str,
     return None
 
 
-# --------------------------------------------------------------- warming
-# A clearance lasts an hour; when it lapses, the next user's search waits
-# 20-60 s for a solve (UIndex's first search took 48 s in the 2026-12-27
-# audit). This renews them in the background at 40 minutes instead.
 RENEW_AFTER = 40 * 60
 
 
 async def warm(url: str) -> bool:
-    """Renew the clearance for url's site if it is getting old. True when the
-    page came back (solved, or no check needed)."""
     domain = _host(url)
     if time.monotonic() - _SOLVED_AT.get(domain, -1e9) < RENEW_AFTER:
         return True
@@ -269,7 +236,7 @@ async def warm(url: str) -> bool:
     except (httpx.HTTPError, ValueError):
         page = None
     if not page and old and not _solved_entry(domain):
-        _SOLVED[domain] = old       # keep the one that may still work
+        _SOLVED[domain] = old
     return bool(page)
 
 
@@ -289,6 +256,6 @@ async def warm_loop() -> None:
         for url in warm_urls():
             try:
                 await warm(url)
-            except Exception as e:     # never let the loop die
+            except Exception as e:
                 log.warning("warming %s failed: %s", _host(url), e)
         await asyncio.sleep(10 * 60)

@@ -1,6 +1,3 @@
-"""Decides which results stay. The rules, and the order they run in, are
-AIOStreams'; see docs/FILTERS.md."""
-
 import re
 import logging
 import time
@@ -23,7 +20,6 @@ _VAGUE = {"Unknown", "Dual Audio", "Multi", "Dubbed"}
 
 
 def _open_range(r, top):
-    """(low, high) with None for an open end; None when both are open."""
     if not r:
         return None
     lo, hi = (r[0] or None), (None if r[1] == top else r[1])
@@ -56,7 +52,6 @@ def _single(value) -> list[str]:
     return [value or "Unknown"]
 
 
-# category -> its values on a result; the order is the order they are checked in
 _CATEGORIES = [
     ("Resolutions", lambda s: _single(s.file.resolution)),
     ("Qualities", lambda s: _single(s.file.quality)),
@@ -75,12 +70,10 @@ _CATEGORIES = [
 _ANY_CASE = {"ReleaseGroups", "Indexers", "Services"}
 
 
-# these leave the film as released; any other edition is a different version
 _SAME_CUT = {"Theatrical", "Remastered", "IMAX"}
 
 
 def editions(s: Stream) -> list[str]:
-    """"None" marks the regular version, to be ordered or filtered on."""
     f = s.file
     out = (f.editions + ["Proper"] * f.proper + ["Repack"] * f.repack) or ["Unknown"]
     return out + ["None"] if set(f.editions) <= _SAME_CUT else out
@@ -98,7 +91,7 @@ class Filterer:
         self.removed: Counter[str] = Counter()
         self.known = KnownTitles(req.titles)
         self.episode_titles = [(normalise(t), lang) for t, lang in req.episode_titles]
-        self.blocked: str | None = None         # why nothing is out yet, when so
+        self.blocked: str | None = None
         low = {c: c in _ANY_CASE for c, _ in _CATEGORIES}
         self.lists = {
             kind: [(c, get, {v.lower() if low[c] else v for v in vals}, low[c])
@@ -120,7 +113,6 @@ class Filterer:
         self.removed[why] += 1
         return False
 
-    # ------------------------------------------------------------ the filters
 
     def filter(self, streams: list[Stream]) -> list[Stream]:
         self._seadex(streams)
@@ -143,11 +135,9 @@ class Filterer:
             if not exempt:
                 return []
             streams = exempt
-        # results picked by an expression skip every filter, unless the
-        # expression also said which ones to skip
         first = [s for s in chosen if not s.passthrough]
         skip = {s.id for s in first}
-        for s in first:         # for the language a matching title tells
+        for s in first:
             self._title_ok(s)
         rest = [s for s in streams if s.id not in skip and self._keep(s, max_age)]
         return list({s.id: s for s in first + rest}.values())
@@ -164,7 +154,6 @@ class Filterer:
                 s.seadex = (g in r.best_groups, "group")
 
     def _reconcile(self, streams):
-        """Puts back a year or country that belongs to the title itself."""
         for s in streams:
             f = s.file
             suffix = self.known.suffix(f.title, [s.filename, s.folder]) if f.title else None
@@ -210,7 +199,6 @@ class Filterer:
                 v.append("HDR Only")
 
     def _tv(self, streams) -> list[Stream]:
-        """Formats the chosen TV can't play: out, whatever else says keep."""
         block = tv_blocked(self.cfg.tvPreset)
         if not block:
             return streams
@@ -251,7 +239,6 @@ class Filterer:
                     values[cat] = [v.lower() for v in get(s)] if low else get(s)
         texts = [s.filename, f.group, s.indexer, s.folder]
 
-        # anything that matches an include list is kept without further checks
         if s.type in cfg.includedStreamTypes:
             return True
         for cat, _, want, _ in self.lists["included"]:
@@ -281,7 +268,6 @@ class Filterer:
             if cat in skip:
                 continue
             if cat in unwanted:
-                # several languages in one file: gone only if all are unwanted
                 hit = (set(vals) <= unwanted[cat] if cat in ("Languages", "Subtitles")
                        else unwanted[cat].intersection(vals))
                 if hit:
@@ -353,14 +339,12 @@ class Filterer:
         every = getattr(cfg, f"exclude{which}Mode") == "and"
         return label if (all(hits) if every else any(hits)) else None
 
-    # ----------------------------------------------------------- release dates
 
     def _release_exempt(self, s: Stream) -> bool:
         only = self.cfg.digitalReleaseFilter.addons
         return s.skips("digitalRelease") or bool(only and s.addon_id and s.addon_id not in only)
 
     def _released(self):
-        """(True, greatest age a result may have or None), or (False, why not)."""
         cfg, req = self.cfg.digitalReleaseFilter, self.req
         if not cfg.enabled:
             return True, None
@@ -394,7 +378,6 @@ class Filterer:
                 False, f"{req.title} is out digitally in {wait} days")
         return False, f"{req.title} has no digital release yet"
 
-    # --------------------------------------------------------------- matching
 
     def _applies(self, rule, s: Stream) -> bool:
         return rule.enabled and self.req.in_scope(rule.requestTypes) \
@@ -408,9 +391,6 @@ class Filterer:
         if span and rerelease_of(s.filename, req.titles) and span[1] >= req.year:
             return True
         if not span:
-            # strict drops names without a year, so a same-name film can't get
-            # in; a result found by the title's IMDb id is this film already
-            # (Peerflix's "Ray Gunn Castellano-Ingles ..." for Ray Gunn, 2026-12-28)
             if s.id_matched:
                 return True
             return not (cfg.strict and (req.type in cfg.strictTypes
@@ -440,7 +420,6 @@ class Filterer:
         if req.other_season is not None and req.other_season in seasons \
                 and (not episodes or req.other_episode in episodes):
             return True
-        # anime is often numbered through all seasons
         through = [n for n in (req.absolute_episode, req.relative_episode) if n]
         counted = any(n in episodes for n in through)
         if req.season is not None and seasons and req.season not in seasons \
@@ -458,7 +437,6 @@ class Filterer:
     def _infer_language(self, s: Stream, code: str | None, source: str) -> None:
         cfg = self.cfg.languageInference
         code = (code or "").lower()
-        # English and, for anime, Japanese titles are used everywhere
         if not cfg.enabled or cfg.sources and source not in cfg.sources or not code \
                 or code == "en" or self.req.is_anime and code == "ja" \
                 or any(x not in _VAGUE for x in s.file.languages):
@@ -468,7 +446,6 @@ class Filterer:
             s.file.languages.append(name)
 
     def _episode_title(self, s: Stream, threshold: float) -> bool | None:
-        """None when there is nothing to judge by."""
         known, title = self.episode_titles, s.file.episode_title
         if not title or not known:
             return None
@@ -476,8 +453,6 @@ class Filterer:
         if ok:
             self._infer_language(s, lang, "episodeTitle")
             return True
-        # a release names the episode in its own language, which may not be
-        # among the known names
         codes = [language_code(x) for x in s.file.languages if x not in _VAGUE]
         if codes and not any(c and c.lower() == k for c in codes for _, k in known):
             return None
@@ -517,10 +492,8 @@ class Filterer:
         self._infer_language(s, lang, "title")
         return True
 
-    # ------------------------------------------------------ after the sorting
 
     def expressions(self, streams: list[Stream]) -> list[Stream]:
-        """The exclude and require expressions, then whatever they pinned."""
         pins: dict[str, str] = {}
         rules = [e for e in self.cfg.excludedStreamExpressions if e.enabled]
         if rules:
@@ -565,8 +538,6 @@ def label(expression: str) -> str:
 def run(cfg: FilterConfig, req: Request, streams: list[Stream], services: list[str],
         addons: list[str], health: dict[str, bool] | None = None
         ) -> tuple[list[Stream], Filterer]:
-    """Everything, in order: filter, duplicates, scores, sorting, expressions,
-    limits. Blocking; a big list takes a fraction of a second."""
     from .dedup import deduplicate
     from .ranking import limit, score, sort
     start = time.perf_counter()

@@ -1,7 +1,3 @@
-"""put.io — https://api.put.io/v2 (Bearer OAuth token).
-No instant-availability API → optimistic resolve like Real-Debrid:
-transfers/add -> poll status -> files/list (recursive folders) -> files/{id}/url."""
-
 import asyncio
 
 import httpx
@@ -12,7 +8,6 @@ from ..urlvalidate import bounded_get
 _BASE = "https://api.put.io/v2"
 
 
-# SEEDING comes after the download has finished
 _DONE = ("COMPLETED", "SEEDING")
 
 

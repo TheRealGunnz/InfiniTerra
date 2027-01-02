@@ -1,5 +1,3 @@
-"""A list that reaches its limit from torrents takes no direct streams, and
-doesn't wait for them (user's call, 2027-01-01)."""
 import asyncio
 
 from app import pipeline

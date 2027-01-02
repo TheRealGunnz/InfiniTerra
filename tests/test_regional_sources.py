@@ -1,6 +1,3 @@
-"""The sources TorrentsDB also read (2026-12-23): Torrents-CSV, SkTorrent and
-1TamilMV, parsed from trimmed copies of their real pages."""
-
 import asyncio
 
 import httpx
@@ -84,8 +81,8 @@ TM_TOPIC = f"""
 
 
 TM_API = {"results": [
-    {"tid": 183, "title": "Sardar 2 (2026) Tamil WEB-DL", "priority": True},       # another film
-    {"tid": 999, "title": "Sardar (2022) Songs - Music Album", "priority": True},  # music
+    {"tid": 183, "title": "Sardar 2 (2026) Tamil WEB-DL", "priority": True},
+    {"tid": 999, "title": "Sardar (2022) Songs - Music Album", "priority": True},
     {"tid": 170400, "title": "Sardar (2022) Tamil HDRip - Google Drive", "priority": False},
     {"tid": 170364, "title": "Sardar (2022) Tamil TRUE WEB-DL - [1080p] - ESub", "priority": True}]}
 
@@ -113,7 +110,6 @@ def test_official_releases_rank_with_the_middle_tier():
 
 @pytest.mark.parametrize("query", ["Show S01E02", "Show S01"])
 def test_tamilmv_skips_episode_codes(query):
-    # a year is fine: TamilMV searches the name and picks topics by the year
     got, asked = run(TamilMVScraper("https://tm"), query, {})
     assert got == [] and asked == []
 
@@ -139,7 +135,6 @@ def test_a_site_that_limits_us_is_left_alone(monkeypatch):
 
 
 def _torrent(name: bytes) -> bytes:
-    """A minimal .torrent: its info dict decides the hash."""
     info = b"d4:name" + str(len(name)).encode() + b":" + name + b"6:lengthi1ee"
     return b"d8:announce3:x:y4:info" + info + b"e"
 
@@ -165,9 +160,9 @@ def test_onelou(monkeypatch):
     pages = {
         "search.php": {"ok": True, "data": {"hits": [
             {"tid": 1, "fid": 3, "subject": "电影 Film.2020.1080p-GRP 2.5GB"},
-            {"tid": 2, "fid": 3, "subject": "Other.Film.2020"},          # not the name
-            {"tid": 3, "fid": 8, "subject": "Film 2020 OST"},            # music forum
-            {"tid": 4, "fid": 3, "subject": "Film.1985.720p"},           # another year
+            {"tid": 2, "fid": 3, "subject": "Other.Film.2020"},
+            {"tid": 3, "fid": 8, "subject": "Film 2020 OST"},
+            {"tid": 4, "fid": 3, "subject": "Film.1985.720p"},
             {"tid": 5, "fid": 2, "subject": "[剧集][Show 第一季] Show S01"}]}},
         "thread-1.htm": attach(11, "Film.2020.1080p-GRP[1LOU.ME].torrent"),
         "thread-5.htm": attach(51, "Show.S01E02.720p-GRP.torrent")

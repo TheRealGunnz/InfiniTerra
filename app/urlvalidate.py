@@ -1,11 +1,3 @@
-"""User-supplied outbound URL validation (SSRF guard).
-
-Always rejects non-http(s) schemes and malformed URLs.
-Strict mode (allow_private=False — for publicly hosted instances) additionally
-resolves the host and rejects private/loopback/link-local/reserved ranges,
-blocking SSRF to cloud metadata endpoints and internal networks.
-Self-hosted installs keep allow_private=True since their indexers ARE on LAN."""
-
 import asyncio
 import ipaddress
 import socket
@@ -70,11 +62,6 @@ async def url_allowed(url: str, allow_private: bool | None = None,
 async def bounded_get(client, url: str, max_bytes: int = 25_000_000,
                       max_hops: int = 3, allow_private: bool | None = None,
                       **kw):
-    """Stream a GET with a hard body-size cap AND redirect-hop revalidation
-    (V10-1) — 302s to private/internal targets are refused, so the shared
-    client no longer needs follow_redirects=True. aiter_bytes yields
-    DECOMPRESSED bytes, so encoding headers must be stripped or httpx
-    double-decompresses."""
     import httpx
     for _ in range(max_hops):
         kw.pop("follow_redirects", None)
@@ -106,9 +93,6 @@ async def revalidated_get(client, url: str, max_hops: int = 3,
                           allow_private: bool | None = None,
                           allow_creds: bool = False,
                           method: str = "GET", **kw):
-    """Follow redirects manually, re-validating each Location — kills
-    redirect-hop SSRF (302 to private IP) since clients carry
-    follow_redirects=False."""
     for _ in range(max_hops):
         r = await client.request(method, url, follow_redirects=False, **kw)
         loc = r.headers.get("location")
@@ -126,8 +110,6 @@ async def revalidated_get(client, url: str, max_hops: int = 3,
 async def revalidated_stream(client, url: str, max_hops: int = 3,
                              allow_private: bool | None = None,
                              allow_creds: bool = False, **kw):
-    """client.stream() variant of revalidated_get — re-checks each redirect
-    hop without buffering the body. Caller must close client."""
     for _ in range(max_hops):
         ctx = client.stream("GET", url, follow_redirects=False, **kw)
         r = await ctx.__aenter__()
@@ -145,8 +127,6 @@ async def revalidated_stream(client, url: str, max_hops: int = 3,
 
 
 async def host_allowed(host: str | None, allow_private: bool | None = None) -> bool:
-    """Hostname-or-IP check for non-HTTP services (NNTP, ws) — resolves DNS,
-    rejects private/loopback/CGNAT unless allow_private."""
     if not host:
         return False
     if allow_private is None:
@@ -165,9 +145,6 @@ async def host_allowed(host: str | None, allow_private: bool | None = None) -> b
 
 
 def safe_xml(text):
-    """Shared XML parse gate — rejects DOCTYPE/ENTITY anywhere (prolog
-    comments can push the decl past a prefix window). Input is already
-    body-capped upstream."""
     import xml.etree.ElementTree as ET
     if b"<!DOCTYPE" in text.encode() or b"<!ENTITY" in text.encode():
         raise ValueError("XML entities forbidden")

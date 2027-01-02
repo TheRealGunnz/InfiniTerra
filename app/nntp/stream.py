@@ -1,15 +1,3 @@
-"""Range-aware segment streaming — maps requested byte offsets onto NZB
-segments, fetches/decodes them through the NNTP pool, yields raw video bytes.
-
-Phase 1 trade-offs:
-- segment offsets are learned lazily: the first fetched segment gives
-  ybegin.size (exact total) and its ypart begin/end; subsequent segments are
-  assumed uniform (~encoded*ratio) until their own ypart proves otherwise —
-  a seek walks ±2 segments max.
-- missing articles (430/expired) yield a zero-filled slice so the stream
-  doesn't die — visible glitch, better than a broken response.
-"""
-
 import asyncio
 from dataclasses import dataclass
 
@@ -45,7 +33,6 @@ class FileStream:
         self._avg = 0
 
     async def open(self):
-        """Fetch the first segments to learn decoded size + offsets."""
         if not self.f.segments:
             raise RuntimeError("empty nzb file")
         if len(self.f.segments) > 1 and not self.vol_idx:
@@ -62,7 +49,6 @@ class FileStream:
                                self.offsets.get(0, (0, 0))[1] + len(second.data))
 
     def _locate(self, byte: int) -> int:
-        """Best-guess segment index containing decoded offset `byte`."""
         if not self.vol_idx:
             idx = byte // max(1, self._avg)
             return max(0, min(idx, len(self.f.segments) - 1))
@@ -126,14 +112,12 @@ class FileStream:
         return Seg(idx, *self.offsets.get(idx, (-1, -1)), data)
 
     def _fix_base(self, vi: int):
-        """Re-derive volume vi's base from the last-seen offset."""
         base = 0
         for v in range(vi):
             base += self._vol_dec.get(v) or self._est_vol(v)
         self.vol_bases[vi] = base
 
     def _est_vol(self, vi: int) -> int:
-        """Estimated decoded size of volume vi before we see its segments."""
         n = sum(1 for i, v in enumerate(self.vol_idx) if v == vi)
         if not n:
             return 0
@@ -142,7 +126,6 @@ class FileStream:
         return int(enc * 0.97)
 
     async def range_gen(self, start: int, end: int | None):
-        """Yield decoded bytes covering [start, end)."""
         idx = self._locate(start)
         cursor = start
         pending: dict[int, asyncio.Task] = {}

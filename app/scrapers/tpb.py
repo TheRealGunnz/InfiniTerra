@@ -1,6 +1,3 @@
-"""ThePirateBay — HTML mirror search (apibay.org is degraded).
-Search rows: title anchor 'Details for ...', inline magnet, size, SE/LE."""
-
 import re
 import urllib.parse
 
@@ -9,7 +6,6 @@ import httpx
 from .base import Scraper, Torrent, hash_from_magnet, parse_size
 from ..urlvalidate import bounded_get
 
-# tpb.party stopped answering (2026-12-27); the foundation mirror works
 _MIRRORS = ("https://thepiratebay.foundation", "https://tpb.party")
 _API = "https://apibay.org/q.php"
 
@@ -21,8 +17,6 @@ class TPBScraper(Scraper):
         self.base_url = base_url.rstrip("/")
 
     async def search(self, client, query, media_type, imdb_id=None, season=None, episode=None):
-        # %20, not "+": the mirrors read "+" as no search and show the front
-        # page, so every query got the same unrelated recent uploads
         q = urllib.parse.quote(query)
         for base in dict.fromkeys((self.base_url, *_MIRRORS)):
             try:
@@ -36,7 +30,6 @@ class TPBScraper(Scraper):
 
     @staticmethod
     async def _api(client, query):
-        """apibay's JSON search, when no HTML mirror answers."""
         try:
             r = await bounded_get(client, _API, params={"q": query, "cat": ""})
             rows = r.json() if r.status_code == 200 else []
@@ -45,7 +38,7 @@ class TPBScraper(Scraper):
         out = []
         for it in rows if isinstance(rows, list) else []:
             h = (it.get("info_hash") or "").lower()
-            if len(h) != 40 or h == "0" * 40:   # "No results returned" row
+            if len(h) != 40 or h == "0" * 40:
                 continue
             try:
                 size, seeds = int(it.get("size") or 0), int(it.get("seeders") or 0)
@@ -55,7 +48,6 @@ class TPBScraper(Scraper):
             out.append(Torrent(info_hash=h, title=it.get("name") or "",
                                size=size or None, seeders=seeds,
                                tracker="thepiratebay", posted=posted,
-                               # categories 500-599 are porn
                                adult=str(it.get("category", "")).startswith("5")))
         return out
 

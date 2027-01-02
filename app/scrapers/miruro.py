@@ -1,18 +1,3 @@
-"""Miruro (miruro.cx; miruro.com lists the official domains, 2026-12-28):
-anime by AniList id, HLS in 1080p, subbed and dubbed.
-
-Its search (/search?q=) lists shows under Miruro's own encoded ids, each card
-with its AniList cover (…/bx<anilist id>-…), so the show is picked by AniList
-id, never by name. An episode page (/watch/<id>/<slug>?ep=N) carries its
-streams, server-rendered: tracks "sub" (subtitles burned in), "ssub" (separate
-subtitle files) and "dub"; under each, providers whose servers give an .m3u8
-and the Origin/Referer headers it needs (403 without them).
-
-The stream addresses carry short-lived tokens, so a result is a pseudo-url,
-https://miruro.cx/watch/<id>/<slug>?ep=N&audio=sub&p=sun&hd=<headers>, read
-again when it's played (resolve_miruro). The headers ride along in it, so the
-player, the playback route and the play check all use the same ones."""
-
 import base64
 import hashlib
 import json
@@ -30,11 +15,10 @@ _CARD = re.compile(r'href="/info/([A-Za-z0-9_-]{16,64})/([a-z0-9-]+)"')
 _COVER = re.compile(r'/bx?(\d{1,8})-[A-Za-z0-9]+\.(?:jpg|jpeg|png|webp)')
 _TOKEN = re.compile(r'track:"(\w+)"|provider:"(\w+)"|server:"([^"]+)"'
                     r'|headers:(\{[^}]*\}|null|void 0)|url:"([^"]+)",format:"(\w+)"')
-# providers whose servers we can play, best first (bun only offers web players)
 _PROVIDERS = ("sun", "bee", "hop")
 _TRACKS = {"sub": "Subbed", "dub": "Dubbed"}
 
-_ids = TTLCache(ttl=86400, maxsize=4096)       # anilist id -> (encoded id, slug)
+_ids = TTLCache(ttl=86400, maxsize=4096)
 
 
 async def _get(client, url, **kw):
@@ -46,13 +30,11 @@ async def _get(client, url, **kw):
 
 
 def _cards(page: str) -> list[tuple[int | None, str, str]]:
-    """(AniList id, Miruro id, slug) for each search result, in order."""
     out, seen = [], set()
     for m in _CARD.finditer(page):
         if m.group(1) in seen:
             continue
         seen.add(m.group(1))
-        # the cover sits in the card, just before its link
         before = list(_COVER.finditer(page, max(0, m.start() - 1500), m.start()))
         after = _COVER.search(page, m.end(), m.end() + 600)
         cover = before[-1] if before else after
@@ -61,7 +43,6 @@ def _cards(page: str) -> list[tuple[int | None, str, str]]:
 
 
 def streams(page: str) -> dict[str, dict[str, list[tuple[dict, str]]]]:
-    """track -> provider -> [(headers, m3u8 url)], from an episode page."""
     out: dict = {}
     track = provider = None
     headers: dict = {}
@@ -85,7 +66,6 @@ def _pack(headers: dict) -> str:
 
 
 def headers_of(url: str) -> dict:
-    """The headers a Miruro pseudo-url's streams need."""
     try:
         raw = parse_qs(urlsplit(url).query).get("hd", [""])[0]
         got = json.loads(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
@@ -95,7 +75,6 @@ def headers_of(url: str) -> dict:
 
 
 async def resolve_miruro(client, url: str) -> str | None:
-    """Pseudo-url -> a fresh .m3u8 that answers, from the same track and provider."""
     q = parse_qs(urlsplit(url).query)
     track, provider = q.get("audio", ["sub"])[0], q.get("p", ["sun"])[0]
     page_url = url.split("&p=", 1)[0]
@@ -146,7 +125,7 @@ class MiruroScraper(Scraper):
     async def search(self, client, query, media_type, imdb_id=None, season=None, episode=None):
         found = await self._anilist(client, imdb_id, season, episode)
         if not found:
-            return []                     # not anime, as far as the map knows
+            return []
         aid, ep = found
         name = re.sub(r"\s+(s\d+(e\d+)?|\d{4})\b.*$", "", query, flags=re.I).strip()
         names = [n for n in [name] if len(n) >= 2]

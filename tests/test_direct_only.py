@@ -42,3 +42,19 @@ def test_wco_is_asked_for_in_the_players_name(monkeypatch):
     out = asyncio.run(wcotv.resolve_wco(Client(), "https://www.wco.tv/x", "MyPlayer/1"))
     assert out == "https://cdn.wcostream.com/getvid?evid=E"
     assert sent["User-Agent"] == "MyPlayer/1"
+
+
+def test_direct_only_never_lists_a_torrent_source():
+    from app.source_status import SOURCES, A, T
+    cfg = UserConfig(directOnly=True, providersAll=True, providers=["torrentio", "tpb", "orion"])
+    assert cfg.providers
+    assert all(SOURCES[n][1] not in (T, A) for n in cfg.providers)
+    assert "tpb" in UserConfig(providersAll=True).providers
+
+
+def test_torrents_only_never_lists_a_direct_source():
+    from app.source_status import SOURCES, A, T
+    for cfg in (UserConfig(torrentsOnly=True, providersAll=True),
+                UserConfig(torrentsOnly=True, providers=["tpb", "atlantic", "plex", "hdhub4u"])):
+        assert "tpb" in cfg.providers
+        assert all(SOURCES[n][1] in (T, A) for n in cfg.providers)

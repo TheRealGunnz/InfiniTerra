@@ -1,12 +1,3 @@
-"""GnulaHD, RetroTVE and AniTube read directly: StreamHub returns nothing for
-them (2026-12-29). Each finds the page for exactly the title and year (or
-season) asked for, and lists the video hosts that open: Vidara, ok.ru,
-SaveFiles, Sendvid and Ashdi. A result holds the host's player page, read again when
-it's played (resolve_embed), as the video addresses expire.
-
-Vidara and ok.ru tie an address to the IP that asked for it, so those play
-only for viewers who share this server's public address."""
-
 import asyncio
 import base64
 import hashlib
@@ -22,7 +13,7 @@ from ..settings import get_settings
 from .base import Scraper, Torrent
 
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Firefox/140"}
-GNULA = "https://ww3.gnulahd.nu"      # moved? see dominiosgnulahd.com
+GNULA = "https://ww3.gnulahd.nu"
 RETRO = "https://retrotve.com"
 ANITUBE = "https://anitube.in.ua"
 _OKRU_SIZES = {"ultra": "2160p", "quad": "1440p", "full": "1080p", "hd": "720p", "sd": "480p"}
@@ -41,10 +32,8 @@ async def _text(client, url, referer=None, **kw) -> str:
     return r.text if r.status_code == 200 else ""
 
 
-# ----------------------------------------------------------------- video hosts
 
 async def _video(client, url: str) -> tuple[str, str] | None:
-    """(video address, resolution or "") behind a host's player page."""
     p = urlparse(url)
     host, code = p.netloc.lower(), p.path.rstrip("/").split("/")[-1]
     try:
@@ -89,7 +78,6 @@ async def resolve_embed(client, url: str) -> str | None:
 
 
 async def _opens(client, url: str) -> str | None:
-    """The resolution ("" unknown) of a player page whose video answers."""
     found = await _video(client, url)
     if not found:
         return None
@@ -109,11 +97,8 @@ async def _opens(client, url: str) -> str | None:
     return size
 
 
-# ------------------------------------------------------------------- the title
 
 async def _known(client, imdb_id: str, media_type: str, language: str) -> tuple[list[str], int | None]:
-    """A title's names in one language (and its original name) and its year,
-    from TMDB."""
     key = get_settings().tmdb_api_key
     if not key or not re.fullmatch(r"tt\d+", imdb_id or ""):
         return [], None
@@ -141,7 +126,6 @@ class SiteReader(Scraper):
         self.name, self.label = name, label
 
     async def _players(self, client, query, media_type, imdb_id, season, episode) -> list[tuple]:
-        """[(player page, words for the result's name, languages)]"""
         raise NotImplementedError
 
     async def search(self, client, query, media_type, imdb_id=None, season=None, episode=None):
@@ -248,7 +232,7 @@ class RetroTVEReader(SiteReader):
                 if not m:
                     continue
                 url, page = m[1], await _text(client, m[1])
-            page = html.unescape(html.unescape(page))     # one tab is escaped twice
+            page = html.unescape(html.unescape(page))
             out = []
             for tab in list(dict.fromkeys(re.findall(
                     rf'{RETRO}/\?trembed=\d+&[^\s"\'<>]+', page)))[:4]:
@@ -265,14 +249,11 @@ _NAME_SEASON = re.compile(r"\s+(?:(\d+)(?:st|nd|rd|th) season|season (\d+)|([2-9
 
 
 def season_of(title: str) -> tuple[str, int]:
-    """("Name", 2) from "Name (2 сезон)"; no marker is the first season."""
     m = _SEASON.search(title)
     return (title[:m.start()].strip(), int(m[1] or m[2])) if m else (title.strip(), 1)
 
 
 def pick_base(bases: list[str], uk_names: list[str]) -> str | None:
-    """Which of the found titles is the one asked for: the one with its
-    Ukrainian name, or the one all the others add to ("Наруто: ...")."""
     wanted = {norm(n) for n in uk_names}
     for b in bases:
         if norm(b) in wanted:
@@ -304,7 +285,6 @@ class AniTubeReader(SiteReader):
         target = pick_base([p[0] for p in pages], uk)
         same = [p for p in pages if norm(p[0]) == target]
         first = [p for p in same if p[1] == 1]
-        # the same name from another year is another work
         if year and first and not any(_near(p[2], year) for p in first):
             return []
         chosen = [p for p in same if media_type == "movie" or p[1] == season]

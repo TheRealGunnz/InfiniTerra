@@ -1,5 +1,3 @@
-"""Matching parsed torrent titles against canonical Cinemeta titles."""
-
 import html
 import base64
 import binascii
@@ -21,11 +19,6 @@ def _tokens(s: str) -> list[str]:
 
 
 def title_matches(parsed_raw: str, canonical: str) -> bool:
-    """Loose containment: all canonical title words must appear in the torrent
-    name (order-insensitive).
-    Edge case: a title whose words normalize to a single repeated token
-    ("Lady Lady!!" → {lady}) — the word must occur ≥2× (or merged, e.g.
-    "ladylady") or every "The Lady"-ish result slips through."""
     want_seq = [w for w in _tokens(canonical) if w not in {"the", "a", "an", "of", "and"}]
     want = set(want_seq)
     have = _norm(parsed_raw)
@@ -47,13 +40,10 @@ _RE_SERIES_PACK = re.compile(
 _RE_NOT_THIS = re.compile(r"\(\s*not\s+", re.I)
 
 
-# longer versions released under a name of their own ("Avengers: Endgame
-# Encore", "The Office Superfan Episodes"), often dated when they came out
 _RERELEASE = re.compile(r"\b(?:encore|superfan)\b", re.I)
 
 
 def rerelease_of(name: str, titles) -> bool:
-    """The name carries such a word and the asked title itself does not."""
     return bool(_RERELEASE.search(name or "")) \
         and not any(_RERELEASE.search(t or "") for t in titles)
 
@@ -91,8 +81,6 @@ def episode_matches(p: ParsedTitle, canonical: str, season: int, episode: int) -
 
 
 def another_show(filename: str, names) -> bool:
-    """A file that states an episode under a name that isn't this show's:
-    "Signal.S02E02" handed out as Bridezillas. A bare "E02.mkv" says nothing."""
     p = parse_title(filename)
     named = re.split(r"(?i)(?<![^\W_])s\d{1,2}[ ._-]?e\d", filename)[0].strip(" ._-([")
     return bool(p.episodes and named) and not any(
@@ -105,9 +93,6 @@ _HEADING_END = re.compile(r"(?i)[\(\[{|]|(?<![^\W_])(?:s\d{1,2}(?:[ ._-]?e\d+)?|
 
 
 def another_heading(text: str, names) -> bool:
-    """HDHub's post heading or file name (its 📄 line) is for some other show:
-    "Signal (Season 2) WEB-DL" listed as Bridezillas, under a title line the
-    add-on wrote itself. A bare "S01E02" or "Episode 2" says nothing."""
     m = _HEADING.search(text)
     if not m:
         return False
@@ -118,14 +103,10 @@ def another_heading(text: str, names) -> bool:
 
 
 _ARTICLES = {"the", "a", "an", "of", "and"}
-# tags in square brackets, and a leading group or site name ("www UIndex org -")
 _TAGS = re.compile(r"\[[^\]]*\]|【[^】]*】")
 _PREFIX = re.compile(
     r"^\s*(?:(?:\([^)]*\)|www[ .]+\S+?[ .]+[a-z]{2,6}\b|[\w-]+[ .](?:com|org|net|info)(?=\s*-))"
     r"\s*[-–_:]*\s*)+", re.I)
-# what may follow a title in a release's name: numbering, year, edition, pack
-# and quality words. Anything else is a longer, different title ("Alien
-# Romulus", "Naruto Shippuden").
 _AFTER_NAME = re.compile(
     r"(?:\d+|s\d+(?:e\d+)*|e\d+|ep\d*|episodes?|\d+x\d+|\d+(?:st|nd|rd|th)|seasons?|series"
     r"|part|vol|volume|specials?|complete|completa|collection|pack|all|full|tv|show|us|uk|au|nz"
@@ -140,33 +121,24 @@ _AFTER_NAME = re.compile(
     r"|movie|film|the|encore|superfan|mkv|mp4|avi|cz|sk|en|de|fr|es|pl|hu|ua|nl|pt|br|se|no|fi|dk|ger|fre|spa"
     r"|ukr|cze|pol)$")
 
-# "Seasons 1-10", "S01-S10", "S01-31", "Season 1 to 5"
 _SEASON_RANGE = re.compile(
     r"\b(?:seasons?|s)[ ._]?(\d{1,2})[ ._]?(?:-|–|~|to|thru)[ ._]?(?:seasons?|s)?[ ._]?(\d{1,2})\b",
     re.I)
 
 
 def season_range_excludes(raw: str, season: int) -> bool:
-    """True when the name says which seasons it holds and this is not one."""
     ranges = [(int(a), int(b)) for a, b in _SEASON_RANGE.findall(raw)]
     ranges = [(a, b) for a, b in ranges if a < b]
     return bool(ranges) and not any(a <= season <= b for a, b in ranges)
 
 
 def starts_with_title(raw: str, canonical: str, year: int | None = None) -> bool:
-    """The exact title: "all the words are in there somewhere" let "Traffic
-    Cops" and "... Don't Call the Cops" through for the show Cops. The name, or
-    one of its "/" alternatives, has to begin with the title and go straight on
-    to numbering, year or quality words. A film's release year also lets the
-    title follow a translated one ("Le ali della liberta - The Shawshank
-    Redemption 1994")."""
     want = "".join(w for w in _tokens(canonical) if w not in _ARTICLES)
     if not want:
-        return True  # a title in another script: nothing to compare with
-    initials = "".join(w[0] for w in _tokens(canonical))  # "SNL"
+        return True
+    initials = "".join(w[0] for w in _tokens(canonical))
     name = _PREFIX.sub("", _TAGS.sub(" ", html.unescape(raw)))
     parts = [(p, False) for p in re.split(r"[/|=]", name)]
-    # some list the original title in brackets after a translated one
     parts += [(p, False) for p in re.findall(r"\[([^\]]*)\]", html.unescape(raw))]
     if year:
         parts += [(p, True) for p in re.split(r" ?- ", name)[1:]]
@@ -188,17 +160,12 @@ def starts_with_title(raw: str, canonical: str, year: int | None = None) -> bool
     return False
 
 
-# sources that find a show by searching its name, and mark what they found as
-# the right one: their answer is checked like any other
 NAME_SEARCHED = {"anipm", "animepahe", "kimcartoon", "wcotv"}
 _EPISODE_TAIL = re.compile(r"\s*(?:\[[^\]]*\]|\bS\d+E\d+|\bEpisode \d+)\s*$", re.I)
 _SEASON_TAIL = re.compile(r"\b(?:season (\d+)|(\d+)(?:st|nd|rd|th) season)\b", re.I)
 
 
 def same_show(found: str, names, season: int | None = None) -> bool:
-    """A name-searched result is this very show. With a season above 1, a
-    source that only numbers episodes must name the season, or its episode is
-    season 1's."""
     name = _EPISODE_TAIL.sub("", _EPISODE_TAIL.sub("", found))
     if season and season > 1 and not re.search(r"\bS\d+E\d+", found, re.I):
         m = _SEASON_TAIL.search(name)
@@ -210,7 +177,6 @@ def same_show(found: str, names, season: int | None = None) -> bool:
         return "".join(w for w in _tokens(x) if w not in _ARTICLES)
 
     wanted = {key(n) for n in names if n}
-    # "One Piece 1999": some sources put the first year after the name
     undated = re.sub(r"\s+(?:19|20)\d\d\s*$", "", plain)
     return any(key(x) and key(x) in wanted for x in (plain, undated))
 
@@ -225,14 +191,11 @@ _VIDEO_FILE = re.compile(r"\.(?:mkv|mp4|avi|m4v|mov|wmv|ts|webm)$", re.I)
 
 
 def _plain(text: str) -> str:
-    """Letters and numbers of any script, without accents or case."""
     text = unicodedata.normalize("NFKD", html.unescape(text)).casefold()
     return "".join(c for c in text if c.isalnum())
 
 
 def _named(text: str, known: set[str], year: int) -> bool:
-    """A part of the name is exactly one of the titles (for names in other
-    scripts, or with several titles side by side), and no other year is given."""
     years = [int(y) for y in _YEARS.findall(text)]
     if years and not any(abs(y - year) <= 1 for y in years):
         return False
@@ -253,17 +216,10 @@ def _in_order(wanted: list[str], words: list[str]) -> bool:
 
 
 def _carries(text: str, names, year: int) -> bool:
-    """The name has one of the titles in it, among whatever else it says:
-    "Godfather Part I 1972", "Avengers 4 Endgame". The words of a title of two
-    or more real words have to come in its order ("Doomsday Avengers" is
-    another film); a shorter one ("The Godfather") has to stand as written and
-    be dated the film's year."""
     years = [int(y) for y in _YEARS.findall(text)]
     dated = any(abs(y - year) <= 1 for y in years)
     if years and not dated:
         return False
-    # what's in brackets is judged on its own: "Vengadores Doomsday (Avengers
-    # Doomsday)" must not read as "Doomsday Avengers"
     return any(_holds(part, names, dated) for part in re.split(r"[/|()\[\]{}【】]", text))
 
 
@@ -275,11 +231,11 @@ def _holds(text: str, names, dated: bool) -> bool:
         real = [w for w in theirs if w not in _SMALL and not w.isdigit()]
         if not theirs:
             continue
-        if any(ord(c) > 0x2E7F for c in name):      # Chinese and the like: no spaces
+        if any(ord(c) > 0x2E7F for c in name):
             if dated and len(_plain(name)) >= 2 and _plain(name) in plain:
                 return True
         elif len(real) >= 2:
-            if _in_order(real, words) or _plain(name) in plain:     # "End Game"
+            if _in_order(real, words) or _plain(name) in plain:
                 return True
         elif dated and f" {' '.join(theirs)} " in joined:
             return True
@@ -287,21 +243,14 @@ def _holds(text: str, names, dated: bool) -> bool:
 
 
 def filed_film(title: str, filename: str | None, file_idx, names, year: int | None) -> bool:
-    """A film an addon found by its IMDb id: their databases file other films
-    under it ("Rifftrax - The Avengers (2012)" as Avengers: Doomsday), so the
-    name has to carry one of the film's titles (`names`: every language's),
-    with no other year, or be a collection spanning its year with a file pointed at."""
     if not year:
         return True
-    # folder and file each on their own: across "Doomsday Avengers/Doomsday
-    # Avengers" the words "Avengers ... Doomsday" would seem to be in order
     texts = [part for x in (filename, title) if x for part in x.split("/") if part.strip()]
     known = {_plain(n) for n in names} - {""}
     if any(movie_matches(parse_title(x), n, year) for x in texts for n in names
            if n.isascii()) or any(_named(x, known, year) or _carries(x, names, year)
                                   for x in texts):
         return True
-    # a video file's own name settles it; only an unnamed pick rests on the pack
     if filename and _VIDEO_FILE.search(filename) and filename != title:
         return False
     if file_idx is None or not _FILM_PACK.search(title):
@@ -310,10 +259,8 @@ def filed_film(title: str, filename: str | None, file_idx, names, year: int | No
     return not years or min(years) <= year <= max(years)
 
 
-# ------------------------------------------------ a TV episode: the exact show
 
 _TV_WORD = re.compile(r"[^\W_]+")
-# what says "a season or episode of the show named just before"
 _TV_MARK = (r"s\d{1,2}(?:\s?e\d{1,4})*|\d{1,2}x\d{1,3}|seasons?|series|temporada|stagione|"
             r"saison|staffel|сезон\w*|сезоны|e\d{1,4}|ep|episode|cap|capitulo|complete")
 _TV_NEXT = re.compile(rf"(?:{_TV_MARK}|all|pack|integrale|part|vol|\d{{3,4}}p|4k|web|hdtv|"
@@ -345,7 +292,7 @@ def _is_show(words: list[str], names: list[list[str]], year, country, season) ->
             y = int(rest[0])
             dated = len(rest) > 2 and rest[1].isdigit() and rest[2].isdigit()
             if year and not dated and abs(y - year) > 1:
-                continue        # the same name, another series
+                continue
             return True
         if rest and re.fullmatch(r"\d{1,2}[ao]?", rest[0]):
             if len(rest) > 1 and re.fullmatch(r"temporada|stagione|saison|staffel|season|сезон\w*",
@@ -353,7 +300,6 @@ def _is_show(words: list[str], names: list[list[str]], year, country, season) ->
                 return True
         elif not rest or _TV_NEXT.match(rest[0]):
             return True
-        # "2-01 Title" packs: season and episode
         if season is not None and len(rest) > 1 and rest[0].isdigit() \
                 and int(rest[0]) == season and rest[1].isdigit():
             return True
@@ -362,9 +308,6 @@ def _is_show(words: list[str], names: list[list[str]], year, country, season) ->
 
 def other_series(title: str, filename: str | None, names, year: int | None,
                  country: str | None, season: int | None) -> bool:
-    """True when the result names a season or episode of a show that isn't
-    exactly this one ("Cops UK Bodycam Squad", "Road Cops" for "Cops"). A name
-    that states no show ("s01E04.avi") says nothing."""
     known = [w for w in (_tv_words(n) for n in names if n) if w]
     if not known:
         return False
@@ -373,7 +316,6 @@ def other_series(title: str, filename: str | None, names, year: int | None,
     code = {"united states": "us", "usa": "us", "us": "us", "united kingdom": "uk",
             "gb": "uk", "uk": "uk"}.get(str(country or "").split(",")[0].strip().lower())
     def judge(text):
-        """True: another show. False: this one. None: names no show."""
         if not text:
             return None
         text = text.strip().split("\n")[0]
@@ -383,13 +325,12 @@ def other_series(title: str, filename: str | None, names, year: int | None,
         mark = _TV_STATED.search(" ".join(words))
         if not mark or not mark.start() \
                 or " ".join(words)[:mark.start()].strip().isdigit():
-            m = _TV_DASHED.match(text)      # "Cops 25-04": season 25
+            m = _TV_DASHED.match(text)
             if m and season is not None and int(m[2]) != season \
                     and _is_show(_tv_words(m[1]), known, year, code, season):
                 return True
             return None
         parts = [words, *(_tv_words(p) for p in _TV_SPLIT.split(text))]
-        # "빈센조 Vincenzo": the name in each script on its own as well
         parts += [[w for w in p if w.isascii()] for p in list(parts)
                   if any(not w.isascii() for w in p)]
         return not any(p and _is_show(p, known, year, code, season) for p in parts)
@@ -398,8 +339,6 @@ def other_series(title: str, filename: str | None, names, year: int | None,
     if said is None:
         return bool(judge(title))
     if said and title:
-        # a pack of this show whose files are named some other way ("SB.S01E06",
-        # a transliteration). A name that adds to ours ("Road Cops") is not that
         head = _tv_words(_TV_SITE.sub("", title.split("\n")[0]))
         parts = [head, *(_tv_words(x) for x in _TV_SPLIT.split(title.split("\n")[0]))]
         ours = {w for n in known for w in n if w not in ("the", "a", "of", "and")}
@@ -410,7 +349,6 @@ def other_series(title: str, filename: str | None, names, year: int | None,
     return said
 
 
-# ------------------------- the file a relay's link plays, whatever it is labelled
 
 _EMBEDDED = re.compile(r"(?i)(?:^|/)([a-z][a-z0-9._-]*?)[._-]s\d{1,2}[._-]?e\d{1,3}(?![0-9])")
 _ROMAN = dict(zip("абвгдеёжзиійклмнопрстуфхцчшщыэюяєїґь ъ".replace(" ", ""),
@@ -420,7 +358,6 @@ _ROMAN = dict(zip("абвгдеёжзиійклмнопрстуфхцчшщыэ�
 
 
 def _packed(url: str) -> str:
-    """The address, with what a "/play/<base64>" relay link carries inside."""
     out = [url]
     for part in re.findall(r"/play/([A-Za-z0-9_-]{40,})", url):
         try:
@@ -432,9 +369,6 @@ def _packed(url: str) -> str:
 
 
 def other_file(url: str, names) -> bool:
-    """True when the video a link plays is filed as an episode of another show
-    ("rookie_blue_s01e13" handed out as Cops). Sites also name files by the
-    sound of a translated title, so those count, spelt loosely."""
     text = _packed(url).replace("\\/", "/")
     found = [m for m in _EMBEDDED.findall(text)]
     if not found:
@@ -453,7 +387,6 @@ def other_file(url: str, names) -> bool:
         words = [w for w in _tv_words(head.replace("_", " "))
                  if w not in ("the", "a") and not re.fullmatch(r"(?:19|20)\d\d|us|uk", w)]
         got = "".join(words)
-        # a short code ("sb", "bb") names nothing
         if len(got) <= 4 or any(
                 got == s or difflib.SequenceMatcher(None, got, s).ratio() >= 0.75
                 for s in spelt):

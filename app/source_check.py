@@ -1,15 +1,3 @@
-"""The configure page's "Test indexers" button.
-
-Standard sources aren't part of it: the page shows the Discord status board's
-results for them by itself (GET /api/sources), and nothing here starts a
-check of them, so however often it is pressed no site sees more searches.
-Only what a user filled
-in themselves (a key, a Zilean, an addon, an indexer manager, a Newznab indexer)
-is tested directly, with one small request each.
-
-States: up, slow, warn (works, but look at the detail), down, setup (something
-is missing), unknown (no result to show)."""
-
 import asyncio
 import hashlib
 import json
@@ -17,7 +5,7 @@ import time
 
 import httpx
 
-from . import febbox, source_status
+from . import febbox, source_status, stremy
 from .cache import TTLCache
 from .scrapers.addon import AddonScraper, orion_url
 from .settings import get_settings
@@ -33,7 +21,6 @@ _direct = asyncio.Semaphore(8)
 
 
 class Problem(Exception):
-    """A failed test; the message is shown to the user."""
 
     def __init__(self, message: str, state: str = "down"):
         super().__init__(message)
@@ -66,7 +53,6 @@ def _client():
         headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Firefox/140"})
 
 
-# --------------------------------------------------- what the user filled in
 
 async def _zilean(client, url):
     r = await _get(client, f"{url.rstrip('/')}/dmm/search", "POST",
@@ -80,7 +66,6 @@ async def _zilean(client, url):
 
 
 async def _orion(client, key):
-    # one link, so a test costs 1 of the key's daily links
     url = f"{orion_url(get_settings().orion_url, key, 1)}/stream/movie/{IMDB}.json"
     r = await _get(client, url, params={"t": int(time.time())})
     for s in r.json()["streams"]:
@@ -97,7 +82,6 @@ async def _torrentclaw(client, key):
     r = await _get(client, f"{get_settings().torrentclaw_url}/api/v1/search",
                    params={"q": TITLE, "limit": 1, "api_key": key})
     results = r.json()["results"]
-    # a wrong key is not refused: the hashes are just left out
     if not any(t.get("infoHash") or t.get("magnetUrl")
                for x in results for t in x.get("torrents") or []):
         raise Problem("TorrentClaw doesn't accept this key")
@@ -111,6 +95,13 @@ async def _febbox(client, client_id, secret, cookie):
         raise Problem(str(e))
 
 
+async def _stremy(client, link):
+    try:
+        return await stremy.check(client, link)
+    except stremy.StremyError as e:
+        raise Problem(str(e))
+
+
 async def _addon(client, url):
     base = AddonScraper("addon", url).base_url
     r = await _get(client, f"{base}/stream/movie/{IMDB}.json")
@@ -121,7 +112,6 @@ async def _addon(client, url):
 
 
 async def _manager(client, kind, url, key):
-    """Lists the indexers instead of searching, which would hit all of them."""
     url = url.rstrip("/")
     if kind == "prowlarr":
         r = await _get(client, f"{url}/api/v1/indexer", headers={"X-Api-Key": key})
@@ -151,7 +141,6 @@ async def _newznab(client, url, key):
 
 
 async def _nntp(client, host, port, ssl, username, password):
-    """Connects and logs in once, the way playback does."""
     from .nntp.pool import NNTPPool
     pool = NNTPPool(host, port, username, password, ssl, 1)
     conn = await pool._connect()
@@ -166,8 +155,6 @@ async def _nntp(client, host, port, ssl, username, password):
 
 
 async def _run(fn, args) -> dict:
-    """One test. Repeated clicks within a minute get the same answer, and a
-    test that is already running is shared."""
     key = hashlib.sha256(json.dumps([fn.__name__, *args]).encode()).hexdigest()
     hit = _recent.get(key)
     if hit:
@@ -192,7 +179,6 @@ async def _run(fn, args) -> dict:
             state, detail = "down", "Unexpected answer: check the address"
         out = {"state": state, "detail": detail[:200], "own": True,
                "ms": int((time.monotonic() - began) * 1000)}
-        # a problem may be fixed and tried again right away
         if state in ("up", "slow"):
             _recent[key] = out
         return out
@@ -203,10 +189,9 @@ async def _run(fn, args) -> dict:
 
 
 async def check(config) -> dict:
-    """{"results": {provider: result}, "extras": [result with a name]}"""
     s = get_settings()
     out: dict[str, dict] = {}
-    jobs: list[tuple] = []      # (provider or None, label, coroutine)
+    jobs: list[tuple] = []
     for name in dict.fromkeys(config.providers):
         if name == "febbox":
             if login := febbox.login_of(config):
@@ -224,8 +209,8 @@ async def check(config) -> dict:
                 out[name] = {"state": "setup", "detail": "Add your key first"}
         elif name == "zilean" and config.zileanUrl:
             jobs.append((name, name, _run(_zilean, [config.zileanUrl])))
-        # every other source shows the status board's result on the page by
-        # itself (GET /api/sources), so the button has nothing to do for it
+    if config.stremyUrl:
+        jobs.append((None, "Stremy", _run(_stremy, [config.stremyUrl])))
     im = config.indexerManager
     if im and im.url:
         jobs.append((None, im.type.capitalize(), _run(
@@ -248,8 +233,6 @@ async def check(config) -> dict:
 
 
 async def usenet(config) -> list[dict]:
-    """The usenet section's Validate button: each NNTP provider and Newznab
-    indexer the user entered, tested directly."""
     jobs = []
     for p in config.nntpProviders[:_MAX_EXTRAS]:
         if p.get("host"):

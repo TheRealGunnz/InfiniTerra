@@ -1,10 +1,3 @@
-"""Pepetorrent (portail.pepetorrent.org): the French catalogue that went up on
-YggTorrent's old domains after Ygg shut down (March 2026); yggtorrent.org now
-points to it. Its JSON API (api/v1, openapi.json) needs an account's key
-(INFINITERRA_PEPETORRENT_API_KEY, made 2026-12-28 for a throwaway account;
-6000 requests per 10 minutes). Results carry name, info hash, size and
-seeders, so one request a search. Never raise: [] on failure."""
-
 import re
 
 import httpx
@@ -13,8 +6,6 @@ from .base import Scraper, Torrent
 from .regional import _limited, _resting
 from ..urlvalidate import bounded_get
 
-# the API matches the start of words: "S01E02" finds nothing, "S01" a
-# season's packs and episodes
 _EPISODE = re.compile(r"\b(S\d{1,2})E\d{1,3}\b", re.I)
 
 

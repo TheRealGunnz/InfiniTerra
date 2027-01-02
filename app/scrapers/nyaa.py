@@ -1,5 +1,3 @@
-"""Nyaa — RSS feed, no HTML scrape needed (nyaa:infoHash etc. in items)."""
-
 import xml.etree.ElementTree as ET
 
 import httpx

@@ -1,16 +1,13 @@
-"""A time limit on reading one release name. Names come from strangers, and a
-parser stuck on one would otherwise freeze the whole server (2026-12-29)."""
-
 import logging
 import signal
 import threading
 from contextlib import contextmanager
 
-LIMIT = 1.0  # seconds; a normal name takes about a millisecond
+LIMIT = 1.0
 
 
 class ParseTimeout(BaseException):
-    """BaseException, so the parsers' own `except Exception` cannot eat it."""
+    pass
 
 
 def _expired(*_):
@@ -19,8 +16,6 @@ def _expired(*_):
 
 @contextmanager
 def time_limit(raw: str):
-    """Skips the rest of the block when it runs too long. Signals only reach
-    the main thread (where searches run); elsewhere there is no limit."""
     if threading.current_thread() is not threading.main_thread():
         yield
         return

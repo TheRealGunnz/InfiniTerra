@@ -1,8 +1,3 @@
-"""Premiumize — https://www.premiumize.me/api (apikey query param).
-Instant check: GET /cache/check?items[]={hashes} -> response[] bools.
-Resolve: POST /transfer/directdl {src: magnet} -> content[] of
-{path, size, link} — only succeeds for cached magnets."""
-
 import httpx
 
 from .base import CachedFile, DebridService, base_name, jdict, pick_file

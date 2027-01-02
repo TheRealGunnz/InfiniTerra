@@ -1,9 +1,3 @@
-"""Plex's free, ad-supported titles, as a link into Plex's own player.
-
-Its video is copy-protected, so there is nothing to play here: the result
-opens Plex's web player, which plays it with Plex's ads.
-Only the open catalog search and the public pages are used."""
-
 import html
 import re
 import unicodedata
@@ -24,8 +18,6 @@ def _plain(text: str) -> str:
 
 
 def is_free_page(body: str, season: int | None, episode: int | None) -> bool:
-    """A page that offers the title itself free: "Watch ... Free", with
-    Plex's own video behind it. "Where to Watch ..." pages only list shops."""
     m = re.search(r"<title>([^<]*)", body)
     title = html.unescape(m[1]) if m else ""
     if not (title.startswith("Watch ") and "Free" in title and "tv.plex.provider.vod" in body):
@@ -35,8 +27,6 @@ def is_free_page(body: str, season: int | None, episode: int | None) -> bool:
 
 
 def player_link(body: str, url: str) -> str:
-    """The page's "Watch Free" button: Plex's player for this very title.
-    The page itself when it has none."""
     path = url.removeprefix(_SITE)
     m = re.search(rf"/watch{re.escape(path)}\?uri=provider%3A%2F%2Ftv\.plex\.provider\.vod"
                   r"%2Flibrary%2Fmetadata%2F[0-9a-f]{24}", body)
@@ -44,7 +34,6 @@ def player_link(body: str, url: str) -> str:
 
 
 def pick(found: list[dict], names, year: int | None) -> list[str]:
-    """Slugs of the entries that are exactly this title, of this year."""
     known = {_plain(n) for n in names if n} - {""}
     out = []
     for m in found:
@@ -86,13 +75,12 @@ async def free_link(media_type: str, names, year: int | None,
                     link = player_link(page.text, url)
                     break
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
-        return None             # not remembered: asked again next time
+        return None
     _FOUND.put(key, link)
     return link or None
 
 
 class PlexScraper:
-    """For the status board, which asks every source the same way."""
     name = "plex"
     supports = ("movie", "series")
 

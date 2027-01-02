@@ -10,5 +10,5 @@ def _rd(**kw):
 def test_stremthru_is_asked_only_when_the_setting_is_on():
     assert _rd(cacheViaStremThru=True).supports_cache_check
     assert not _rd(cacheViaStremThru=False).supports_cache_check
-    assert not _rd().supports_cache_check          # saved before the option
+    assert not _rd().supports_cache_check
     assert _rd(cacheViaStremThru=True).short == "RD"

@@ -1,5 +1,3 @@
-"""Hashes only DMM, Zilean or CometNet returned are shown only when the
-user's debrid service has them cached (2026-12-24)."""
 import asyncio
 
 from app import pipeline, playmode
@@ -18,7 +16,6 @@ class Svc:
         return True
 
     async def check_cached(self, client, hashes):
-        # only hashes starting with "a" are cached
         return {h: [CachedFile(0, "Film.2020.1080p.mkv", 2 * GB)] for h in hashes if h[0] == "a"}
 
 
@@ -72,7 +69,7 @@ def test_uncached_only_when_a_tracker_found_it_too(monkeypatch):
     }, UserConfig(providers=["dmm", "cometnet", "knaben"],
                   debridServices=[{"service": "torbox", "apiKey": "k"}],
                   filtering={"excludeUncached": False}))
-    assert "d" * 40 in out and "b" * 40 in out       # uncached, from a tracker
+    assert "d" * 40 in out and "b" * 40 in out
     assert "c" * 40 not in out and "e" * 40 not in out
 
 

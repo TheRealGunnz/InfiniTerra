@@ -48,7 +48,7 @@ async def test_dead_locked_and_archives_go_the_rest_are_named():
     assert [pixeldrain.file_id(t.magnet) for t in out] == ["good", "limit", None]
     assert out[0].title == "Film.2024.WEB-DL.mkv 1080p"
     assert (out[0].size, out[0].proxy_headers) == (5000, None)
-    assert out[-1] is other and mine[0].size == 1      # originals untouched
+    assert out[-1] is other and mine[0].size == 1
 
 
 @pytest.mark.asyncio

@@ -1,11 +1,3 @@
-"""Where the monthly source audit waits until Discord has it.
-
-tools/source_audit.py saves its result as data/audits/pending.json; the
-Discord bot fetches it (GET /api/audit), posts it in #monthly-audit and says
-so (POST /api/audit/ack), and it is deleted. Nothing builds up: the only file
-that stays is grades.json, last month's grades, overwritten each month, for
-the "got worse / recovered" lines."""
-
 import json
 import os
 from pathlib import Path

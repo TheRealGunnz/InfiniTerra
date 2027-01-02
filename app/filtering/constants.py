@@ -1,5 +1,3 @@
-"""Every value a filter can name, spelled as AIOStreams spells it."""
-
 RESOLUTIONS = ["2160p", "1440p", "1080p", "720p", "576p", "480p", "360p", "240p", "144p",
                "Unknown"]
 QUALITIES = ["BluRay REMUX", "BluRay", "WEB-DL", "WEBRip", "DCPRip", "HDRip", "HC HD-Rip", "DVD REMUX",
@@ -14,8 +12,6 @@ STREAM_TYPES = ["p2p", "live", "stremio-usenet", "archive", "usenet", "debrid", 
                 "external", "youtube", "error", "statistic", "info"]
 PASSTHROUGH_STAGES = ["filter", "language", "subtitle", "dedup", "limit", "excluded", "required",
                       "title", "year", "episode", "digitalRelease"]
-# the last four are InfiniTerra's own; releaseScore rates the release group by a
-# built-in community list
 SORT_KEYS = ["quality", "resolution", "language", "subtitle", "visualTag", "audioTag",
              "audioChannel", "streamType", "encode", "size", "service", "seeders", "private",
              "age", "addon", "regexPatterns", "cached", "library", "keyword",
@@ -29,20 +25,16 @@ DEFAULT_SMART_ATTRIBUTES = ["size", "resolution", "quality", "visualTags", "audi
                             "remastered", "releaseGroup"]
 MERGE_FIELDS = ["languages", "subtitles", "library", "seadex", "sizes", "idMatched"]
 
-# a range's end at one of these means "no limit" (size in bytes, bitrate in
-# bits a second, age in hours)
 MAX_SEEDERS = 1000
 MAX_AGE = 6480 * 24
 MAX_SIZE = 100_000_000_000
 MAX_BITRATE = 250_000_000
 
-# every service id an expression may name: AIOStreams' and InfiniTerra's own
 SERVICES = ["realdebrid", "debridlink", "premiumize", "alldebrid", "torbox", "easydebrid",
             "debrider", "putio", "pikpak", "offcloud", "seedr", "easynews", "nzbdav", "altmount",
             "nntp", "stremthru_newz", "aiostreams", "torrin", "qbittorrent", "stremthru",
             "deepbrid"]
 
-# endings some usenet indexers add to a name; "*" stands for any ending
 REPOST_SUFFIXES = [
     "RP", "1", "NZBGeek", "[N-Z-B]", "Obfuscated", "Obfuscation", "Scrambled", "sample",
     "Pre", "postbot", "xpost", "Rakuv*", "WhiteRev", "BUYMORE", "AsRequested",

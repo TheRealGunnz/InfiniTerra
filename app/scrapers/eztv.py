@@ -1,5 +1,3 @@
-"""EZTV — series only, imdb_id lookup only (no title search)."""
-
 import httpx
 
 from .base import Scraper, Torrent
@@ -7,7 +5,7 @@ from ..urlvalidate import bounded_get
 
 
 class EZTVScraper(Scraper):
-    by_id = True     # looks up by IMDb ID: the query text doesn't matter
+    by_id = True
     name = "eztv"
     supports = {"series"}
 

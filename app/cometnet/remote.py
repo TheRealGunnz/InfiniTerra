@@ -1,7 +1,3 @@
-"""Client for a CometNet node that runs as its own service (its private API:
-/stats, /search, /torrents, /announce). Used instead of the built-in node when
-INFINITERRA_COMETNET_URL is set."""
-
 import asyncio
 import json
 import logging
@@ -17,7 +13,6 @@ _tasks: set = set()
 
 
 def remote_url() -> str | None:
-    """The node's API address, None when the built-in node is used."""
     s = get_settings()
     return (s.cometnet_url or "").rstrip("/") or None if s.cometnet_enabled else None
 
@@ -36,7 +31,6 @@ async def stats(client) -> dict:
 
 async def search(client, imdb_id=None, title=None, season=None, episode=None,
                  limit=200) -> list[dict]:
-    """With an imdb id the node also asks its peers, for up to 2 seconds."""
     params = {"imdb_id": imdb_id, "title": None if imdb_id else title,
               "season": season, "episode": episode}
     d = await _call(client, "/search", limit=limit, wait=2,
@@ -44,21 +38,16 @@ async def search(client, imdb_id=None, title=None, season=None, episode=None,
     return d["torrents"]
 
 
-# hashes already handed to the node: answers served from the search cache
-# come back again and again, and the node has them
 _SHARED: set[str] = set()
 
 
 def share(imdb_id: str | None, found: list, season, episode) -> None:
-    """Hands scraped torrents to the node, which signs and gossips them.
-    Torrents that came from CometNet are not sent back."""
     if not (imdb_id or "").startswith("tt"):
         return
     fresh = [(t, p) for t, p in found[:200] if t.info_hash not in _SHARED]
     batch = [{"info_hash": t.info_hash, "title": t.title, "size": t.size,
               "seeders": t.seeders, "tracker": t.tracker or "infiniterra",
               "season": season,
-              # a season pack is not one episode
               "episode": episode if getattr(p, "episodes", None) else None,
               "sources": [f"dht:{t.info_hash}"]}
              for t, p in fresh
@@ -82,7 +71,6 @@ def share(imdb_id: str | None, found: list, season, episode) -> None:
 
 
 async def sync_once() -> int:
-    """Folds the node's new torrents into the permanent DMM store."""
     from ..dmm import upsert_rows
     try:
         cursor = int(json.loads(_CURSOR.read_text())["after"])
@@ -91,7 +79,6 @@ async def sync_once() -> int:
     added = 0
     async with httpx.AsyncClient() as client:
         if cursor:
-            # a node that started over counts from 1 again
             last = (await _call(client, "/torrents", after=cursor, limit=1))["last"]
             cursor = cursor if last >= cursor else 0
         while True:

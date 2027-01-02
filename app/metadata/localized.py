@@ -1,10 +1,3 @@
-"""A film's or show's titles in other languages, from TMDB (the host's
-INFINITERRA_TMDB_API_KEY), so regional sources are asked in their own
-language: Cinecalidad lists "Dune: Part Two" as "Duna: Parte dos", and an
-English search there finds nothing (audit 2026-12-27).
-
-One /find request per language, kept for a week; no key, no titles."""
-
 import asyncio
 import re
 import time
@@ -13,10 +6,6 @@ import httpx
 
 from ..settings import get_settings
 
-# source -> the TMDB languages its release names use. LaMovie looks its
-# Spanish titles up itself; Bitru and NNM-Club sit behind Cloudflare, where an
-# extra search per title risks a slow re-check, and their names carry the
-# original title anyway ("1+1 / Intouchables").
 SOURCE_LANGS = {
     "pelispanda": ("es-MX", "es-ES"),
     "cinecalidad": ("es-MX", "es-ES"),
@@ -24,8 +13,6 @@ SOURCE_LANGS = {
     "rutor": ("ru-RU",),
     "megapeer": ("ru-RU",),
 }
-# SKTorrent was tried and left out: its names carry the original title
-# ("Czech title / Original title") and the extra searches drew 429s
 
 _KEEP = 7 * 24 * 3600
 _CACHE: dict[tuple[str, str], tuple[float, str | None]] = {}
@@ -38,7 +25,7 @@ def _norm(t: str) -> str:
 
 async def _one(client, key: str, imdb_id: str, media_type: str, lang: str) -> str | None:
     headers, params = {}, {"external_source": "imdb_id", "language": lang}
-    if len(key) > 60:       # a TMDB "read access token"
+    if len(key) > 60:
         headers["Authorization"] = f"Bearer {key}"
     else:
         params["api_key"] = key
@@ -79,7 +66,6 @@ async def title_in(client, imdb_id: str, media_type: str, lang: str) -> str | No
 
 async def local_names(client, imdb_id: str, media_type: str, english: str,
                       sources) -> dict[str, list[str]]:
-    """source -> its local titles that differ from the English one."""
     langs = sorted({lang for s in sources for lang in SOURCE_LANGS.get(s, ())})
     if not langs:
         return {}
@@ -91,8 +77,6 @@ async def local_names(client, imdb_id: str, media_type: str, english: str,
         names = []
         for lang in SOURCE_LANGS.get(s, ()):
             t = by_lang.get(lang)
-            # too short to search on its own: "1+1" (The Intouchables in
-            # Russian) matched game repacks
             if t and len(re.findall(r"[^\W\d_]", t)) >= 3 \
                     and _norm(t) != _norm(english) and _norm(t) not in map(_norm, names):
                 names.append(t)

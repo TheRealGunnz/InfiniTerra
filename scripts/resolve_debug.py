@@ -1,12 +1,3 @@
-"""Verbose tracer for the debrid resolve chain.
-
-Usage:
-    INFINITERRA_KEY=<your key> .venv/bin/python scripts/resolve_debug.py <service> <infohash> [season episode]
-
-Example:
-    INFINITERRA_KEY=xxx .venv/bin/python scripts/resolve_debug.py torbox 45fa4233ef87c58f5f8b4817e4d50c9f5363caef
-"""
-
 import asyncio
 import os
 import sys
@@ -21,7 +12,6 @@ from app.debrid import build_service
 async def log_resp(r: httpx.Response):
     body = (await r.aread())[:500]
     url = str(r.request.url)
-    # mask the api key in token= params
     key = os.environ.get("INFINITERRA_KEY", "")
     if key:
         url = url.replace(key, "***")

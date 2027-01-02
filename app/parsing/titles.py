@@ -1,6 +1,3 @@
-"""Torrent release-name parsing. Minimal regex implementation for M1 —
-interface-compatible with swapping in PTT (parse-torrent-title) later."""
-
 import re
 from dataclasses import dataclass, field
 
@@ -124,7 +121,7 @@ def _tokens(raw: str) -> list[str]:
 def parse_title(raw: str) -> ParsedTitle:
     with time_limit(raw):
         return _parse_title(raw)
-    return ParsedTitle(raw=raw)  # timed out: nothing known about this name
+    return ParsedTitle(raw=raw)
 
 
 def _parse_title(raw: str) -> ParsedTitle:

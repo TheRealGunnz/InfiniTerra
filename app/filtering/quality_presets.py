@@ -1,14 +1,3 @@
-"""Quality presets: TRaSH-Guides' Radarr/Sonarr quality profiles, as
-InfiniTerra filter settings (made by tools/trash_presets.py into
-app/data/quality_presets.json; TRaSH-Guides data, MIT License).
-
-A preset sets the Resolution and Quality lists from the profile's allowed
-qualities, the profile's custom formats as ranked regex patterns named
-"TRaSH · <format>" (so regexScore is the *arr custom-format score), and the
-profile's minimum score as an Excluded stream expression. Picking another
-preset, or none, takes the earlier one's patterns and rule back out; the
-user's own patterns and the rest of Filters stay."""
-
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -32,7 +21,6 @@ def ids() -> set[str]:
 
 
 def public() -> dict[str, dict]:
-    """What the page lists: no patterns, which come with the pick."""
     return {k: {"label": p["label"], "audience": p["audience"], "note": p["note"],
                 "from": p["from"], "resolutions": p["resolutions"], "qualities": p["qualities"],
                 "formats": len(p["formats"]), "skipped": [s["name"] for s in p["skipped"]]}
@@ -40,11 +28,9 @@ def public() -> dict[str, dict]:
 
 
 def settings(pid: str) -> dict | None:
-    """The filter settings a preset sets."""
     p = _all().get(pid)
     if not p:
         return None
-    # results that don't name their source would all go: the lists need Unknown
     qualities = [*p["qualities"], "Unknown"]
     return {
         "qualityPreset": pid,

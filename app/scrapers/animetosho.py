@@ -1,7 +1,3 @@
-"""AnimeTosho — feed.animetosho.net, public API, no key.
-RSS2 with magnet_only=1 gives direct magnets (enclosure sizes included).
-Includes SeaDex 'HQ' releases in results."""
-
 import xml.etree.ElementTree as ET
 
 import httpx
@@ -17,7 +13,6 @@ class AnimeToshoScraper(Scraper):
         self.base_url = base_url.rstrip("/")
 
     async def search(self, client, query, media_type, imdb_id=None, season=None, episode=None):
-        # the JSON feed carries seeders and leechers, the RSS one doesn't
         got = await self._json(client, query)
         if got is not None:
             return got

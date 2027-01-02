@@ -1,8 +1,3 @@
-"""Deepbrid — https://www.deepbrid.com/api/v1 (Bearer apikey, premium-only).
-No instant-availability endpoint -> optimistic adds like RD/putio.
-POST /torrents/add -> GET /torrents/info{?id} -> status 'downloaded'
--> links[] ready-to-play urls (ordered per torrent file)."""
-
 import asyncio
 import re
 from urllib.parse import unquote, urlparse
@@ -42,8 +37,6 @@ class DeepbridService(DebridService):
         before = await self._ids(client)
         tid = await self._add(client, info_hash)
         if tid is None:
-            # Torrents carry no hash, so only one that this very call added
-            # can be told apart from the rest of the account.
             after = await self._ids(client)
             if before is None or after is None or len(after - before) != 1:
                 return None
@@ -85,7 +78,6 @@ class DeepbridService(DebridService):
                 if isinstance(v, dict) and v.get("id")}
 
     async def _pick(self, client, links, file_idx, season, episode):
-        """Links come without file names, so ask each one for its name."""
         if len(links) == 1:
             return links[0]
 

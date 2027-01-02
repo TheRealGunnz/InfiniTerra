@@ -1,7 +1,3 @@
-"""DMM hashlist ingest — downloads debridmediamanager/hashlists, decodes the
-lz-string payloads, stores torrent metadata in SQLite (data/dmm.db).
-This is the same dataset Comet's dmm_entries and Zilean's DMM source use."""
-
 import asyncio
 import json
 import logging
@@ -27,8 +23,6 @@ DB_PATH = Path("data/dmm.db")
 STAMP_PATH = Path("data/dmm.imported")
 SHA_PATH = Path("data/dmm.sha")
 BLOB_PATH = Path("data/dmm.blobs")
-# DMM's lists change many times a day; a sync pulls and decodes only the
-# files that changed, so it is cheap to do often (settings.dmm_max_age_hours)
 MAX_AGE_HOURS = 6
 _FRAG = re.compile(r'hashlist#([^"<]+)')
 
@@ -55,7 +49,6 @@ _local = threading.local()
 def _db() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, timeout=60)
-    # readers go on while a sync writes; REPLACE fires the delete trigger
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA recursive_triggers=ON")
     conn.execute(
@@ -77,8 +70,6 @@ def _has_fts(conn) -> bool:
 
 
 def build_index() -> None:
-    """The word index searches use (once, about a minute for 3 million rows);
-    triggers keep it current from then on."""
     global _fts_ready
     conn = _db()
     try:
@@ -117,19 +108,15 @@ def _iter_zip_entries(zip_path: str):
                 yield m.group(1)
 
 
-def upsert_rows(rows: list[tuple]) -> int:
-    """INSERT OR IGNORE (hash, title, size) rows — differential by hash PK.
-    Used to fold CometNet-gossiped torrents into the permanent store."""
+def upsert_rows(rows: list[tuple], tag: str = "cometnet") -> int:
     if not rows:
         return 0
     conn = _db()
     try:
         before = conn.total_changes
-        # tagged, to tell them from DMM's own (whose file is the hashlist's
-        # name); rows from before 2026-12-24 have no tag
         conn.executemany(
             "INSERT OR IGNORE INTO dmm (hash, title, norm, size, file) VALUES (?,?,?,?,?)",
-            [(h, t, _norm(t), s, "cometnet") for h, t, s in rows])
+            [(h, t, _norm(t), s, tag) for h, t, s in rows])
         conn.commit()
         return conn.total_changes - before
     finally:
@@ -137,8 +124,6 @@ def upsert_rows(rows: list[tuple]) -> int:
 
 
 def import_hashlists(zip_path: str | None = None) -> int:
-    """Blocking download+decode+insert. Returns inserted count.
-    If zip_path is a local file, it is used instead of downloading."""
     from .settings import get_settings
     src = zip_path or get_settings().dmm_zip
     local = bool(src and Path(src).exists())
@@ -164,7 +149,7 @@ def import_hashlists(zip_path: str | None = None) -> int:
                             raise RuntimeError("dmm zipball over 4GB")
                         f.write(chunk)
         conn = _db()
-        conn.execute("DELETE FROM dmm")
+        conn.execute("DELETE FROM dmm WHERE file IS NOT 'manual'")
         batch, total = [], 0
         for frag in _iter_zip_entries(tmp_path):
             try:
@@ -246,7 +231,6 @@ def _ensure_repo() -> None:
 
 
 def _decode_file(path: Path) -> list[tuple]:
-    """Decode one hashlist html file -> [(hash,title,norm,size)]."""
     try:
         src = path.read_text("utf-8", "replace")
         m = _FRAG.search(src)
@@ -265,7 +249,6 @@ def _decode_file(path: Path) -> list[tuple]:
 
 
 def _import_files(conn: sqlite3.Connection, names: list[str]) -> int:
-    """Replace rows for the given repo-relative filenames."""
     total = 0
     for name in names:
         conn.execute("DELETE FROM dmm WHERE file=?", (name,))
@@ -280,8 +263,6 @@ def _import_files(conn: sqlite3.Connection, names: list[str]) -> int:
 
 
 def import_git() -> dict:
-    """Incremental import via shallow git clone: pull only deltas, decode only
-    changed hashlist files. Full path: fetch → sha diff → patch db."""
     _ensure_repo()
     _git("fetch", "--depth", "1", "origin", "main")
     head = _git("rev-parse", "FETCH_HEAD")
@@ -342,15 +323,12 @@ def _reader() -> sqlite3.Connection:
 
 
 def search(title: str, limit: int = 60) -> list[tuple]:
-    """Blocking: call it in a thread (search_async)."""
     words = [w for w in _norm(title).split() if len(w) > 1]
     if not words:
         return []
     try:
         conn = _reader()
         if _fts_ready:
-            # every word, as a word or the start of one ("spider" finds
-            # "spiderman"), straight from the index
             match = " AND ".join(f'"{w}"*' for w in words)
             return conn.execute(
                 "SELECT d.hash, d.title, d.size FROM dmm_fts f "
@@ -387,7 +365,4 @@ def _sync() -> None:
 
 
 async def ensure_fresh() -> None:
-    """Pull DMM's changes when the last pull is old enough (in a thread).
-    Local zip (INFINITERRA_DMM_ZIP) → full re-import; otherwise the git
-    incremental path (delta pull + changed-file decode only)."""
     await asyncio.to_thread(_sync)

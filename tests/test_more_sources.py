@@ -1,7 +1,3 @@
-"""The sources behind the aggregators, added 2026-12-24: NNM-Club, MegaPeer,
-Bitru, AniLiberty (Russian), PelisPanda, Cinecalidad, MejorTorrent (Spanish);
-the Russian season wording; .torrent info hashes; and the per-site pace."""
-
 import asyncio
 import hashlib
 import time
@@ -270,7 +266,6 @@ def test_limetorrents_reads_both_rss_orders_and_skips_other_sections(monkeypatch
                 'type="application/x-bittorrent" /></item>')
 
     def feed(*items):
-        # Cloudflare's script after the feed must not break it
         return ("<?xml version='1.0' encoding='UTF-8' ?><rss version=\"2.0\"><channel>"
                 + "".join(items) + "</channel></rss><script>(function(){x<y})()</script>")
     newest = feed(item("a" * 40, "Film 2020 1080p", "Movies", 2),

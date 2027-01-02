@@ -1,7 +1,3 @@
-"""SubsPlease — https://subsplease.org HorribleSubs' successor.
-JSON API: /api/?f=search&tz=&s={q} -> {release: {show, episode, downloads:[{res, magnet}]}}.
-Magnets carry &xl= (file size) so results are fully self-contained."""
-
 import httpx
 from urllib.parse import urlparse, parse_qs
 
